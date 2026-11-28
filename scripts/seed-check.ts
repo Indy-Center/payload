@@ -459,19 +459,49 @@ async function seedCourses({
   // Edition 2: a draft that passes the publishing check. X-GC-1 has a required and an optional
   // task and a teacher-only resource; it and X-GC-2 both offer the ground push; X-GC-9, in no
   // module, has no tasks yet (the publishing check reads only lesson plans in modules); and
-  // Working traffic is an empty module.
+  // Working traffic is an empty module. X-GC-1 has an outline three levels deep, with picks on two.
   const second = await edition('X-GC edition 2')
+  const DIAGRAM = '5eed00000000000000000001'
+  const ANSWER_KEY = '5eed00000000000000000002'
   const draftPlan = await plan('X-GC-1 (edition 2)', second, {
     code: 'X-GC-1',
     title: 'Finding your way around, revised',
     tasks: [{ task: tasks.R1b.id }, { task: tasks.R3.id, required: false }],
     resources: [
       {
+        id: DIAGRAM,
         title: 'Airport diagram',
         url: 'https://example.com/x-gc/diagram',
         note: 'Use pages 3–5 for the taxi phase.',
       },
-      { title: 'Answer key', url: 'https://example.com/x-gc/answers', teacherOnly: true },
+      {
+        id: ANSWER_KEY,
+        title: 'Answer key',
+        url: 'https://example.com/x-gc/answers',
+        teacherOnly: true,
+      },
+    ],
+    lessonOutline: [
+      {
+        title: 'Introduction',
+        body: 'What the lesson covers.\nWhat the student should have read.',
+        teacherNote: 'Keep it to five minutes.',
+      },
+      {
+        title: 'Reading the diagram',
+        resources: [DIAGRAM],
+        items: [
+          {
+            title: 'Runways and taxiways',
+            items: [
+              { title: 'Hold-short lines', resources: [ANSWER_KEY, DIAGRAM] },
+              { title: 'Hot spots', teacherNote: 'Ask where they would look first.' },
+            ],
+          },
+          { title: 'Ramps', body: 'Who controls what.' },
+        ],
+      },
+      { title: 'Debrief' },
     ],
     scenarios: [scenarioOne],
   })
