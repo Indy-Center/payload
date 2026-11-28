@@ -9,6 +9,7 @@ import {
 import type { CourseVersion, LessonPlan, User } from '@/payload-types'
 import { isStaff } from './access'
 import { idOf } from './ids'
+import { copyResourcesAndOutline } from './lesson-outline'
 import { publishingFaults } from './publishing'
 
 /**
@@ -148,12 +149,7 @@ function copyOfPlan(plan: LessonPlan, courseVersion: string) {
       required: row.required,
       teacherNotes: row.teacherNotes,
     })),
-    resources: (plan.resources ?? []).map((resource) => ({
-      title: resource.title,
-      url: resource.url,
-      teacherOnly: resource.teacherOnly,
-      note: resource.note,
-    })),
+    ...copyResourcesAndOutline(plan),
     scenarios: (plan.scenarios ?? []).map((scenario) => idOf(scenario)!),
   }
 }

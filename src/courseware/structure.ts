@@ -10,7 +10,8 @@ import { idOf } from './ids'
  * holds and in what order, and whether each is required. In a draft a course
  * author changes anything, as before. On the edition's own record a published edition lets a
  * course author change its modules' titles and descriptions only (`refuseAuthorsEditionStructure`).
- * A scenario holds no structure: everything on it is wording.
+ * A scenario holds no structure: everything on it is wording. So are a lesson plan's resources
+ * and its outline (decisions 0067, 0078): nothing in grading reads them.
  *
  * A save made without a user, such as a script on the Local API, is not limited.
  */

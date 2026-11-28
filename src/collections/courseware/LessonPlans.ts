@@ -2,6 +2,11 @@ import type { CollectionConfig, FilterOptions, Where } from 'payload'
 import { lessonPlanAccess } from '@/courseware/access'
 import { COPYING_EDITION } from '@/courseware/edition-actions'
 import { idOf } from '@/courseware/ids'
+import {
+  dropUnknownPicks,
+  outlineItemsField,
+  refuseItemsTooDeep,
+} from '@/courseware/lesson-outline'
 import { refuseMinimumOffScale } from '@/courseware/minimums'
 import { placeLessonPlan } from '@/courseware/outline'
 import { lessonPlanBodyEditor } from '@/courseware/rich-text'
@@ -57,12 +62,18 @@ export const LessonPlans: CollectionConfig = {
   },
   access: lessonPlanAccess,
   hooks: {
+    beforeValidate: [({ data }) => refuseItemsTooDeep(data?.lessonOutline)],
     beforeChange: [
       async ({ context, data, operation, originalDoc, req }) => {
         await refuseAuthorsLessonPlanStructure(
           req,
           data,
           operation === 'update' ? originalDoc : null,
+        )
+        // Whatever removed the resource, the outline's picks of it go quietly (0078).
+        data.lessonOutline = dropUnknownPicks(
+          data.lessonOutline,
+          data.resources === undefined ? originalDoc?.resources : data.resources,
         )
         // A copy made by starting an edition keeps the plan as it was: its minimum, even an empty
         // one, and its rows exactly, retired tasks included.
@@ -229,6 +240,8 @@ export const LessonPlans: CollectionConfig = {
         },
       ],
     },
+    // Wording, as resources are: a course author changes all of it in a published edition (0078).
+    outlineItemsField({ name: 'lessonOutline', label: 'Outline' }),
     {
       name: 'scenarios',
       label: 'Scenarios offered',

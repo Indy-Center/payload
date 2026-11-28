@@ -34,6 +34,7 @@ import * as migration_20261108_183706_drop_lesson_plan_grade_boxes from './20261
 import * as migration_20261122_184941_scenario_events from './20261122_184941_scenario_events';
 import * as migration_20261122_201012_citation_link from './20261122_201012_citation_link';
 import * as migration_20261122_203431_resource_note from './20261122_203431_resource_note';
+import * as migration_20261128_213009_lesson_outline from './20261128_213009_lesson_outline';
 
 export const migrations = [
   {
@@ -215,5 +216,10 @@ export const migrations = [
     up: migration_20261122_203431_resource_note.up,
     down: migration_20261122_203431_resource_note.down,
     name: '20261122_203431_resource_note',
+  },
+  {
+    up: migration_20261128_213009_lesson_outline.up,
+    down: migration_20261128_213009_lesson_outline.down,
+    name: '20261128_213009_lesson_outline'
   },
 ];
