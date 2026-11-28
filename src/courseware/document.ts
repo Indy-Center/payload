@@ -119,7 +119,26 @@ export type LessonPlan = {
   tasks: LessonPlanTask[]
   /** In the lesson plan's order. Students see them too unless `teacherOnly` (decision 0067). */
   resources: LessonPlanResource[]
+  /**
+   * The lesson outline (0077, 0078): its top-level outline items in order; [] when there is none.
+   * Items nest at most three levels deep. Teacher notes are for teachers only.
+   */
+  outline: OutlineItem[]
   scenarios: Scenario[]
+}
+
+export type OutlineItem = {
+  /** The item's row id. */
+  id: string
+  title: string
+  /** Plain multi-line text as stored; '' when unset. */
+  body: string
+  /** '' when unset. */
+  teacherNote: string
+  /** Ids of rows in this lesson plan's `resources`, in pick order. */
+  resources: string[]
+  /** In order; [] when none, and always [] at the third level. */
+  items: OutlineItem[]
 }
 
 export type Module = { id: string; title: string; description: string; lessonPlans: LessonPlan[] }
