@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { CourseVersionDocument } from '@/courseware/document'
 import { callEndpoint, paragraph, resetDatabase, testPayload } from './helpers'
 
 const TRAINING_TOKEN = 'test-training-token'
@@ -209,10 +210,12 @@ describe('the one-document course version', () => {
 })
 
 /** The served lesson plan with this code, from a course-version document. */
-function servedPlan(body: any, code: string) {
-  return body.modules
-    .flatMap((module: any) => module.lessonPlans)
-    .find((plan: any) => plan.code === code)
+function servedPlan(body: CourseVersionDocument, code: string) {
+  const found = body.modules
+    .flatMap((module) => module.lessonPlans)
+    .find((plan) => plan.code === code)
+  if (!found) throw new Error(`No lesson plan ${code} in the document`)
+  return found
 }
 
 /** A made-up lesson plan with two resources and a three-level outline picking from them. */
@@ -281,10 +284,7 @@ describe("a lesson plan's outline", () => {
     const { body } = await callEndpoint(payload, '/courseware/courses/X-TWR/draft')
 
     const served = servedPlan(body, 'X-TWR-3')
-    expect(served.resources.map((resource: { id: string }) => resource.id)).toEqual([
-      chart,
-      answers,
-    ])
+    expect(served.resources.map((resource) => resource.id)).toEqual([chart, answers])
     expect(served.outline).toEqual([
       {
         id: rows[0].id,
@@ -341,7 +341,7 @@ describe("a lesson plan's outline", () => {
 
   it('leaves out a pick whose resource row is gone, and keeps the item', async () => {
     const { version } = await courseWithVersion()
-    const { plan, chart, answers } = await planWithOutline(version.id, 'X-TWR-3')
+    const { plan, answers } = await planWithOutline(version.id, 'X-TWR-3')
     await payload.update({
       collection: 'course-versions',
       id: version.id,
@@ -360,12 +360,11 @@ describe("a lesson plan's outline", () => {
     const { body } = await callEndpoint(payload, '/courseware/courses/X-TWR/draft')
 
     const served = servedPlan(body, 'X-TWR-3')
-    expect(served.resources.map((resource: { id: string }) => resource.id)).toEqual([answers])
+    expect(served.resources.map((resource) => resource.id)).toEqual([answers])
     const review = served.outline[0].items[0]
     expect(review.title).toBe('Review')
     expect(review.resources).toEqual([])
     expect(served.outline[0].resources).toEqual([answers])
-    expect(chart).not.toEqual(answers)
   })
 
   it("serves the draft's own outline in /draft and the published one in /current", async () => {
@@ -398,11 +397,11 @@ describe("a lesson plan's outline", () => {
     const current = await callEndpoint(payload, '/courseware/courses/X-TWR/current')
     const next = await callEndpoint(payload, '/courseware/courses/X-TWR/draft')
 
-    expect(servedPlan(current.body, 'X-TWR-3').outline.map((item: any) => item.title)).toEqual([
+    expect(servedPlan(current.body, 'X-TWR-3').outline.map((item) => item.title)).toEqual([
       'Warm up',
       'Wrap up',
     ])
-    expect(servedPlan(next.body, 'X-TWR-3').outline.map((item: any) => item.title)).toEqual([
+    expect(servedPlan(next.body, 'X-TWR-3').outline.map((item) => item.title)).toEqual([
       'Changed in the draft',
     ])
   })
