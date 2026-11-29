@@ -109,8 +109,13 @@ const THREE_LEVELS: Item[] = [
     resources: [CHART],
     items: [
       {
-        title: 'What to look for',
-        items: [{ title: 'Read it first', resources: [ANSWERS, CHART] }],
+        title: 'Example group',
+        teacherNote: 'Mention the example.',
+        resources: [ANSWERS],
+        items: [
+          { title: 'Example item one', resources: [ANSWERS, CHART] },
+          { title: 'Example item two', teacherNote: 'Hand out the sheet.', resources: [CHART] },
+        ],
       },
       { title: 'Questions' },
     ],
@@ -204,7 +209,7 @@ describe('a lesson outline', () => {
 
     const { lessonOutline } = await read(plan.id)
     expect(wording(lessonOutline)).toEqual(THREE_LEVELS)
-    expect(new Set(rowIds(lessonOutline)).size).toBe(5)
+    expect(new Set(rowIds(lessonOutline)).size).toBe(6)
   })
 
   it('is optional', async () => {
@@ -242,7 +247,8 @@ describe('a lesson outline in a published edition', () => {
   it('is changed in full by a course author', async () => {
     const { plan } = await lessonPlan(THREE_LEVELS, 'published')
     const [introduction, debrief] = plan.lessonOutline!
-    const [look, questions] = introduction.items!
+    const [group, questions] = introduction.items!
+    const [itemOne, itemTwo] = group.items!
 
     // Reworded, reordered, added to and re-picked, at each level.
     const changed: Item[] = [
@@ -255,11 +261,14 @@ describe('a lesson outline in a published edition', () => {
         items: [
           { ...questions, body: 'Any at all.', resources: [ANSWERS] },
           {
-            ...look,
-            title: 'What to look out for',
+            ...group,
+            title: 'Example group, reworded',
+            teacherNote: 'Mention it twice.',
+            resources: [CHART, ANSWERS],
             items: [
               { title: 'Find it first', teacherNote: 'Two minutes.' },
-              { ...look.items![0], title: 'Then read it', resources: [CHART] },
+              { ...itemTwo, teacherNote: 'Hand out two sheets.', resources: [CHART, ANSWERS] },
+              { ...itemOne, title: 'Then read it', resources: [CHART] },
             ],
           },
           { title: 'One more thing' },
@@ -278,9 +287,16 @@ describe('a lesson outline in a published edition', () => {
         items: [
           { title: 'Questions', body: 'Any at all.', resources: [ANSWERS] },
           {
-            title: 'What to look out for',
+            title: 'Example group, reworded',
+            teacherNote: 'Mention it twice.',
+            resources: [CHART, ANSWERS],
             items: [
               { title: 'Find it first', teacherNote: 'Two minutes.' },
+              {
+                title: 'Example item two',
+                teacherNote: 'Hand out two sheets.',
+                resources: [CHART, ANSWERS],
+              },
               { title: 'Then read it', resources: [CHART] },
             ],
           },
@@ -289,8 +305,10 @@ describe('a lesson outline in a published edition', () => {
       },
       { title: 'Next lesson' },
     ])
-    // A moved or reworded item is still the same row.
-    expect(itemAt(after, 1, 1, 1).id).toBe(look.items![0].id)
+    // A moved or reworded item is still the same row, and the two level-3 items swapped places.
+    expect(itemAt(after, 1, 1).id).toBe(group.id)
+    expect(itemAt(after, 1, 1, 1).id).toBe(itemTwo.id)
+    expect(itemAt(after, 1, 1, 2).id).toBe(itemOne.id)
 
     // Removed, one at each level.
     const [, kept] = after!
@@ -298,7 +316,7 @@ describe('a lesson outline in a published edition', () => {
       lessonOutline: [
         {
           ...kept,
-          items: [{ ...kept.items![1], items: [kept.items![1].items![1]] }, kept.items![2]],
+          items: [{ ...kept.items![1], items: [kept.items![1].items![2]] }, kept.items![2]],
         },
       ],
     })
@@ -309,7 +327,9 @@ describe('a lesson outline in a published edition', () => {
         resources: [VIDEO, CHART],
         items: [
           {
-            title: 'What to look out for',
+            title: 'Example group, reworded',
+            teacherNote: 'Mention it twice.',
+            resources: [CHART, ANSWERS],
             items: [{ title: 'Then read it', resources: [CHART] }],
           },
           { title: 'One more thing' },
@@ -457,6 +477,8 @@ it('is copied when an edition is started, its picks naming the copied resources'
   expect(picks(copy.lessonOutline).map((id) => titles.get(id))).toEqual([
     'Chart',
     'Answers',
+    'Answers',
+    'Chart',
     'Chart',
   ])
   const named = (id: string) => copy.resources!.find(({ title }) => title === id)!.id!
@@ -468,8 +490,17 @@ it('is copied when an edition is started, its picks naming the copied resources'
       resources: [named('Chart')],
       items: [
         {
-          title: 'What to look for',
-          items: [{ title: 'Read it first', resources: [named('Answers'), named('Chart')] }],
+          title: 'Example group',
+          teacherNote: 'Mention the example.',
+          resources: [named('Answers')],
+          items: [
+            { title: 'Example item one', resources: [named('Answers'), named('Chart')] },
+            {
+              title: 'Example item two',
+              teacherNote: 'Hand out the sheet.',
+              resources: [named('Chart')],
+            },
+          ],
         },
         { title: 'Questions' },
       ],
