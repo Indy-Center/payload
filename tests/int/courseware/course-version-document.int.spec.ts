@@ -246,9 +246,11 @@ async function planWithOutline(courseVersion: string, code: string) {
           items: [
             {
               title: 'Review',
+              body: 'Go through it',
+              teacherNote: 'Allow ten minutes',
               resources: [chart],
               items: [
-                { title: 'Quiz', body: 'Ten questions', resources: [] },
+                { title: 'Quiz', body: 'Ten questions', resources: [answers, chart] },
                 { title: 'Recap', teacherNote: 'Ask for questions' },
               ],
             },
@@ -296,8 +298,8 @@ describe("a lesson plan's outline", () => {
           {
             id: rows[0].items![0].id,
             title: 'Review',
-            body: '',
-            teacherNote: '',
+            body: 'Go through it',
+            teacherNote: 'Allow ten minutes',
             resources: [chart],
             items: [
               {
@@ -305,7 +307,7 @@ describe("a lesson plan's outline", () => {
                 title: 'Quiz',
                 body: 'Ten questions',
                 teacherNote: '',
-                resources: [],
+                resources: [answers, chart],
                 items: [],
               },
               {
@@ -375,34 +377,100 @@ describe("a lesson plan's outline", () => {
       id: version.id,
       data: { modules: [{ title: 'Only', lessonPlans: [published.plan.id] }] },
     })
-    const draft = await payload.create({
-      collection: 'course-versions',
-      data: { course: course.id, number: 2, status: 'draft' },
+    const before = await callEndpoint(payload, '/courseware/courses/X-TWR/current')
+    // The draft is a copy made by starting an edition, as a lead does.
+    const admin = await payload.create({
+      collection: 'users',
+      data: {
+        email: 'admin@example.com',
+        password: 'example-password',
+        cid: '1000000',
+        roles: ['training:admin'],
+      },
     })
-    const copy = await planWithOutline(draft.id, 'X-TWR-3')
-    await payload.update({
-      collection: 'course-versions',
-      id: draft.id,
-      data: { modules: [{ title: 'Only', lessonPlans: [copy.plan.id] }] },
+    const started = await callEndpoint(payload, `/courseware/courses/${course.id}/editions`, {
+      method: 'post',
+      token: null,
+      user: admin,
     })
-    const rows = copy.plan.lessonOutline!
+    expect(started.status).toBe(201)
+    const {
+      docs: [copy],
+    } = await payload.find({
+      collection: 'lesson-plans',
+      where: {
+        and: [
+          { courseVersion: { equals: started.body.edition.id } },
+          { code: { equals: 'X-TWR-3' } },
+        ],
+      },
+      depth: 0,
+    })
+    const [warmUp, wrapUp] = copy.lessonOutline!
+    const [review, discuss] = warmUp.items!
+    // Change an item at the second level and one at the third, on the copy only.
     await payload.update({
       collection: 'lesson-plans',
-      id: copy.plan.id,
+      id: copy.id,
       data: {
-        lessonOutline: [{ id: rows[0].id, title: 'Changed in the draft', resources: [] }],
+        lessonOutline: [
+          {
+            ...warmUp,
+            items: [
+              {
+                ...review,
+                title: 'Changed in the draft',
+                items: [{ ...review.items![0], title: 'Quiz, changed' }, review.items![1]],
+              },
+              discuss,
+            ],
+          },
+          wrapUp,
+        ],
       },
     })
 
     const current = await callEndpoint(payload, '/courseware/courses/X-TWR/current')
     const next = await callEndpoint(payload, '/courseware/courses/X-TWR/draft')
 
-    expect(servedPlan(current.body, 'X-TWR-3').outline.map((item) => item.title)).toEqual([
-      'Warm up',
-      'Wrap up',
+    type Served = { title: string; items: Served[] }
+    const titles = (items: Served[]): unknown[] =>
+      items.map(({ title, items: children }) => [title, titles(children)])
+    // /current is as published, untouched by the change on the copy.
+    expect(servedPlan(current.body, 'X-TWR-3').outline).toEqual(
+      servedPlan(before.body, 'X-TWR-3').outline,
+    )
+    expect(titles(servedPlan(current.body, 'X-TWR-3').outline)).toEqual([
+      [
+        'Warm up',
+        [
+          [
+            'Review',
+            [
+              ['Quiz', []],
+              ['Recap', []],
+            ],
+          ],
+          ['Discuss', []],
+        ],
+      ],
+      ['Wrap up', []],
     ])
-    expect(servedPlan(next.body, 'X-TWR-3').outline.map((item) => item.title)).toEqual([
-      'Changed in the draft',
+    expect(titles(servedPlan(next.body, 'X-TWR-3').outline)).toEqual([
+      [
+        'Warm up',
+        [
+          [
+            'Changed in the draft',
+            [
+              ['Quiz, changed', []],
+              ['Recap', []],
+            ],
+          ],
+          ['Discuss', []],
+        ],
+      ],
+      ['Wrap up', []],
     ])
   })
 
