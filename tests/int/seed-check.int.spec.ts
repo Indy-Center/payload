@@ -103,6 +103,31 @@ describe('the browser-check seed', () => {
       { task: records.tasks.R1b.id, required: false },
     ])
 
+    // A lesson plan with an outline three levels deep, its picks naming its own resources.
+    const outlined = await payload.findByID({
+      collection: 'lesson-plans',
+      id: records['lesson-plans']['X-GC-1 (edition 2)'].id,
+      depth: 0,
+      user,
+      overrideAccess: false,
+    })
+    const [diagram, answers] = outlined.resources!.map(({ id }) => id)
+    expect(outlined.lessonOutline).toMatchObject([
+      { title: 'Introduction', resources: [], items: [] },
+      {
+        title: 'Reading the diagram',
+        resources: [diagram],
+        items: [
+          {
+            title: 'Runways and taxiways',
+            items: [{ title: 'Hold-short lines', resources: [answers, diagram] }, {}],
+          },
+          { title: 'Ramps' },
+        ],
+      },
+      { title: 'Debrief' },
+    ])
+
     // A lesson plan for the grid: eight rows, the last on a task retired since.
     const ground = await payload.findByID({
       collection: 'lesson-plans',

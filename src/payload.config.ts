@@ -33,6 +33,7 @@ import { migrations } from './migrations'
 import { storagePlugins } from './storage'
 import { branding } from './branding'
 import { leaveGuard } from './leave-guard'
+import { nestedArrayRelations } from './nested-arrays'
 import { staleSaves } from './stale-save'
 
 const filename = fileURLToPath(import.meta.url)
@@ -98,6 +99,7 @@ export default buildConfig({
     // The production image has no Payload CLI to run `payload migrate` with, so the app applies new
     // migrations itself when it first connects. Development ignores these and syncs the schema live.
     prodMigrations: migrations,
+    beforeSchemaInit: [nestedArrayRelations],
   }),
   sharp,
   plugins: [...storagePlugins, branding, leaveGuard, staleSaves],

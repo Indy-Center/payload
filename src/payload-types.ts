@@ -614,6 +614,42 @@ export interface LessonPlan {
         id?: string | null;
       }[]
     | null;
+  lessonOutline?:
+    | {
+        title: string;
+        body?: string | null;
+        /**
+         * Shown only to teachers.
+         */
+        teacherNote?: string | null;
+        resources?: string[] | null;
+        items?:
+          | {
+              title: string;
+              body?: string | null;
+              /**
+               * Shown only to teachers.
+               */
+              teacherNote?: string | null;
+              resources?: string[] | null;
+              items?:
+                | {
+                    title: string;
+                    body?: string | null;
+                    /**
+                     * Shown only to teachers.
+                     */
+                    teacherNote?: string | null;
+                    resources?: string[] | null;
+                    id?: string | null;
+                  }[]
+                | null;
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
   /**
    * Scenarios of this course the teacher may choose from.
    */
@@ -1374,6 +1410,33 @@ export interface LessonPlansSelect<T extends boolean = true> {
         url?: T;
         teacherOnly?: T;
         note?: T;
+        id?: T;
+      };
+  lessonOutline?:
+    | T
+    | {
+        title?: T;
+        body?: T;
+        teacherNote?: T;
+        resources?: T;
+        items?:
+          | T
+          | {
+              title?: T;
+              body?: T;
+              teacherNote?: T;
+              resources?: T;
+              items?:
+                | T
+                | {
+                    title?: T;
+                    body?: T;
+                    teacherNote?: T;
+                    resources?: T;
+                    id?: T;
+                  };
+              id?: T;
+            };
         id?: T;
       };
   scenarios?: T;

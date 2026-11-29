@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { CourseVersionDocument } from '@/courseware/document'
 import { callEndpoint, paragraph, resetDatabase, testPayload } from './helpers'
 
 const TRAINING_TOKEN = 'test-training-token'
@@ -205,6 +206,223 @@ describe('the one-document course version', () => {
     expect(fromTraining.status).toBe(200)
     expect(fromTraining.body.version).toMatchObject({ id: version.id, status: 'published' })
     expect(fromTraining.body).toEqual(fromLibrary.body)
+  })
+})
+
+/** The served lesson plan with this code, from a course-version document. */
+function servedPlan(body: CourseVersionDocument, code: string) {
+  const found = body.modules
+    .flatMap((module) => module.lessonPlans)
+    .find((plan) => plan.code === code)
+  if (!found) throw new Error(`No lesson plan ${code} in the document`)
+  return found
+}
+
+/** A made-up lesson plan with two resources and a three-level outline picking from them. */
+async function planWithOutline(courseVersion: string, code: string) {
+  const created = await payload.create({
+    collection: 'lesson-plans',
+    data: {
+      courseVersion,
+      code,
+      title: 'Outlined',
+      resources: [
+        { title: 'Chart', url: 'https://example.test/chart' },
+        { title: 'Answers', url: 'https://example.test/answers', teacherOnly: true },
+      ],
+    },
+  })
+  const [chart, answers] = created.resources!.map((row) => row.id!)
+  const plan = await payload.update({
+    collection: 'lesson-plans',
+    id: created.id,
+    data: {
+      lessonOutline: [
+        {
+          title: 'Warm up',
+          body: 'Line one\nLine two',
+          teacherNote: 'Keep it short',
+          resources: [answers, chart],
+          items: [
+            {
+              title: 'Review',
+              resources: [chart],
+              items: [
+                { title: 'Quiz', body: 'Ten questions', resources: [] },
+                { title: 'Recap', teacherNote: 'Ask for questions' },
+              ],
+            },
+            { title: 'Discuss' },
+          ],
+        },
+        { title: 'Wrap up', resources: [answers] },
+      ],
+    },
+  })
+  return { plan, chart, answers }
+}
+
+describe("a lesson plan's outline", () => {
+  it('is [] when the lesson plan has none', async () => {
+    const { first } = await courseWithVersion()
+
+    const { body } = await callEndpoint(payload, '/courseware/courses/X-TWR/draft')
+
+    expect(servedPlan(body, first.code!).outline).toEqual([])
+  })
+
+  it('serves three levels in order, with picks in pick order and [] items at the last', async () => {
+    const { version } = await courseWithVersion()
+    const { plan, chart, answers } = await planWithOutline(version.id, 'X-TWR-3')
+    await payload.update({
+      collection: 'course-versions',
+      id: version.id,
+      data: { modules: [{ title: 'Only', lessonPlans: [plan.id] }] },
+    })
+    const rows = plan.lessonOutline!
+
+    const { body } = await callEndpoint(payload, '/courseware/courses/X-TWR/draft')
+
+    const served = servedPlan(body, 'X-TWR-3')
+    expect(served.resources.map((resource) => resource.id)).toEqual([chart, answers])
+    expect(served.outline).toEqual([
+      {
+        id: rows[0].id,
+        title: 'Warm up',
+        body: 'Line one\nLine two',
+        teacherNote: 'Keep it short',
+        resources: [answers, chart],
+        items: [
+          {
+            id: rows[0].items![0].id,
+            title: 'Review',
+            body: '',
+            teacherNote: '',
+            resources: [chart],
+            items: [
+              {
+                id: rows[0].items![0].items![0].id,
+                title: 'Quiz',
+                body: 'Ten questions',
+                teacherNote: '',
+                resources: [],
+                items: [],
+              },
+              {
+                id: rows[0].items![0].items![1].id,
+                title: 'Recap',
+                body: '',
+                teacherNote: 'Ask for questions',
+                resources: [],
+                items: [],
+              },
+            ],
+          },
+          {
+            id: rows[0].items![1].id,
+            title: 'Discuss',
+            body: '',
+            teacherNote: '',
+            resources: [],
+            items: [],
+          },
+        ],
+      },
+      {
+        id: rows[1].id,
+        title: 'Wrap up',
+        body: '',
+        teacherNote: '',
+        resources: [answers],
+        items: [],
+      },
+    ])
+  })
+
+  it('leaves out a pick whose resource row is gone, and keeps the item', async () => {
+    const { version } = await courseWithVersion()
+    const { plan, answers } = await planWithOutline(version.id, 'X-TWR-3')
+    await payload.update({
+      collection: 'course-versions',
+      id: version.id,
+      data: { modules: [{ title: 'Only', lessonPlans: [plan.id] }] },
+    })
+    // Below the API: a save drops such picks, so take the resource row away underneath it.
+    await payload.db.updateOne({
+      collection: 'lesson-plans',
+      id: plan.id,
+      data: {
+        resources: [{ id: answers, title: 'Answers', url: 'https://example.test/answers' }],
+        lessonOutline: plan.lessonOutline,
+      },
+    })
+
+    const { body } = await callEndpoint(payload, '/courseware/courses/X-TWR/draft')
+
+    const served = servedPlan(body, 'X-TWR-3')
+    expect(served.resources.map((resource) => resource.id)).toEqual([answers])
+    const review = served.outline[0].items[0]
+    expect(review.title).toBe('Review')
+    expect(review.resources).toEqual([])
+    expect(served.outline[0].resources).toEqual([answers])
+  })
+
+  it("serves the draft's own outline in /draft and the published one in /current", async () => {
+    const { course, version } = await courseWithVersion('published')
+    const published = await planWithOutline(version.id, 'X-TWR-3')
+    await payload.update({
+      collection: 'course-versions',
+      id: version.id,
+      data: { modules: [{ title: 'Only', lessonPlans: [published.plan.id] }] },
+    })
+    const draft = await payload.create({
+      collection: 'course-versions',
+      data: { course: course.id, number: 2, status: 'draft' },
+    })
+    const copy = await planWithOutline(draft.id, 'X-TWR-3')
+    await payload.update({
+      collection: 'course-versions',
+      id: draft.id,
+      data: { modules: [{ title: 'Only', lessonPlans: [copy.plan.id] }] },
+    })
+    const rows = copy.plan.lessonOutline!
+    await payload.update({
+      collection: 'lesson-plans',
+      id: copy.plan.id,
+      data: {
+        lessonOutline: [{ id: rows[0].id, title: 'Changed in the draft', resources: [] }],
+      },
+    })
+
+    const current = await callEndpoint(payload, '/courseware/courses/X-TWR/current')
+    const next = await callEndpoint(payload, '/courseware/courses/X-TWR/draft')
+
+    expect(servedPlan(current.body, 'X-TWR-3').outline.map((item) => item.title)).toEqual([
+      'Warm up',
+      'Wrap up',
+    ])
+    expect(servedPlan(next.body, 'X-TWR-3').outline.map((item) => item.title)).toEqual([
+      'Changed in the draft',
+    ])
+  })
+
+  it("is the same for training-tools' credential", async () => {
+    const { version } = await courseWithVersion('published')
+    const { plan } = await planWithOutline(version.id, 'X-TWR-3')
+    await payload.update({
+      collection: 'course-versions',
+      id: version.id,
+      data: { modules: [{ title: 'Only', lessonPlans: [plan.id] }] },
+    })
+
+    const fromLibrary = await callEndpoint(payload, '/courseware/courses/X-TWR/current')
+    const fromTraining = await callEndpoint(payload, '/courseware/courses/X-TWR/current', {
+      token: TRAINING_TOKEN,
+    })
+
+    const outline = servedPlan(fromTraining.body, 'X-TWR-3').outline
+    expect(outline).toHaveLength(2)
+    expect(outline).toEqual(servedPlan(fromLibrary.body, 'X-TWR-3').outline)
   })
 })
 
