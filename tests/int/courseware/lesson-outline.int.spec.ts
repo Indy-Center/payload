@@ -1,4 +1,5 @@
-import { ValidationError, type Payload } from 'payload'
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
+import { createLocalReq, ValidationError, type Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { LessonPlan, User } from '@/payload-types'
 import { callEndpoint, resetDatabase, testPayload } from './helpers'
@@ -8,6 +9,7 @@ import { callEndpoint, resetDatabase, testPayload } from './helpers'
 let payload: Payload
 let author: User
 let admin: User
+let lead: User
 
 beforeAll(async () => {
   payload = await testPayload()
@@ -26,6 +28,15 @@ beforeEach(async () => {
       password: 'example-password',
       cid: '1000000',
       roles: ['training:admin'],
+    },
+  })
+  lead = await payload.create({
+    collection: 'users',
+    data: {
+      email: 'lead@example.com',
+      password: 'example-password',
+      cid: '1000002',
+      roles: ['training:lead'],
     },
   })
 })
@@ -446,6 +457,148 @@ describe('a pick that names no resource row', () => {
     expect(wording((await read(plan.id)).lessonOutline)).toEqual([
       { title: 'One', items: [{ title: 'Two', resources: [VIDEO, CHART] }] },
     ])
+  })
+})
+
+describe('a lesson plan duplicated', () => {
+  const duplicate = (id: string, user: User) =>
+    payload.duplicate({
+      collection: 'lesson-plans',
+      id,
+      user,
+      overrideAccess: false,
+      depth: 0,
+    })
+
+  /** Three levels of items, with picks at each, out of the resources' own order. */
+  const PICKING: Item[] = [
+    {
+      title: 'One',
+      resources: [VIDEO, CHART],
+      items: [
+        {
+          title: 'Two',
+          resources: [ANSWERS],
+          items: [{ title: 'Three', resources: [CHART, ANSWERS, VIDEO] }],
+        },
+        { title: 'Unpicked' },
+      ],
+    },
+  ]
+
+  /** The outline with each pick as the title of the plan's own row it names. */
+  const pickTitles = (plan: LessonPlan, items = wording(plan.lessonOutline)): Item[] =>
+    items.map((item) => ({
+      ...item,
+      ...(item.resources
+        ? {
+            resources: item.resources.map(
+              (id) => plan.resources!.find((row) => row.id === id)?.title ?? `unknown ${id}`,
+            ),
+          }
+        : {}),
+      ...(item.items ? { items: pickTitles(plan, item.items) } : {}),
+    }))
+
+  const PICKED_TITLES: Item[] = [
+    {
+      title: 'One',
+      resources: ['Video', 'Chart'],
+      items: [
+        {
+          title: 'Two',
+          resources: ['Answers'],
+          items: [{ title: 'Three', resources: ['Chart', 'Answers', 'Video'] }],
+        },
+        { title: 'Unpicked' },
+      ],
+    },
+  ]
+
+  it.each([
+    ['a lead', () => lead],
+    ['the Training Admin', () => admin],
+  ])('by %s keeps every pick, naming its own resources', async (_, user) => {
+    const { plan } = await lessonPlan(PICKING)
+    const before = await read(plan.id)
+
+    const copy = await read((await duplicate(plan.id, user())).id)
+
+    expect(pickTitles(copy)).toEqual(PICKED_TITLES)
+    expect(copy.resources!.map(({ title, teacherOnly }) => [title, teacherOnly])).toEqual([
+      ['Chart', false],
+      ['Answers', true],
+      ['Video', false],
+    ])
+    for (const id of [...copy.resources!.map((row) => row.id!), ...picks(copy.lessonOutline)])
+      expect([CHART, ANSWERS, VIDEO]).not.toContain(id)
+    expect(await read(plan.id)).toEqual(before)
+  })
+
+  it('twice in a row gives each copy its own resources and picks', async () => {
+    const { plan } = await lessonPlan(PICKING)
+    const first = await read((await duplicate(plan.id, lead)).id)
+    const second = await read((await duplicate(plan.id, lead)).id)
+
+    expect(pickTitles(first)).toEqual(PICKED_TITLES)
+    expect(pickTitles(second)).toEqual(PICKED_TITLES)
+    const ids = [plan, first, second].flatMap((each) => each.resources!.map((row) => row.id))
+    expect(new Set(ids).size).toBe(9)
+  })
+
+  it('drops a pick that names no row', async () => {
+    const { plan } = await lessonPlan(PICKING)
+    // Written below the save's own rule, which would drop it first.
+    const { pool } = payload.db as unknown as PostgresAdapter
+    await pool.query(
+      `update lesson_plans_lesson_outline set resources = $1::jsonb where _parent_id = $2`,
+      [JSON.stringify([VIDEO, UNKNOWN, CHART]), plan.id],
+    )
+    expect(itemAt((await read(plan.id)).lessonOutline, 0).resources).toContain(UNKNOWN)
+
+    expect(pickTitles(await read((await duplicate(plan.id, lead)).id))).toEqual(PICKED_TITLES)
+  })
+
+  it('leaves the picks alone in a later save of the same request, even when it was refused', async () => {
+    const { plan } = await lessonPlan(PICKING)
+    const [first, second, third] = plan.resources!
+    const reordered = [second, third, first]
+
+    for (const user of [author, lead]) {
+      const req = await createLocalReq({ user: { ...user, collection: 'users' } }, payload)
+      const duplicated = payload.duplicate({
+        collection: 'lesson-plans',
+        id: plan.id,
+        overrideAccess: false,
+        req,
+      })
+      if (user === author)
+        await expect(duplicated).rejects.toThrow('You are not allowed to perform this action.')
+      else await duplicated
+
+      await payload.update({
+        collection: 'lesson-plans',
+        id: plan.id,
+        data: { resources: reordered },
+        overrideAccess: false,
+        req,
+      })
+      expect(wording((await read(plan.id)).lessonOutline)).toEqual(PICKING)
+      await save(plan.id, { resources: plan.resources })
+    }
+  })
+
+  it('with no outline, or with no resources, is copied as it is', async () => {
+    const { plan } = await lessonPlan([])
+    const bare = await read((await duplicate(plan.id, lead)).id)
+    expect(bare.lessonOutline).toEqual([])
+    expect(bare.resources!.map(({ title }) => title)).toEqual(['Chart', 'Answers', 'Video'])
+
+    await save(plan.id, { resources: [], lessonOutline: THREE_LEVELS })
+    const unpicked = await read((await duplicate(plan.id, lead)).id)
+    expect(unpicked.resources).toEqual([])
+    expect(picks(unpicked.lessonOutline)).toEqual([])
+    expect(rowIds(unpicked.lessonOutline)).toHaveLength(6)
   })
 })
 

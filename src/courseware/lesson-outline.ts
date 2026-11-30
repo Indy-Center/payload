@@ -1,5 +1,11 @@
 import { randomBytes } from 'crypto'
-import { ValidationError, type ArrayField, type Field } from 'payload'
+import {
+  ValidationError,
+  type ArrayField,
+  type Field,
+  type FieldHook,
+  type RequestContext,
+} from 'payload'
 import type { LessonPlan } from '@/payload-types'
 import { rowLabelComponent } from './row-label-component'
 
@@ -90,20 +96,59 @@ export function refuseItemsTooDeep(outline: unknown): void {
 
 type ResourceRows = readonly { id?: string | null }[] | null | undefined
 
+/** The outline with `change` made to each item's picks, at every level. */
+function mapPicks(outline: unknown, change: (picks: string[]) => string[]): unknown {
+  return Array.isArray(outline)
+    ? outline.map((row) => ({
+        ...row,
+        resources: Array.isArray(row?.resources) ? change(row.resources) : [],
+        ...(row?.items !== undefined ? { items: mapPicks(row.items, change) } : {}),
+      }))
+    : outline
+}
+
 /** The outline with every pick that names none of these resource rows left out, at every level. */
 export function dropUnknownPicks(outline: unknown, resources: ResourceRows): unknown {
   const known = new Set((resources ?? []).map((row) => row.id))
-  const drop = (rows: unknown): unknown =>
-    Array.isArray(rows)
-      ? rows.map((row) => ({
-          ...row,
-          resources: Array.isArray(row?.resources)
-            ? row.resources.filter((id: string) => known.has(id))
-            : [],
-          ...(row?.items !== undefined ? { items: drop(row.items) } : {}),
-        }))
-      : rows
-  return drop(outline)
+  return mapPicks(outline, (picks) => picks.filter((id) => known.has(id)))
+}
+
+/** Where a duplicate notes its source's resource row ids, for the copy's save to read. */
+const SOURCE_RESOURCE_IDS = 'duplicatedLessonPlanResourceIds'
+
+/**
+ * The `resources` field's `beforeDuplicate` hook: notes the source's row ids, in order, before
+ * Payload gives the copy's rows new ones.
+ */
+export const noteSourceResourceIds: FieldHook = ({ req, value }) => {
+  req.context[SOURCE_RESOURCE_IDS] = Array.isArray(value) ? value.map((row) => row.id) : []
+  return value
+}
+
+/**
+ * The row ids a duplicate noted, if any. Taken off the context, so that a later save in the same
+ * request doesn't read them as its own. A duplicate refused before its copy's save reaches this
+ * leaves them for the next save, so only a create may use them.
+ */
+export function takeSourceResourceIds(context: RequestContext): string[] | null {
+  const ids = context[SOURCE_RESOURCE_IDS] as string[] | undefined
+  delete context[SOURCE_RESOURCE_IDS]
+  return ids ?? null
+}
+
+/**
+ * A duplicate's outline with each pick of a source row naming the copy's row in the same place
+ * instead. Left as it is when the copy hasn't as many rows as the source, since which is which
+ * can't be told.
+ */
+export function remapPicks(
+  outline: unknown,
+  sourceIds: string[],
+  resources: ResourceRows,
+): unknown {
+  if (sourceIds.length !== (resources ?? []).length) return outline
+  const copied = new Map(sourceIds.map((id, place) => [id, resources?.[place].id]))
+  return mapPicks(outline, (picks) => picks.map((id) => copied.get(id) ?? id))
 }
 
 /** A row id as Payload makes them: an ObjectId, its time and then random bytes, in hex. */

@@ -4,8 +4,11 @@ import { COPYING_EDITION } from '@/courseware/edition-actions'
 import { idOf } from '@/courseware/ids'
 import {
   dropUnknownPicks,
+  noteSourceResourceIds,
   outlineItemsField,
   refuseItemsTooDeep,
+  remapPicks,
+  takeSourceResourceIds,
 } from '@/courseware/lesson-outline'
 import { refuseMinimumOffScale } from '@/courseware/minimums'
 import { placeLessonPlan } from '@/courseware/outline'
@@ -65,11 +68,17 @@ export const LessonPlans: CollectionConfig = {
     beforeValidate: [({ data }) => refuseItemsTooDeep(data?.lessonOutline)],
     beforeChange: [
       async ({ context, data, operation, originalDoc, req }) => {
+        // Taken on every save, so none is left for a later one in the same request.
+        const sourceResourceIds = takeSourceResourceIds(context)
         await refuseAuthorsLessonPlanStructure(
           req,
           data,
           operation === 'update' ? originalDoc : null,
         )
+        // A duplicate's resource rows have new ids, which its picks don't name yet.
+        if (operation === 'create' && sourceResourceIds) {
+          data.lessonOutline = remapPicks(data.lessonOutline, sourceResourceIds, data.resources)
+        }
         // Whatever removed the resource, the outline's picks of it go quietly (0078).
         data.lessonOutline = dropUnknownPicks(
           data.lessonOutline,
@@ -209,6 +218,7 @@ export const LessonPlans: CollectionConfig = {
       label: 'Resources',
       type: 'array',
       labels: { singular: 'Resource', plural: 'Resources' },
+      hooks: { beforeDuplicate: [noteSourceResourceIds] },
       admin: {
         description: 'A chart or a video for this lesson. Students see them unless teacher-only.',
       },
