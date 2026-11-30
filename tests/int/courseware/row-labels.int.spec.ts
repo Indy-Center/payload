@@ -63,6 +63,14 @@ describe('what a row says', () => {
     expect(numberedLabel('outline-item', 2)).toBe('Outline item 03')
   })
 
+  it('names a resource by its title, and an untitled one by its number', () => {
+    expect(rowLabel('resource', { title: ' Airport diagram ' }, null, 0)?.text).toBe(
+      'Airport diagram',
+    )
+    expect(rowLabel('resource', { title: ' ' }, null, 0)).toBeNull()
+    expect(numberedLabel('resource', 0)).toBe('Resource 01')
+  })
+
   it('names a prerequisite by its credential codes', () => {
     expect(rowLabel('prerequisite', { anyOf: ['k1', 'k2'] }, lookup)?.text).toBe(
       'Holds one of: S-GC, A-GC',
@@ -120,10 +128,11 @@ describe('the label of an empty row', () => {
     prerequisite: ['courses', 'prerequisites'],
     'scenario-event': ['scenarios', 'events'],
     'outline-item': ['lesson-plans', 'lessonOutline'],
+    resource: ['lesson-plans', 'resources'],
   }
 
   it.each(Object.entries(arrays) as [RowLabelKind, [string, string]][])(
-    'matches Payload’s own wording for a %s row',
+    'matches Payload’s own wording for a %s row, whose array uses the label',
     async (kind, [collection, field]) => {
       const payload = await testPayload()
       // Flattened, so an array laid out inside a row or an unnamed group is found too.
@@ -133,6 +142,9 @@ describe('the label of an empty row', () => {
       expect(config?.type).toBe('array')
       const labels = (config as { labels?: { singular?: unknown } }).labels
       expect(labels?.singular).toBe(SINGULAR[kind])
+      const rowLabelOf = (config as { admin?: { components?: { RowLabel?: unknown } } }).admin
+        ?.components?.RowLabel
+      expect(rowLabelOf).toMatchObject({ clientProps: { kind } })
     },
   )
 })

@@ -14,6 +14,7 @@ import { refuseMinimumOffScale } from '@/courseware/minimums'
 import { placeLessonPlan } from '@/courseware/outline'
 import { lessonPlanBodyEditor } from '@/courseware/rich-text'
 import { ROWS_AS_SENT } from '@/courseware/lesson-plan-tasks'
+import { rowLabelComponent } from '@/courseware/row-label-component'
 import { refuseAuthorsLessonPlanStructure } from '@/courseware/structure'
 import { expandTaskRows, pickableTask } from '@/courseware/task-rows'
 
@@ -221,6 +222,7 @@ export const LessonPlans: CollectionConfig = {
       hooks: { beforeDuplicate: [noteSourceResourceIds] },
       admin: {
         description: 'A chart or a video for this lesson. Students see them unless teacher-only.',
+        components: { RowLabel: rowLabelComponent('resource') },
       },
       fields: [
         { name: 'title', type: 'text', required: true },
