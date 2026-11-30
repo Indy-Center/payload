@@ -15,7 +15,7 @@ export type RowLabelLookup = {
 }
 
 export type RowLabelKind =
-  'mapping' | 'citation' | 'point' | 'module' | 'prerequisite' | 'scenario-event'
+  'mapping' | 'citation' | 'point' | 'module' | 'prerequisite' | 'scenario-event' | 'outline-item'
 
 /** Payload's own label for an untitled row: "Mapping 01", "Mapping 02", and so on. */
 export const SINGULAR: Record<RowLabelKind, string> = {
@@ -25,6 +25,7 @@ export const SINGULAR: Record<RowLabelKind, string> = {
   module: 'Module',
   prerequisite: 'Prerequisite',
   'scenario-event': 'Scenario event',
+  'outline-item': 'Outline item',
 }
 
 const DIFFICULTY_NAME: Record<string, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
@@ -91,6 +92,7 @@ export function rowLabel(
     case 'point':
       return clean(row.label) ? { text: clean(row.label) } : null
     case 'module':
+    case 'outline-item':
       return clean(row.title) ? { text: clean(row.title) } : null
     case 'mapping': {
       const competency = lookup?.competencies[idOf(row.competency) ?? '']

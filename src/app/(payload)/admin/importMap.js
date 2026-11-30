@@ -43,6 +43,7 @@ import { BlockquoteFeatureClient as BlockquoteFeatureClient_e70f5e05f09f93e00b99
 import { HorizontalRuleFeatureClient as HorizontalRuleFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { InlineToolbarFeatureClient as InlineToolbarFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { LessonPlanTaskLinks as LessonPlanTaskLinks_d607c6cc4bc21a165cd9aaa492aed509 } from '../../../components/admin/LessonPlanTaskLinks'
+import { OutlineResourcePicker as OutlineResourcePicker_0ac5c59e5bdf406669ff445502cceccf } from '../../../components/admin/OutlineResourcePicker'
 import { LessonPlanGridView as LessonPlanGridView_f2272469e4dea8ab3fa8c5a4ab390f53 } from '../../../components/admin/LessonPlanGridView'
 import { ScenarioCourse as ScenarioCourse_cb99cd16826cac07995095453f2ec3c3 } from '../../../components/admin/courses/ScenarioCourse'
 import { PositionPicker as PositionPicker_bc532691c8bae6f7b7e39eff86f88f13 } from '../../../components/admin/positions/PositionPicker'
@@ -106,6 +107,7 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#HorizontalRuleFeatureClient": HorizontalRuleFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#InlineToolbarFeatureClient": InlineToolbarFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "/components/admin/LessonPlanTaskLinks#LessonPlanTaskLinks": LessonPlanTaskLinks_d607c6cc4bc21a165cd9aaa492aed509,
+  "/components/admin/OutlineResourcePicker#OutlineResourcePicker": OutlineResourcePicker_0ac5c59e5bdf406669ff445502cceccf,
   "/components/admin/LessonPlanGridView#LessonPlanGridView": LessonPlanGridView_f2272469e4dea8ab3fa8c5a4ab390f53,
   "/components/admin/courses/ScenarioCourse#ScenarioCourse": ScenarioCourse_cb99cd16826cac07995095453f2ec3c3,
   "/components/admin/positions/PositionPicker#PositionPicker": PositionPicker_bc532691c8bae6f7b7e39eff86f88f13,

@@ -2,6 +2,7 @@ import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { User } from '@/payload-types'
 import {
+  numberedLabel,
   rowLabel,
   SINGULAR,
   type RowLabelKind,
@@ -51,6 +52,15 @@ describe('what a row says', () => {
   it('names points and modules by their own words', () => {
     expect(rowLabel('point', { label: 'Satisfactory' }, null)?.text).toBe('Satisfactory')
     expect(rowLabel('module', { title: 'Ground control' }, null)?.text).toBe('Ground control')
+  })
+
+  it('names an outline item by its title, and an untitled one by its number', () => {
+    expect(rowLabel('outline-item', { title: ' Reading the chart ' }, null, 2)?.text).toBe(
+      'Reading the chart',
+    )
+    expect(rowLabel('outline-item', { title: ' ' }, null, 2)).toBeNull()
+    expect(rowLabel('outline-item', {}, null, 2)).toBeNull()
+    expect(numberedLabel('outline-item', 2)).toBe('Outline item 03')
   })
 
   it('names a prerequisite by its credential codes', () => {
@@ -109,6 +119,7 @@ describe('the label of an empty row', () => {
     module: ['course-versions', 'modules'],
     prerequisite: ['courses', 'prerequisites'],
     'scenario-event': ['scenarios', 'events'],
+    'outline-item': ['lesson-plans', 'lessonOutline'],
   }
 
   it.each(Object.entries(arrays) as [RowLabelKind, [string, string]][])(

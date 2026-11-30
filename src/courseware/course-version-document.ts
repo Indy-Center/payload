@@ -11,9 +11,11 @@ import type {
   CourseVersionDocument,
   GradePoint,
   LessonPlan,
+  OutlineItem,
   Scenario,
   TaskRef,
 } from './document'
+import type { OutlineItemRow } from './lesson-outline'
 import { estimateCourse } from './estimated-weeks'
 import { idOf } from './ids'
 import { BODY_DEPTH, BODY_POPULATE } from './rich-text'
@@ -287,6 +289,25 @@ function scenario(
   }
 }
 
+/**
+ * A lesson outline's items (0078), every level with `items` and unset strings as ''. A pick is
+ * served only while this lesson plan still has that resource row.
+ */
+function outlineItems(
+  rows: readonly OutlineItemRow[] | null | undefined,
+  resources: readonly { id: string }[],
+): OutlineItem[] {
+  const known = new Set(resources.map((resource) => resource.id))
+  return (rows ?? []).map((row) => ({
+    id: row.id ?? '',
+    title: row.title,
+    body: row.body ?? '',
+    teacherNote: row.teacherNote ?? '',
+    resources: (row.resources ?? []).filter((id) => known.has(id)),
+    items: outlineItems(row.items, resources),
+  }))
+}
+
 function lessonPlan(
   plan: LessonPlanRecord,
   /** The body filled in for the library: `plan.body` is filled in fully, for `bodyHtml`. */
@@ -294,6 +315,13 @@ function lessonPlan(
   tree: TaskTree,
   scenarios: Map<string, Scenario>,
 ): LessonPlan {
+  const servedResources: LessonPlan['resources'] = (plan.resources ?? []).map((resource) => ({
+    id: resource.id ?? '',
+    title: resource.title,
+    url: resource.url,
+    teacherOnly: resource.teacherOnly ?? false,
+    note: resource.note ?? '',
+  }))
   return {
     id: plan.id,
     code: plan.code ?? '',
@@ -313,13 +341,8 @@ function lessonPlan(
       statements: statementsOf(tree, row.task),
       teacherNotes: row.teacherNotes ?? '',
     })),
-    resources: (plan.resources ?? []).map((resource) => ({
-      id: resource.id ?? '',
-      title: resource.title,
-      url: resource.url,
-      teacherOnly: resource.teacherOnly ?? false,
-      note: resource.note ?? '',
-    })),
+    resources: servedResources,
+    outline: outlineItems(plan.lessonOutline, servedResources),
     scenarios: (plan.scenarios ?? [])
       .map((offered) => scenarios.get(idOf(offered) ?? ''))
       .filter((offered): offered is Scenario => offered !== undefined),
