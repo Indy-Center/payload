@@ -1,6 +1,6 @@
 # payload
 
-The [Payload](https://payloadcms.com) content management system for Indy Center, run in Docker on the Vanderbilt VPS at <https://cms.flyindycenter.com>. Staff edit content in its admin panel; other Indy Center sites read that content over its REST API.
+The [Payload](https://payloadcms.com) content management system for Indy Center, run in Docker on the ALEXANDRIA VPS at <https://cms.flyindycenter.com>. Staff edit content in its admin panel; other Indy Center sites read that content over its REST API.
 
 [![Build and Deploy](https://github.com/Indy-Center/payload/actions/workflows/build-and-deploy.yml/badge.svg)](https://github.com/Indy-Center/payload/actions/workflows/build-and-deploy.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -160,7 +160,7 @@ The VPS's backup runner, deployed from [docker-infrastructure](https://github.co
 - **The database.** `backup.sh` writes one file, `payload.tar`, while the CMS stays up. It holds `payload.dump`, the whole database from `pg_dump` (including `payload_migrations`, so a restore brings back its schema version), and `row-counts.tsv`, each table's row count from the same moment. The runner's weekly restore check loads the dump into a throwaway database and expects at least those counts.
 - **Uploads.** They aren't in `payload.tar`. Each night the runner adds any new files in `payload-media` and `payload-private` to its media copy, which never deletes, so a database from any backup still finds its files. Uploads kept in the `payload_media` and `payload_private-media` volumes, when the buckets aren't configured, aren't backed up.
 
-**To restore**, as `deploy` on the VPS. A "Recover one app" runbook, with helper commands for these steps, is coming to the docs site's Operations section; until then:
+**To restore**, follow [Recover one app](https://tech.flyindycenter.com/operations/recover-one-app/), which uses helper commands for these steps. By hand, as `deploy` on the VPS:
 
 ```bash
 # The runner's own rclone and age, and its R2 key.
