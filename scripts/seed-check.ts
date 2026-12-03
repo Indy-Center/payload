@@ -415,6 +415,7 @@ async function seedCourses({
   const olderLesson = await plan('X-GC-1 (edition 1)', older, {
     code: 'X-GC-1',
     title: 'Finding your way around, first version',
+    locations: ['classroom'],
     tasks: [{ task: tasks.R1a1.id }],
   })
   await publish(older, [{ title: 'Getting started', lessonPlans: [olderLesson] }])
@@ -425,6 +426,7 @@ async function seedCourses({
   const lessonOne = await plan('X-GC-1', first, {
     code: 'X-GC-1',
     title: 'Finding your way around',
+    locations: ['classroom', 'live', 'sweatbox'],
     tasks: [
       { task: tasks.R1a1.id, teacherNotes: 'Ask where the hold-short lines are.' },
       { task: tasks.R1b.id, required: false },
@@ -442,11 +444,13 @@ async function seedCourses({
     code: 'X-GC-2',
     title: 'Issuing clearances',
     minimum: 3,
+    locations: ['sweatbox'],
     tasks: [{ task: tasks.R2b.id, teacherNotes: 'Hold the push.' }],
   })
   const lessonThree = await plan('X-GC-3', first, {
     code: 'X-GC-3',
     title: 'Putting it together',
+    locations: ['classroom'],
     tasks: [
       { task: tasks.R3.id, teacherNotes: 'Pose a handoff to the tower.' },
       { task: tasks.R1b.id, required: false, teacherNotes: 'Ask for a taxi route.' },
@@ -457,6 +461,14 @@ async function seedCourses({
     { title: 'Getting started', lessonPlans: [lessonOne, lessonTwo] },
     { title: 'Working traffic', lessonPlans: [lessonThree] },
   ])
+  // X-GC-3 as a lesson plan from before locations existed: published, naming none.
+  await payload.update({
+    collection: 'lesson-plans',
+    id: lessonThree,
+    data: { locations: [] },
+    depth: 0,
+    overrideAccess: true,
+  })
 
   // For the course page's Scenarios tab: one no lesson plan offers, and a retired one.
   await make(payload, out.scenarios, 'scenarios', 'event-rush', {
@@ -480,13 +492,15 @@ async function seedCourses({
   // Edition 3: a draft that passes the publishing check. X-GC-1 has a required and an optional
   // task and a teacher-only resource; it and X-GC-2 both offer the ground push; X-GC-9, in no
   // module, has no tasks yet (the publishing check reads only lesson plans in modules); and
-  // Working traffic is an empty module. X-GC-1 has an outline three levels deep, with picks on two.
+  // Working traffic holds only X-GC-5, an exam with no place named. To see the publishing fault
+  // for a place, clear X-GC-2's "Where it can be taught" and publish. X-GC-1 has an outline three levels deep, with picks on two.
   const second = await edition('X-GC edition 3')
   const DIAGRAM = '5eed00000000000000000001'
   const ANSWER_KEY = '5eed00000000000000000002'
   const draftPlan = await plan('X-GC-1 (edition 3)', second, {
     code: 'X-GC-1',
     title: 'Finding your way around, revised',
+    locations: ['sweatbox', 'classroom'],
     tasks: [{ task: tasks.R1b.id }, { task: tasks.R3.id, required: false }],
     resources: [
       {
@@ -529,8 +543,16 @@ async function seedCourses({
   const draftTwo = await plan('X-GC-2 (edition 3)', second, {
     code: 'X-GC-2',
     title: 'Issuing clearances, revised',
+    locations: ['live'],
     tasks: [{ task: tasks.R2b.id }],
     scenarios: [scenarioOne, scenarioTwo],
+  })
+  // An exam names no place, and still publishes.
+  const draftExam = await plan('X-GC-5 (edition 3)', second, {
+    code: 'X-GC-5',
+    title: 'Ground exam',
+    isExam: true,
+    tasks: [{ task: tasks.R3.id }],
   })
   await plan('X-GC-9 (edition 3)', second, {
     code: 'X-GC-9',
@@ -543,7 +565,7 @@ async function seedCourses({
     data: {
       modules: [
         { title: 'Getting started', lessonPlans: [draftPlan, draftTwo] },
-        { title: 'Working traffic', description: 'In the sim.', lessonPlans: [] },
+        { title: 'Working traffic', description: 'In the sim.', lessonPlans: [draftExam] },
       ],
     },
     depth: 0,

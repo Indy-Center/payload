@@ -17,7 +17,7 @@ let author: User
 let stranger: User
 
 const PLAN_STRUCTURE =
-  'This lesson plan is in a published edition, so changing its tasks, their order, whether each is required, its minimum, the scenarios it offers or its edition is a structural change, which needs the Training Admin or a lead. Its wording and teacher notes can still change.'
+  'This lesson plan is in a published edition, so changing its tasks, their order, whether each is required, its minimum, where it can be taught, the scenarios it offers or its edition is a structural change, which needs the Training Admin or a lead. Its wording and teacher notes can still change.'
 
 beforeAll(async () => {
   payload = await testPayload()
@@ -84,6 +84,7 @@ beforeEach(async () => {
       code: 'X-TWR-1',
       title: 'Radio',
       minimum: 2,
+      locations: ['classroom'],
       tasks: [
         { task: ground.id, teacherNotes: 'Ask about taxiways' },
         { task: numbers.id, required: false },

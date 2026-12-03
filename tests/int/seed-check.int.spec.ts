@@ -37,7 +37,7 @@ describe('the browser-check seed', () => {
     expect(await count('grading-scales')).toBe(2)
     expect(await count('courses')).toBe(2)
     expect(await count('course-versions')).toBe(3)
-    expect(await count('lesson-plans')).toBe(8)
+    expect(await count('lesson-plans')).toBe(9)
     expect(await count('scenarios')).toBe(4)
     expect(await count('positions')).toBe(7)
 
@@ -73,6 +73,22 @@ describe('the browser-check seed', () => {
       ).points.map((point) => point.number ?? null)
     expect(await numbers('three-point')).toEqual([1, 2, 3])
     expect(await numbers('unnumbered')).toEqual([null, null, null])
+
+    // Places: the draft's X-GC-5 is an exam with none, the live X-GC-3 predates them.
+    const places = async (key: string) =>
+      (
+        await payload.findByID({
+          collection: 'lesson-plans',
+          id: records['lesson-plans'][key].id,
+          depth: 0,
+          user,
+          overrideAccess: false,
+        })
+      ).locations ?? []
+    expect(await places('X-GC-1')).toEqual(['classroom', 'live', 'sweatbox'])
+    expect(await places('X-GC-3')).toEqual([])
+    expect(await places('X-GC-2 (edition 3)')).toEqual(['live'])
+    expect(await places('X-GC-5 (edition 3)')).toEqual([])
     expect(records.positions.IND_83_CTR.url).toContain('/admin/collections/positions/')
     const shortName = async (callsign: string) =>
       (

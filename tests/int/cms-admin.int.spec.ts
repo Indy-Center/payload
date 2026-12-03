@@ -155,6 +155,7 @@ describe('the CMS admin', () => {
         code: 'X-TWR-1',
         title: 'Radio',
         minimum: 2,
+        locations: ['classroom'],
         tasks: [{ task: task.id }],
       },
     })

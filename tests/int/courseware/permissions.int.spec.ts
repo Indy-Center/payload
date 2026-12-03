@@ -349,7 +349,13 @@ describe('the Training Admin and leads', () => {
     })
     const plan = await payload.create({
       collection: 'lesson-plans',
-      data: { courseVersion: ownDraft.id, code: 'X-TWR-1', title: 'Radio', minimum: 2 },
+      data: {
+        courseVersion: ownDraft.id,
+        code: 'X-TWR-1',
+        title: 'Radio',
+        minimum: 2,
+        locations: ['classroom'],
+      },
     })
     const task = await payload.create({
       collection: 'tasks',

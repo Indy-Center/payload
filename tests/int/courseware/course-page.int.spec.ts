@@ -78,7 +78,14 @@ async function liveCourse() {
     payload.create({
       collection: 'lesson-plans',
       depth: 0,
-      data: { courseVersion: live.id, code, title: `Plan ${code}`, minimum: 2, ...data },
+      data: {
+        courseVersion: live.id,
+        code,
+        title: `Plan ${code}`,
+        minimum: 2,
+        locations: ['classroom'],
+        ...data,
+      },
     })
   const first = await plan('X-TWR-1', {
     tasks: [{ task: radio.id, required: false, teacherNotes: 'Ask' }],

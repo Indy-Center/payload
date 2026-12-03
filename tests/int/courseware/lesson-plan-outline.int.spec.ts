@@ -77,6 +77,7 @@ async function edition(status: 'draft' | 'published' = 'draft') {
         code,
         title: `Plan ${code}`,
         minimum: 2,
+        locations: ['classroom'],
         tasks: [{ task: radio.id }],
       },
     })

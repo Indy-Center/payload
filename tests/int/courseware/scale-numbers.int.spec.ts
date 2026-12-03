@@ -92,6 +92,7 @@ async function draftOn(scale: GradingScale) {
       courseVersion: version.id,
       code: 'X-APP-1',
       title: 'Vectors',
+      locations: ['classroom'],
       tasks: [{ task: task.id }],
     },
   })
