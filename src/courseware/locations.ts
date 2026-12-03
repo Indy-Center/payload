@@ -1,5 +1,5 @@
 /**
- * Where a lesson plan can be taught : any of the classroom, the live
+ * Where a lesson plan can be taught: any of the classroom, the live
  * network and the sweatbox. This is the one place that fixes the three and their order, which the
  * form's choices, the document and the publishing check all read. A plan that names none can be
  * taught anywhere, as far as readers go, except an exam, which needs none to publish.
