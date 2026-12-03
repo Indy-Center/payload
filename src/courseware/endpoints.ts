@@ -35,6 +35,7 @@ import {
   buildCourseList,
   buildCourseVersionDocument,
   findCourseVersion,
+  isPublishedEdition,
 } from './course-version-document'
 
 /**
@@ -48,6 +49,12 @@ const fromLibrary = (req: PayloadRequest) => hasBearerToken(req, process.env.LIB
  * reads with its own key, so a read accepts it only if training-tools makes that read.
  */
 const fromTraining = (req: PayloadRequest) => hasBearerToken(req, process.env.TRAINING_API_TOKEN)
+
+/**
+ * Either server's credential: for the reads both apps make, which are of published editions and
+ * the catalogue (courseware decision 0051). A draft is the library's alone.
+ */
+const fromEitherApp = (req: PayloadRequest) => fromLibrary(req) || fromTraining(req)
 
 const notFound = () => Response.json({ error: 'Not found' }, { status: 404 })
 
@@ -136,7 +143,7 @@ export const coursewareEndpoints: Endpoint[] = [
     path: '/courseware/catalogue',
     method: 'get',
     handler: async (req) => {
-      if (!fromLibrary(req)) return unauthorized()
+      if (!fromEitherApp(req)) return unauthorized()
       return Response.json(await buildCatalogue(req))
     },
   },
@@ -157,8 +164,19 @@ export const coursewareEndpoints: Endpoint[] = [
     path: '/courseware/courses',
     method: 'get',
     handler: async (req) => {
-      if (!fromLibrary(req)) return unauthorized()
+      if (!fromEitherApp(req)) return unauthorized()
       return Response.json(await buildCourseList(req))
+    },
+  },
+  {
+    // Any published edition, current or older: a student finishes the edition they started.
+    path: '/courseware/versions/:id',
+    method: 'get',
+    handler: async (req) => {
+      if (!fromEitherApp(req)) return unauthorized()
+      const { id } = req.routeParams as { id: string }
+      if (!(await isPublishedEdition(req, id))) return notFound()
+      return Response.json(await buildCourseVersionDocument(req, id))
     },
   },
   {
@@ -167,7 +185,7 @@ export const coursewareEndpoints: Endpoint[] = [
     handler: async (req) => {
       const { code, which } = req.routeParams as { code: string; which: string }
       // training-tools grades from published versions only, so its key never opens a draft.
-      if (!fromLibrary(req) && !(which === 'current' && fromTraining(req))) return unauthorized()
+      if (!(which === 'current' ? fromEitherApp(req) : fromLibrary(req))) return unauthorized()
       if (which !== 'current' && which !== 'draft') return notFound()
 
       const found = await findCourseVersion(req, code, which)

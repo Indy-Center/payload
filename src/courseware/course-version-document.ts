@@ -58,6 +58,22 @@ export async function findCourseVersion(
   return draft ? { courseId: course.id, versionId: draft.id } : null
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Whether this id names a published edition, current or older. A draft, an unknown id and one
+ * that isn't an id at all are all no.
+ */
+export async function isPublishedEdition(req: PayloadRequest, id: string): Promise<boolean> {
+  if (!UUID.test(id)) return false
+  const { totalDocs } = await req.payload.count({
+    collection: 'course-versions',
+    where: { id: { equals: id }, status: { equals: 'published' } },
+    req,
+  })
+  return totalDocs > 0
+}
+
 /** Every course, by code, with its current version and its newest draft. */
 export async function buildCourseList(req: PayloadRequest): Promise<CourseList> {
   const [courses, versions] = await Promise.all([

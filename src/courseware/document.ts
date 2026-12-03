@@ -3,20 +3,28 @@ import type { CredentialKind } from '@/public/credentials'
 import type { PublicPosition } from '@/public/positions'
 
 /**
- * What the CMS serves to the library (and, in release 2, training-tools): the contract.
+ * What the CMS serves to the library and to training-tools: the contract.
  *
- * Three reads, each with the server credential in `LIBRARY_API_TOKEN` as a bearer token:
+ * Each read takes a server credential as a bearer token, one key per app (courseware decision
+ * 0051): `LIBRARY_API_TOKEN` (the library's) or `TRAINING_API_TOKEN` (training-tools'). A request
+ * with neither is 401.
  *
- * - `GET /api/courseware/courses` lists every course with the version numbers it has.
- * - `GET /api/courseware/courses/:code/current` or `/draft` is one whole course version, or a 404
- *   when the course has none.
+ * - `GET /api/courseware/courses` lists every course with the version numbers it has. Either key.
+ * - `GET /api/courseware/courses/:code/current` is one whole course version, or a 404 when the
+ *   course has none. Either key.
+ * - `GET /api/courseware/courses/:code/draft` is the newest draft, or a 404. `LIBRARY_API_TOKEN`
+ *   only: training-tools reads published editions alone.
+ * - `GET /api/courseware/versions/:id` is one whole course version, the same document as
+ *   `/current` gives for the same edition, for any published edition, current or older. A draft,
+ *   an unknown id and a malformed one are all a 404. Either key.
  * - `GET /api/courseware/catalogue` is the task tree, frameworks, competencies and sources,
- *   for task and competency pages, and the credentials Indy issues.
+ *   for task and competency pages, and the credentials Indy issues. Either key.
  *
  * Teacher notes and course authors are included. The library decides what each reader sees;
  * nothing here is ever sent to a browser as it stands.
  *
- * Added for training-tools' gradesheets, which the library ignores:
+ * Added for training-tools' gradesheets, which the library ignores: the `versions/:id` route
+ * above, and
  *
  * - `number` (`number | null`) on every grade point: each of `scale.points`, `defaultMinimum` and
  *   each lesson plan's `minimum` (training-app decision 0047).
