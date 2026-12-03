@@ -634,6 +634,51 @@ describe('a published edition', () => {
     expect(after.minimum).toBe(plan.minimum)
   })
 
+  it('refuses a course author’s structural change under the first field that changed', async () => {
+    const { plan, draft } = await publishedEdition()
+    const refusedAt = async (data: Record<string, unknown>) => {
+      try {
+        await payload.update({ collection: 'lesson-plans', id: plan.id, data, ...as(author) })
+      } catch (error) {
+        if (error instanceof ValidationError) return error.data.errors
+        throw error
+      }
+      throw new Error('Expected the save to be refused')
+    }
+
+    for (const [data, path] of [
+      [{ minimum: 3 }, 'minimum'],
+      [{ locations: ['classroom', 'live'] }, 'locations'],
+      [{ scenarios: [] }, 'scenarios'],
+      [{ tasks: [...(plan.tasks ?? [])].reverse() }, 'tasks'],
+      [{ minimum: 3, locations: ['live'] }, 'minimum'],
+      [{ courseVersion: draft.id }, 'courseVersion'],
+    ] as const) {
+      expect(await refusedAt(data)).toEqual([{ path, message: PLAN_STRUCTURE }])
+    }
+  })
+
+  it('takes the same structural changes from the Training Admin, and from an author on a draft', async () => {
+    const { plan, draftPlan } = await publishedEdition()
+    const change = () => ({ minimum: 3, locations: ['classroom' as const, 'live' as const] })
+
+    const byAdmin = await payload.update({
+      collection: 'lesson-plans',
+      id: plan.id,
+      data: change(),
+      ...as(admin),
+    })
+    expect([byAdmin.minimum, byAdmin.locations]).toEqual([3, ['classroom', 'live']])
+
+    const byAuthor = await payload.update({
+      collection: 'lesson-plans',
+      id: draftPlan.id,
+      data: change(),
+      ...as(author),
+    })
+    expect([byAuthor.minimum, byAuthor.locations]).toEqual([3, ['classroom', 'live']])
+  })
+
   it('takes a course author’s wording and teacher notes', async () => {
     const { plan, scenario } = await publishedEdition()
 
