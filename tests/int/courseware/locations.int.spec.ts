@@ -128,7 +128,7 @@ describe('where a lesson plan can be taught', () => {
   it('refuses publishing a plan that has none, naming it, but not an exam', async () => {
     const { version } = await edition()
     expect(await faultsOf(publish(version.id))).toEqual([
-      'X-LOC-1 doesn’t say where it can be taught.',
+      "X-LOC-1 doesn't say where it can be taught.",
     ])
   })
 

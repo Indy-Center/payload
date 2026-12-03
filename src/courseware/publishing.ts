@@ -95,7 +95,7 @@ export async function publishingFaults(
     if (!plan.title) faults.push(`${name} has no title.`)
     // An exam needs no place to be taught.
     if (!plan.isExam && !plan.locations?.length) {
-      faults.push(`${name} doesn’t say where it can be taught.`)
+      faults.push(`${name} doesn't say where it can be taught.`)
     }
     if (plan.minimum == null) faults.push(`${name} has no minimum grade.`)
     else if (scale && !inScale(plan.minimum, points)) {
