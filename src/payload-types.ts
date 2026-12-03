@@ -434,6 +434,10 @@ export interface GradingScale {
    */
   points: {
     label: string;
+    /**
+     * A whole number, 0 or more, higher than the point before. Averages of grades use it. Needed to publish an edition on this scale.
+     */
+    number?: number | null;
     description?: string | null;
     id?: string | null;
   }[];
@@ -581,6 +585,10 @@ export interface LessonPlan {
    */
   time?: number | null;
   isExam?: boolean | null;
+  /**
+   * Any of these. Needed to publish an edition, except for an exam. A plan with none can be taught anywhere.
+   */
+  locations?: ('classroom' | 'live' | 'sweatbox')[] | null;
   /**
    * The point on the version’s scale, counted from 1. Starts from the version’s default.
    */
@@ -1314,6 +1322,7 @@ export interface GradingScalesSelect<T extends boolean = true> {
     | T
     | {
         label?: T;
+        number?: T;
         description?: T;
         id?: T;
       };
@@ -1394,6 +1403,7 @@ export interface LessonPlansSelect<T extends boolean = true> {
   body?: T;
   time?: T;
   isExam?: T;
+  locations?: T;
   minimum?: T;
   tasks?:
     | T

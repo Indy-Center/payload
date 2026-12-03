@@ -29,7 +29,11 @@ beforeEach(async () => {
   author = await account('author@example.com', '1000001')
 })
 
-const POINTS = [{ label: 'Not yet' }, { label: 'Meets it' }, { label: 'Beyond it' }]
+const POINTS = [
+  { label: 'Not yet', number: 1 },
+  { label: 'Meets it', number: 2 },
+  { label: 'Beyond it', number: 3 },
+]
 
 /** A made-up course, X-TWR, authored by `author`, with no editions. */
 function emptyCourse(code = 'X-TWR') {
@@ -74,7 +78,14 @@ async function liveCourse() {
     payload.create({
       collection: 'lesson-plans',
       depth: 0,
-      data: { courseVersion: live.id, code, title: `Plan ${code}`, minimum: 2, ...data },
+      data: {
+        courseVersion: live.id,
+        code,
+        title: `Plan ${code}`,
+        minimum: 2,
+        locations: ['classroom'],
+        ...data,
+      },
     })
   const first = await plan('X-TWR-1', {
     tasks: [{ task: radio.id, required: false, teacherNotes: 'Ask' }],

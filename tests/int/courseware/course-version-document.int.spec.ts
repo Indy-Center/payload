@@ -687,24 +687,158 @@ describe('the course list', () => {
   })
 })
 
-describe('the reads training-tools does not make', () => {
-  it("refuse training-tools' credential", async () => {
-    await courseWithVersion('published')
+const UNAUTHORIZED = { status: 401, body: { error: 'Unauthorized' } }
+const NOT_FOUND = { status: 404, body: { error: 'Not found' } }
 
-    for (const path of ['/courseware/courses', '/courseware/catalogue']) {
-      expect(await callEndpoint(payload, path, { token: TRAINING_TOKEN })).toEqual({
-        status: 401,
-        body: { error: 'Unauthorized' },
+/**
+ * A made-up course with a numbered scale and three editions: 1 and 2 published (2 is current), 3 a
+ * draft. The older edition's plans name places out of order and a task that is retired since.
+ */
+async function editionsOfOneCourse() {
+  const scale = await payload.create({
+    collection: 'grading-scales',
+    data: {
+      name: 'Example scale',
+      points: ['Below', 'At', 'Above'].map((label, index) => ({
+        label,
+        description: `${label} the standard`,
+        number: index * 2,
+      })),
+    },
+  })
+  const course = await payload.create({
+    collection: 'courses',
+    data: { code: 'X-GRD', title: 'Example Grading' },
+  })
+  const task = await payload.create({ collection: 'tasks', data: { name: 'Vectors' } })
+  const edition = async (number: number, status: 'draft' | 'published') => {
+    const version = await payload.create({
+      collection: 'course-versions',
+      data: {
+        course: course.id,
+        number,
+        status: 'draft',
+        gradingScale: scale.id,
+        defaultMinimum: 2,
+      },
+    })
+    const plan = await payload.create({
+      collection: 'lesson-plans',
+      data: {
+        courseVersion: version.id,
+        code: `X-GRD-${number}`,
+        title: `Plan ${number}`,
+        minimum: 3,
+        locations: ['sweatbox', 'classroom'],
+        tasks: [{ task: task.id }],
+      },
+    })
+    await payload.update({
+      collection: 'course-versions',
+      id: version.id,
+      data: { modules: [{ title: 'Radar', lessonPlans: [plan.id] }] },
+    })
+    if (status === 'published') {
+      // Below the API: publishing has its own rules and tests.
+      await payload.db.updateOne({
+        collection: 'course-versions',
+        id: version.id,
+        data: { status: 'published' },
+      })
+      await payload.db.updateOne({
+        collection: 'courses',
+        id: course.id,
+        data: { currentVersion: version.id },
       })
     }
+    return version
+  }
+  const older = await edition(1, 'published')
+  const newer = await edition(2, 'published')
+  const draft = await edition(3, 'draft')
+  return { course, older, newer, draft, task }
+}
+
+describe('who may make each read', () => {
+  const reads = [
+    '/courseware/courses',
+    '/courseware/courses/X-GRD/current',
+    '/courseware/courses/X-GRD/draft',
+    '/courseware/versions/ID',
+    '/courseware/catalogue',
+  ]
+  // Training-tools' key is refused on a draft, and nothing else.
+  const trainingMay = (path: string) => !path.endsWith('/draft')
+
+  it('answers each key and none as the contract says', async () => {
+    const { older } = await editionsOfOneCourse()
+
+    for (const read of reads) {
+      const path = read.replace('ID', older.id)
+      expect((await callEndpoint(payload, path)).status).toBe(200)
+      expect((await callEndpoint(payload, path, { token: TRAINING_TOKEN })).status).toBe(
+        trainingMay(path) ? 200 : 401,
+      )
+      expect(await callEndpoint(payload, path, { token: null })).toEqual(UNAUTHORIZED)
+      expect(await callEndpoint(payload, path, { token: 'not-it' })).toEqual(UNAUTHORIZED)
+    }
+  })
+})
+
+describe('a published edition by its id', () => {
+  it('is exactly what /current answers for the current edition, for either key', async () => {
+    const { newer } = await editionsOfOneCourse()
+
+    const current = await callEndpoint(payload, '/courseware/courses/X-GRD/current')
+    for (const token of [undefined, TRAINING_TOKEN]) {
+      const byId = await callEndpoint(payload, `/courseware/versions/${newer.id}`, { token })
+      expect(byId.status).toBe(200)
+      expect(byId.body).toEqual(current.body)
+    }
+    expect(current.body.version).toMatchObject({ id: newer.id, number: 2 })
   })
 
-  it("refuse training-tools' credential on a draft version", async () => {
-    await courseWithVersion('draft')
+  it('carries the numbers and the places in order', async () => {
+    const { newer } = await editionsOfOneCourse()
 
-    expect(
-      await callEndpoint(payload, '/courseware/courses/X-TWR/draft', { token: TRAINING_TOKEN }),
-    ).toEqual({ status: 401, body: { error: 'Unauthorized' } })
+    const { body } = await callEndpoint(payload, `/courseware/versions/${newer.id}`)
+
+    expect(body.scale.points.map((point: { number: number }) => point.number)).toEqual([0, 2, 4])
+    expect(body.defaultMinimum).toMatchObject({ position: 2, number: 2 })
+    expect(body.modules[0].lessonPlans[0].minimum).toMatchObject({ position: 3, number: 4 })
+    expect(body.modules[0].lessonPlans[0].locations).toEqual(['classroom', 'sweatbox'])
+  })
+
+  it('is an older edition as it was, retired task and all, as /current served it', async () => {
+    const { course, older, newer, task } = await editionsOfOneCourse()
+    await payload.update({ collection: 'tasks', id: task.id, data: { retired: true } })
+    const current = (id: string) =>
+      payload.db.updateOne({ collection: 'courses', id: course.id, data: { currentVersion: id } })
+
+    // What /current serves for the older edition while it is the current one.
+    await current(older.id)
+    const asCurrent = await callEndpoint(payload, '/courseware/courses/X-GRD/current')
+    await current(newer.id)
+    const byId = await callEndpoint(payload, `/courseware/versions/${older.id}`)
+
+    expect(asCurrent.body.version.id).toBe(older.id)
+    expect(byId.status).toBe(200)
+    expect(byId.body).toEqual(asCurrent.body)
+    // The retired task is still on the plan.
+    expect(byId.body.modules[0].lessonPlans[0].tasks).toHaveLength(1)
+  })
+
+  it('is a 404 for a draft, an unknown id and a malformed one', async () => {
+    const { draft } = await editionsOfOneCourse()
+    const unknown = '0190b1c2-0000-7000-8000-000000000000'
+
+    for (const id of [draft.id, unknown, 'not-an-id', '1', '%20']) {
+      for (const token of [undefined, TRAINING_TOKEN]) {
+        expect(await callEndpoint(payload, `/courseware/versions/${id}`, { token })).toEqual(
+          NOT_FOUND,
+        )
+      }
+    }
   })
 })
 

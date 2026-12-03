@@ -136,7 +136,13 @@ describe('the CMS admin', () => {
     })
     const scale = await payload.create({
       collection: 'grading-scales',
-      data: { name: 'Two point', points: [{ label: 'No' }, { label: 'Yes' }] },
+      data: {
+        name: 'Two point',
+        points: [
+          { label: 'No', number: 0 },
+          { label: 'Yes', number: 1 },
+        ],
+      },
     })
     const task = await payload.create({
       collection: 'tasks',
@@ -149,6 +155,7 @@ describe('the CMS admin', () => {
         code: 'X-TWR-1',
         title: 'Radio',
         minimum: 2,
+        locations: ['classroom'],
         tasks: [{ task: task.id }],
       },
     })

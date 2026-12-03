@@ -47,7 +47,14 @@ async function edition(status: 'draft' | 'published' = 'draft') {
   })
   const scale = await payload.create({
     collection: 'grading-scales',
-    data: { name: 'Three point', points: [{ label: 'Low' }, { label: 'Mid' }, { label: 'High' }] },
+    data: {
+      name: 'Three point',
+      points: [
+        { label: 'Low', number: 1 },
+        { label: 'Mid', number: 2 },
+        { label: 'High', number: 3 },
+      ],
+    },
   })
   const radio = await payload.create({
     collection: 'tasks',
@@ -73,6 +80,7 @@ async function edition(status: 'draft' | 'published' = 'draft') {
         code,
         title: `Plan ${code}`,
         minimum: 2,
+        locations: ['classroom'],
         tasks: [{ task: radio.id }],
       },
     })
@@ -542,7 +550,7 @@ describe('a course author in a published edition', () => {
         errors: [
           {
             message:
-              'This lesson plan is in a published edition, so changing its tasks, their order, whether each is required, its minimum, the scenarios it offers or its edition is a structural change, which needs the Training Admin or a lead. Its wording and teacher notes can still change.',
+              'This lesson plan is in a published edition, so changing its tasks, their order, whether each is required, its minimum, where it can be taught, the scenarios it offers or its edition is a structural change, which needs the Training Admin or a lead. Its wording and teacher notes can still change.',
           },
         ],
       },

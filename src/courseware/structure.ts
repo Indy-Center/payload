@@ -2,6 +2,7 @@ import { Forbidden, ValidationError, type PayloadRequest } from 'payload'
 import type { CourseVersion, LessonPlan, User } from '@/payload-types'
 import { isStaff } from './access'
 import { idOf } from './ids'
+import { locationsInOrder } from './locations'
 
 /**
  * What only the Training Admin and leads may change in a published edition (decisions 0055,
@@ -22,7 +23,7 @@ const ids = (refs: readonly Ref[] | null | undefined) => (refs ?? []).map(idOf)
 const NEEDS_A_LEAD = 'which needs the Training Admin or a lead.'
 const WORDING_STILL = 'Its wording and teacher notes can still change.'
 const NEW_PLAN = `This edition is published, so adding a lesson plan to it is a structural change, ${NEEDS_A_LEAD}`
-const PLAN_STRUCTURE = `This lesson plan is in a published edition, so changing its tasks, their order, whether each is required, its minimum, the scenarios it offers or its edition is a structural change, ${NEEDS_A_LEAD} ${WORDING_STILL}`
+const PLAN_STRUCTURE = `This lesson plan is in a published edition, so changing its tasks, their order, whether each is required, its minimum, where it can be taught, the scenarios it offers or its edition is a structural change, ${NEEDS_A_LEAD} ${WORDING_STILL}`
 
 const refuse = (path: string, message: string): never => {
   throw new ValidationError({ errors: [{ path, message }] })
@@ -35,6 +36,7 @@ function lessonPlanStructure(plan: Partial<LessonPlan>): string {
   return JSON.stringify([
     idOf(plan.courseVersion),
     plan.minimum ?? null,
+    locationsInOrder(plan.locations),
     (plan.tasks ?? []).map((row) => [row.id, idOf(row.task), row.required !== false]),
     ids(plan.scenarios),
   ])

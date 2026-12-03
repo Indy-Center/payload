@@ -10,6 +10,7 @@ import {
   remapPicks,
   takeSourceResourceIds,
 } from '@/courseware/lesson-outline'
+import { LOCATIONS } from '@/courseware/locations'
 import { refuseMinimumOffScale } from '@/courseware/minimums'
 import { placeLessonPlan } from '@/courseware/outline'
 import { lessonPlanBodyEditor } from '@/courseware/rich-text'
@@ -166,6 +167,19 @@ export const LessonPlans: CollectionConfig = {
     },
     { name: 'time', type: 'number', min: 0, admin: { description: 'Minutes.' } },
     { name: 'isExam', label: 'Exam', type: 'checkbox', defaultValue: false },
+    {
+      // Structure, like the minimum: a course author can't change it in a published edition
+      // (`lessonPlanStructure`). Plans from before it existed have none.
+      name: 'locations',
+      label: 'Where it can be taught',
+      type: 'select',
+      hasMany: true,
+      options: LOCATIONS.map(({ value, label }) => ({ value, label })),
+      admin: {
+        description:
+          'Any of these. Needed to publish an edition, except for an exam. A plan with none can be taught anywhere.',
+      },
+    },
     {
       name: 'minimum',
       label: 'Minimum grade',

@@ -18,6 +18,7 @@ import type {
 import type { OutlineItemRow } from './lesson-outline'
 import { estimateCourse } from './estimated-weeks'
 import { idOf } from './ids'
+import { locationsInOrder } from './locations'
 import { BODY_DEPTH, BODY_POPULATE } from './rich-text'
 import { loadTaskTree, type TaskTree } from './task-tree'
 
@@ -55,6 +56,22 @@ export async function findCourseVersion(
   })
   const draft = drafts.docs[0]
   return draft ? { courseId: course.id, versionId: draft.id } : null
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Whether this id names a published edition, current or older. A draft, an unknown id and one
+ * that isn't an id at all are all no.
+ */
+export async function isPublishedEdition(req: PayloadRequest, id: string): Promise<boolean> {
+  if (!UUID.test(id)) return false
+  const { totalDocs } = await req.payload.count({
+    collection: 'course-versions',
+    where: { id: { equals: id }, status: { equals: 'published' } },
+    req,
+  })
+  return totalDocs > 0
 }
 
 /** Every course, by code, with its current version and its newest draft. */
@@ -151,6 +168,7 @@ export async function buildCourseVersionDocument(
     position: index + 1,
     label: point.label,
     description: point.description ?? '',
+    number: point.number ?? null,
   }))
   const point = (position: number | null | undefined) =>
     points.find((candidate) => candidate.position === position) ?? null
@@ -333,6 +351,7 @@ function lessonPlan(
       : '',
     time: plan.time ?? null,
     isExam: plan.isExam ?? false,
+    locations: locationsInOrder(plan.locations),
     minimum: null,
     tasks: (plan.tasks ?? []).map((row) => ({
       id: row.id ?? '',

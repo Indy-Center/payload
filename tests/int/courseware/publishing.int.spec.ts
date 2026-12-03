@@ -14,9 +14,9 @@ beforeEach(async () => {
 })
 
 const POINTS = [
-  { label: 'Unsatisfactory', description: 'Not yet' },
-  { label: 'Satisfactory', description: 'Meets the standard' },
-  { label: 'Exemplary', description: 'Beyond it' },
+  { label: 'Unsatisfactory', description: 'Not yet', number: 1 },
+  { label: 'Satisfactory', description: 'Meets the standard', number: 2 },
+  { label: 'Exemplary', description: 'Beyond it', number: 3 },
 ]
 
 /** A made-up task with both statements. */
@@ -55,6 +55,7 @@ async function readyVersion() {
       courseVersion: version.id,
       code: 'X-TWR-1',
       title: 'Radio',
+      locations: ['classroom'],
       tasks: [{ task: radio.id }],
     },
   })
@@ -395,6 +396,7 @@ describe('publishing', () => {
         courseVersion: next.id,
         code: 'X-TWR-1',
         title: 'Radio',
+        locations: ['classroom'],
         tasks: [{ task: radio.id }],
       },
     })
@@ -419,7 +421,7 @@ describe('a published edition', () => {
   const NEW_PLAN =
     'This edition is published, so adding a lesson plan to it is a structural change, which needs the Training Admin or a lead.'
   const PLAN_STRUCTURE =
-    'This lesson plan is in a published edition, so changing its tasks, their order, whether each is required, its minimum, the scenarios it offers or its edition is a structural change, which needs the Training Admin or a lead. Its wording and teacher notes can still change.'
+    'This lesson plan is in a published edition, so changing its tasks, their order, whether each is required, its minimum, where it can be taught, the scenarios it offers or its edition is a structural change, which needs the Training Admin or a lead. Its wording and teacher notes can still change.'
 
   let admin: User
   let lead: User

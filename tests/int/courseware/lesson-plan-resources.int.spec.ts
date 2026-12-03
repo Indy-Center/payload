@@ -27,7 +27,11 @@ async function lessonPlan(status: 'draft' | 'published') {
     collection: 'grading-scales',
     data: {
       name: 'Three point',
-      points: [{ label: 'No' }, { label: 'Yes' }, { label: 'Very' }],
+      points: [
+        { label: 'No', number: 1 },
+        { label: 'Yes', number: 2 },
+        { label: 'Very', number: 3 },
+      ],
     },
   })
   const course = await payload.create({
@@ -56,6 +60,7 @@ async function lessonPlan(status: 'draft' | 'published') {
       code: 'X-TWR-1',
       title: 'Radio',
       minimum: 2,
+      locations: ['classroom'],
       tasks: [{ task: task.id }],
     },
   })

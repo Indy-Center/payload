@@ -273,14 +273,26 @@ async function seedTasks(payload: Payload, competencies: MadeIn, sources: MadeIn
 // ---------------------------------------------------------------------------------------------
 // Grading scale
 
+/**
+ * X-GC's scale, a number on every point, and one no edition uses whose points have none yet, to
+ * enter numbers on, or to point a draft at and see publishing refused.
+ */
 async function seedGradingScales(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
   await make(payload, into, 'grading-scales', 'three-point', {
     name: 'Three-point scale',
     points: [
-      { label: 'Needs work', description: 'Not yet at the standard.' },
-      { label: 'Meets standard', description: 'At the standard.' },
-      { label: 'Exceeds standard', description: 'Above the standard.' },
+      { label: 'Needs work', description: 'Not yet at the standard.', number: 1 },
+      { label: 'Meets standard', description: 'At the standard.', number: 2 },
+      { label: 'Exceeds standard', description: 'Above the standard.', number: 3 },
+    ],
+  })
+  await make(payload, into, 'grading-scales', 'unnumbered', {
+    name: 'Unnumbered scale',
+    points: [
+      { label: 'Not yet', description: 'Below the standard.' },
+      { label: 'Nearly', description: 'Close to the standard.' },
+      { label: 'There', description: 'At the standard.' },
     ],
   })
   return into
@@ -302,8 +314,8 @@ type Ctx = {
 type Courseware = Record<'courses' | 'course-versions' | 'lesson-plans' | 'scenarios', MadeIn>
 
 /**
- * X-GC (two editions, four scenarios: one offered by two lesson plans of the draft, one by none,
- * one retired) and X-TWR (no editions). The scenarios pick positions: one
+ * X-GC (three editions: an older published one, the live one and a draft; four scenarios: one
+ * offered by two lesson plans of the draft, one by none, one retired) and X-TWR (no editions). The scenarios pick positions: one
  * shown by vNAS's short name (IND_83_CTR, "FLM 83 · Falmouth 83"), the others by a generated one
  * (LOU_TWR is "LOU LC"), and PKB_TWR, which `seedPositions` retires afterwards, so a scenario
  * names a retired position.
@@ -383,18 +395,38 @@ async function seedCourses({
       defaultMinimum: DEFAULT_MINIMUM,
     })
 
-  // Edition 1: two modules, three lesson plans, published. X-GC-1 and X-GC-3 each have an optional
-  // row.
-  const first = await edition('X-GC edition 1')
   const plan = (key: string, version: string, data: object) =>
     make(payload, out['lesson-plans'], 'lesson-plans', key, {
       courseVersion: version,
       time: 45,
       ...data,
     })
+  const publish = (id: string, modules: object[]) =>
+    payload.update({
+      collection: 'course-versions',
+      id,
+      data: { modules, status: 'published' },
+      depth: 0,
+      overrideAccess: true,
+    })
+
+  // Edition 1: an older published edition, one module of one lesson plan, which edition 2 replaced.
+  const older = await edition('X-GC edition 1')
+  const olderLesson = await plan('X-GC-1 (edition 1)', older, {
+    code: 'X-GC-1',
+    title: 'Finding your way around, first version',
+    locations: ['classroom'],
+    tasks: [{ task: tasks.R1a1.id }],
+  })
+  await publish(older, [{ title: 'Getting started', lessonPlans: [olderLesson] }])
+
+  // Edition 2: the live one, two modules, three lesson plans, published. X-GC-1 and X-GC-3 each
+  // have an optional row.
+  const first = await edition('X-GC edition 2')
   const lessonOne = await plan('X-GC-1', first, {
     code: 'X-GC-1',
     title: 'Finding your way around',
+    locations: ['classroom', 'live', 'sweatbox'],
     tasks: [
       { task: tasks.R1a1.id, teacherNotes: 'Ask where the hold-short lines are.' },
       { task: tasks.R1b.id, required: false },
@@ -412,27 +444,28 @@ async function seedCourses({
     code: 'X-GC-2',
     title: 'Issuing clearances',
     minimum: 3,
+    locations: ['sweatbox'],
     tasks: [{ task: tasks.R2b.id, teacherNotes: 'Hold the push.' }],
   })
   const lessonThree = await plan('X-GC-3', first, {
     code: 'X-GC-3',
     title: 'Putting it together',
+    locations: ['classroom'],
     tasks: [
       { task: tasks.R3.id, teacherNotes: 'Pose a handoff to the tower.' },
       { task: tasks.R1b.id, required: false, teacherNotes: 'Ask for a taxi route.' },
     ],
     scenarios: [scenarioOne, scenarioTwo],
   })
+  await publish(first, [
+    { title: 'Getting started', lessonPlans: [lessonOne, lessonTwo] },
+    { title: 'Working traffic', lessonPlans: [lessonThree] },
+  ])
+  // X-GC-3 as a lesson plan from before locations existed: published, naming none.
   await payload.update({
-    collection: 'course-versions',
-    id: first,
-    data: {
-      modules: [
-        { title: 'Getting started', lessonPlans: [lessonOne, lessonTwo] },
-        { title: 'Working traffic', lessonPlans: [lessonThree] },
-      ],
-      status: 'published',
-    },
+    collection: 'lesson-plans',
+    id: lessonThree,
+    data: { locations: [] },
     depth: 0,
     overrideAccess: true,
   })
@@ -456,16 +489,18 @@ async function seedCourses({
     retired: true,
   })
 
-  // Edition 2: a draft that passes the publishing check. X-GC-1 has a required and an optional
+  // Edition 3: a draft that passes the publishing check. X-GC-1 has a required and an optional
   // task and a teacher-only resource; it and X-GC-2 both offer the ground push; X-GC-9, in no
   // module, has no tasks yet (the publishing check reads only lesson plans in modules); and
-  // Working traffic is an empty module. X-GC-1 has an outline three levels deep, with picks on two.
-  const second = await edition('X-GC edition 2')
+  // Working traffic holds only X-GC-5, an exam with no place named. To see the publishing fault
+  // for a place, clear X-GC-2's "Where it can be taught" and publish. X-GC-1 has an outline three levels deep, with picks on two.
+  const second = await edition('X-GC edition 3')
   const DIAGRAM = '5eed00000000000000000001'
   const ANSWER_KEY = '5eed00000000000000000002'
-  const draftPlan = await plan('X-GC-1 (edition 2)', second, {
+  const draftPlan = await plan('X-GC-1 (edition 3)', second, {
     code: 'X-GC-1',
     title: 'Finding your way around, revised',
+    locations: ['sweatbox', 'classroom'],
     tasks: [{ task: tasks.R1b.id }, { task: tasks.R3.id, required: false }],
     resources: [
       {
@@ -505,13 +540,21 @@ async function seedCourses({
     ],
     scenarios: [scenarioOne],
   })
-  const draftTwo = await plan('X-GC-2 (edition 2)', second, {
+  const draftTwo = await plan('X-GC-2 (edition 3)', second, {
     code: 'X-GC-2',
     title: 'Issuing clearances, revised',
+    locations: ['live'],
     tasks: [{ task: tasks.R2b.id }],
     scenarios: [scenarioOne, scenarioTwo],
   })
-  await plan('X-GC-9 (edition 2)', second, {
+  // An exam names no place, and still publishes.
+  const draftExam = await plan('X-GC-5 (edition 3)', second, {
+    code: 'X-GC-5',
+    title: 'Ground exam',
+    isExam: true,
+    tasks: [{ task: tasks.R3.id }],
+  })
+  await plan('X-GC-9 (edition 3)', second, {
     code: 'X-GC-9',
     title: 'Not written yet',
     tasks: [],
@@ -522,7 +565,7 @@ async function seedCourses({
     data: {
       modules: [
         { title: 'Getting started', lessonPlans: [draftPlan, draftTwo] },
-        { title: 'Working traffic', description: 'In the sim.', lessonPlans: [] },
+        { title: 'Working traffic', description: 'In the sim.', lessonPlans: [draftExam] },
       ],
     },
     depth: 0,
@@ -583,8 +626,8 @@ async function seedGridLessonPlan(
   courseware: Courseware,
 ): Promise<void> {
   const row = (key: string, extra: object = {}) => ({ task: tasks[key].id, ...extra })
-  await make(payload, courseware['lesson-plans'], 'lesson-plans', 'X-GC-4 (edition 2)', {
-    courseVersion: courseware['course-versions']['X-GC edition 2'].id,
+  await make(payload, courseware['lesson-plans'], 'lesson-plans', 'X-GC-4 (edition 3)', {
+    courseVersion: courseware['course-versions']['X-GC edition 3'].id,
     code: 'X-GC-4',
     title: 'Moving on the ground',
     time: 60,

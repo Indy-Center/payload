@@ -3,18 +3,33 @@ import type { CredentialKind } from '@/public/credentials'
 import type { PublicPosition } from '@/public/positions'
 
 /**
- * What the CMS serves to the library (and, in release 2, training-tools): the contract.
+ * What the CMS serves to the library and to training-tools: the contract.
  *
- * Three reads, each with the server credential in `LIBRARY_API_TOKEN` as a bearer token:
+ * Each read takes a server credential as a bearer token, one key per app (courseware decision
+ * 0051): `LIBRARY_API_TOKEN` (the library's) or `TRAINING_API_TOKEN` (training-tools'). A request
+ * with neither is 401.
  *
- * - `GET /api/courseware/courses` lists every course with the version numbers it has.
- * - `GET /api/courseware/courses/:code/current` or `/draft` is one whole course version, or a 404
- *   when the course has none.
+ * - `GET /api/courseware/courses` lists every course with the version numbers it has. Either key.
+ * - `GET /api/courseware/courses/:code/current` is one whole course version, or a 404 when the
+ *   course has none. Either key.
+ * - `GET /api/courseware/courses/:code/draft` is the newest draft, or a 404. `LIBRARY_API_TOKEN`
+ *   only: training-tools reads published editions alone.
+ * - `GET /api/courseware/versions/:id` is one whole course version, the same document as
+ *   `/current` gives for the same edition, for any published edition, current or older. A draft,
+ *   an unknown id and a malformed one are all a 404. Either key.
  * - `GET /api/courseware/catalogue` is the task tree, frameworks, competencies and sources,
- *   for task and competency pages, and the credentials Indy issues.
+ *   for task and competency pages, and the credentials Indy issues. Either key.
  *
  * Teacher notes and course authors are included. The library decides what each reader sees;
  * nothing here is ever sent to a browser as it stands.
+ *
+ * Added for training-tools' gradesheets, which the library ignores: the `versions/:id` route
+ * above, and
+ *
+ * - `number` (`number | null`) on every grade point: each of `scale.points`, `defaultMinimum` and
+ *   each lesson plan's `minimum` (training-app decision 0047).
+ * - `locations` (`('classroom' | 'live' | 'sweatbox')[]`) on every lesson plan, in that order;
+ *   `[]` when none, which readers treat as all three.
  */
 
 export type CourseSummary = {
@@ -31,8 +46,18 @@ export type CourseSummary = {
 
 export type CourseList = { courses: CourseSummary[] }
 
-/** One point of a grading scale, numbered from 1 in the scale's order (lowest first). */
-export type GradePoint = { position: number; label: string; description: string }
+/**
+ * One point of a grading scale, numbered from 1 in the scale's order (lowest first). `number` is
+ * the point's own number, which grades are averaged by (training-app decision 0047): whole, 0 or
+ * more, rising with the points; null until a Training Admin enters it. Every point of a published
+ * edition's scale has one, unless the edition was published before numbers existed.
+ */
+export type GradePoint = {
+  position: number
+  label: string
+  description: string
+  number: number | null
+}
 
 /** A task as a lesson plan points at it. `number` comes from the tree, e.g. "2.3.1". */
 export type TaskRef = { id: string; number: string; name: string }
@@ -114,6 +139,11 @@ export type LessonPlan = {
   /** Minutes. */
   time: number | null
   isExam: boolean
+  /**
+   * Where the plan can be taught, in the order classroom, live, sweatbox; [] when it names none,
+   * which readers treat as all three.
+   */
+  locations: ('classroom' | 'live' | 'sweatbox')[]
   minimum: GradePoint | null
   /** In the lesson plan's order. */
   tasks: LessonPlanTask[]

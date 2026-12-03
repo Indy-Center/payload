@@ -340,13 +340,22 @@ describe('the Training Admin and leads', () => {
       collection: 'grading-scales',
       data: {
         name: 'Two point',
-        points: [{ label: 'No' }, { label: 'Yes' }],
+        points: [
+          { label: 'No', number: 0 },
+          { label: 'Yes', number: 1 },
+        ],
       },
       ...as(lead),
     })
     const plan = await payload.create({
       collection: 'lesson-plans',
-      data: { courseVersion: ownDraft.id, code: 'X-TWR-1', title: 'Radio', minimum: 2 },
+      data: {
+        courseVersion: ownDraft.id,
+        code: 'X-TWR-1',
+        title: 'Radio',
+        minimum: 2,
+        locations: ['classroom'],
+      },
     })
     const task = await payload.create({
       collection: 'tasks',
