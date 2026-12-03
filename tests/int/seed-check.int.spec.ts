@@ -36,26 +36,30 @@ describe('the browser-check seed', () => {
     expect(await count('tasks')).toBe(22)
     expect(await count('grading-scales')).toBe(1)
     expect(await count('courses')).toBe(2)
-    expect(await count('course-versions')).toBe(2)
-    expect(await count('lesson-plans')).toBe(7)
+    expect(await count('course-versions')).toBe(3)
+    expect(await count('lesson-plans')).toBe(8)
     expect(await count('scenarios')).toBe(4)
     expect(await count('positions')).toBe(7)
 
-    const live = await payload.findByID({
-      collection: 'course-versions',
-      id: records['course-versions']['X-GC edition 1'].id,
+    const edition = (n: number) =>
+      payload.findByID({
+        collection: 'course-versions',
+        id: records['course-versions'][`X-GC edition ${n}`].id,
+        user,
+        overrideAccess: false,
+      })
+    const [older, live, draft] = [await edition(1), await edition(2), await edition(3)]
+    expect([older.status, older.number]).toEqual(['published', 1])
+    expect([live.status, live.number]).toEqual(['published', 2])
+    expect([draft.status, draft.number]).toEqual(['draft', 3])
+    const course = await payload.findByID({
+      collection: 'courses',
+      id: records.courses['X-GC'].id,
+      depth: 0,
       user,
       overrideAccess: false,
     })
-    expect(live.status).toBe('published')
-    expect(live.number).toBe(1)
-    const draft = await payload.findByID({
-      collection: 'course-versions',
-      id: records['course-versions']['X-GC edition 2'].id,
-      user,
-      overrideAccess: false,
-    })
-    expect([draft.status, draft.number]).toEqual(['draft', 2])
+    expect(course.currentVersion).toBe(live.id)
     expect(records.positions.IND_83_CTR.url).toContain('/admin/collections/positions/')
     const shortName = async (callsign: string) =>
       (
@@ -106,7 +110,7 @@ describe('the browser-check seed', () => {
     // A lesson plan with an outline three levels deep, its picks naming its own resources.
     const outlined = await payload.findByID({
       collection: 'lesson-plans',
-      id: records['lesson-plans']['X-GC-1 (edition 2)'].id,
+      id: records['lesson-plans']['X-GC-1 (edition 3)'].id,
       depth: 0,
       user,
       overrideAccess: false,
@@ -131,7 +135,7 @@ describe('the browser-check seed', () => {
     // A lesson plan for the grid: eight rows, the last on a task retired since.
     const ground = await payload.findByID({
       collection: 'lesson-plans',
-      id: records['lesson-plans']['X-GC-4 (edition 2)'].id,
+      id: records['lesson-plans']['X-GC-4 (edition 3)'].id,
       depth: 1,
       user,
       overrideAccess: false,

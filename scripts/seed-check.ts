@@ -302,8 +302,8 @@ type Ctx = {
 type Courseware = Record<'courses' | 'course-versions' | 'lesson-plans' | 'scenarios', MadeIn>
 
 /**
- * X-GC (two editions, four scenarios: one offered by two lesson plans of the draft, one by none,
- * one retired) and X-TWR (no editions). The scenarios pick positions: one
+ * X-GC (three editions: an older published one, the live one and a draft; four scenarios: one
+ * offered by two lesson plans of the draft, one by none, one retired) and X-TWR (no editions). The scenarios pick positions: one
  * shown by vNAS's short name (IND_83_CTR, "FLM 83 · Falmouth 83"), the others by a generated one
  * (LOU_TWR is "LOU LC"), and PKB_TWR, which `seedPositions` retires afterwards, so a scenario
  * names a retired position.
@@ -383,15 +383,33 @@ async function seedCourses({
       defaultMinimum: DEFAULT_MINIMUM,
     })
 
-  // Edition 1: two modules, three lesson plans, published. X-GC-1 and X-GC-3 each have an optional
-  // row.
-  const first = await edition('X-GC edition 1')
   const plan = (key: string, version: string, data: object) =>
     make(payload, out['lesson-plans'], 'lesson-plans', key, {
       courseVersion: version,
       time: 45,
       ...data,
     })
+  const publish = (id: string, modules: object[]) =>
+    payload.update({
+      collection: 'course-versions',
+      id,
+      data: { modules, status: 'published' },
+      depth: 0,
+      overrideAccess: true,
+    })
+
+  // Edition 1: an older published edition, one module of one lesson plan, which edition 2 replaced.
+  const older = await edition('X-GC edition 1')
+  const olderLesson = await plan('X-GC-1 (edition 1)', older, {
+    code: 'X-GC-1',
+    title: 'Finding your way around, first version',
+    tasks: [{ task: tasks.R1a1.id }],
+  })
+  await publish(older, [{ title: 'Getting started', lessonPlans: [olderLesson] }])
+
+  // Edition 2: the live one, two modules, three lesson plans, published. X-GC-1 and X-GC-3 each
+  // have an optional row.
+  const first = await edition('X-GC edition 2')
   const lessonOne = await plan('X-GC-1', first, {
     code: 'X-GC-1',
     title: 'Finding your way around',
@@ -423,19 +441,10 @@ async function seedCourses({
     ],
     scenarios: [scenarioOne, scenarioTwo],
   })
-  await payload.update({
-    collection: 'course-versions',
-    id: first,
-    data: {
-      modules: [
-        { title: 'Getting started', lessonPlans: [lessonOne, lessonTwo] },
-        { title: 'Working traffic', lessonPlans: [lessonThree] },
-      ],
-      status: 'published',
-    },
-    depth: 0,
-    overrideAccess: true,
-  })
+  await publish(first, [
+    { title: 'Getting started', lessonPlans: [lessonOne, lessonTwo] },
+    { title: 'Working traffic', lessonPlans: [lessonThree] },
+  ])
 
   // For the course page's Scenarios tab: one no lesson plan offers, and a retired one.
   await make(payload, out.scenarios, 'scenarios', 'event-rush', {
@@ -456,14 +465,14 @@ async function seedCourses({
     retired: true,
   })
 
-  // Edition 2: a draft that passes the publishing check. X-GC-1 has a required and an optional
+  // Edition 3: a draft that passes the publishing check. X-GC-1 has a required and an optional
   // task and a teacher-only resource; it and X-GC-2 both offer the ground push; X-GC-9, in no
   // module, has no tasks yet (the publishing check reads only lesson plans in modules); and
   // Working traffic is an empty module. X-GC-1 has an outline three levels deep, with picks on two.
-  const second = await edition('X-GC edition 2')
+  const second = await edition('X-GC edition 3')
   const DIAGRAM = '5eed00000000000000000001'
   const ANSWER_KEY = '5eed00000000000000000002'
-  const draftPlan = await plan('X-GC-1 (edition 2)', second, {
+  const draftPlan = await plan('X-GC-1 (edition 3)', second, {
     code: 'X-GC-1',
     title: 'Finding your way around, revised',
     tasks: [{ task: tasks.R1b.id }, { task: tasks.R3.id, required: false }],
@@ -505,13 +514,13 @@ async function seedCourses({
     ],
     scenarios: [scenarioOne],
   })
-  const draftTwo = await plan('X-GC-2 (edition 2)', second, {
+  const draftTwo = await plan('X-GC-2 (edition 3)', second, {
     code: 'X-GC-2',
     title: 'Issuing clearances, revised',
     tasks: [{ task: tasks.R2b.id }],
     scenarios: [scenarioOne, scenarioTwo],
   })
-  await plan('X-GC-9 (edition 2)', second, {
+  await plan('X-GC-9 (edition 3)', second, {
     code: 'X-GC-9',
     title: 'Not written yet',
     tasks: [],
@@ -583,8 +592,8 @@ async function seedGridLessonPlan(
   courseware: Courseware,
 ): Promise<void> {
   const row = (key: string, extra: object = {}) => ({ task: tasks[key].id, ...extra })
-  await make(payload, courseware['lesson-plans'], 'lesson-plans', 'X-GC-4 (edition 2)', {
-    courseVersion: courseware['course-versions']['X-GC edition 2'].id,
+  await make(payload, courseware['lesson-plans'], 'lesson-plans', 'X-GC-4 (edition 3)', {
+    courseVersion: courseware['course-versions']['X-GC edition 3'].id,
     code: 'X-GC-4',
     title: 'Moving on the ground',
     time: 60,
