@@ -586,6 +586,10 @@ export interface LessonPlan {
   time?: number | null;
   isExam?: boolean | null;
   /**
+   * Any of these. Needed to publish an edition, except for an exam. A plan with none can be taught anywhere.
+   */
+  locations?: ('classroom' | 'live' | 'sweatbox')[] | null;
+  /**
    * The point on the version’s scale, counted from 1. Starts from the version’s default.
    */
   minimum?: number | null;
@@ -1399,6 +1403,7 @@ export interface LessonPlansSelect<T extends boolean = true> {
   body?: T;
   time?: T;
   isExam?: T;
+  locations?: T;
   minimum?: T;
   tasks?:
     | T

@@ -143,6 +143,7 @@ function copyOfPlan(plan: LessonPlan, courseVersion: string) {
     body: plan.body,
     time: plan.time,
     isExam: plan.isExam,
+    locations: plan.locations,
     minimum: plan.minimum,
     tasks: (plan.tasks ?? []).map((row) => ({
       task: idOf(row.task)!,

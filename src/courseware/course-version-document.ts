@@ -18,6 +18,7 @@ import type {
 import type { OutlineItemRow } from './lesson-outline'
 import { estimateCourse } from './estimated-weeks'
 import { idOf } from './ids'
+import { locationsInOrder } from './locations'
 import { BODY_DEPTH, BODY_POPULATE } from './rich-text'
 import { loadTaskTree, type TaskTree } from './task-tree'
 
@@ -334,6 +335,7 @@ function lessonPlan(
       : '',
     time: plan.time ?? null,
     isExam: plan.isExam ?? false,
+    locations: locationsInOrder(plan.locations),
     minimum: null,
     tasks: (plan.tasks ?? []).map((row) => ({
       id: row.id ?? '',

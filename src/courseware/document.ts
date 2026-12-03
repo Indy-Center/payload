@@ -20,6 +20,8 @@ import type { PublicPosition } from '@/public/positions'
  *
  * - `number` (`number | null`) on every grade point: each of `scale.points`, `defaultMinimum` and
  *   each lesson plan's `minimum` (training-app decision 0047).
+ * - `locations` (`('classroom' | 'live' | 'sweatbox')[]`) on every lesson plan, in that order;
+ *   `[]` when none, which readers treat as all three.
  */
 
 export type CourseSummary = {
@@ -129,6 +131,11 @@ export type LessonPlan = {
   /** Minutes. */
   time: number | null
   isExam: boolean
+  /**
+   * Where the plan can be taught, in the order classroom, live, sweatbox; [] when it names none,
+   * which readers treat as all three.
+   */
+  locations: ('classroom' | 'live' | 'sweatbox')[]
   minimum: GradePoint | null
   /** In the lesson plan's order. */
   tasks: LessonPlanTask[]

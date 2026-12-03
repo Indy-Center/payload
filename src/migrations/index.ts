@@ -36,6 +36,7 @@ import * as migration_20261122_201012_citation_link from './20261122_201012_cita
 import * as migration_20261122_203431_resource_note from './20261122_203431_resource_note';
 import * as migration_20261128_213009_lesson_outline from './20261128_213009_lesson_outline';
 import * as migration_20261203_015520_scale_point_numbers from './20261203_015520_scale_point_numbers';
+import * as migration_20261203_025031_lesson_plan_locations from './20261203_025031_lesson_plan_locations';
 
 export const migrations = [
   {
@@ -226,6 +227,11 @@ export const migrations = [
   {
     up: migration_20261203_015520_scale_point_numbers.up,
     down: migration_20261203_015520_scale_point_numbers.down,
-    name: '20261203_015520_scale_point_numbers'
+    name: '20261203_015520_scale_point_numbers',
+  },
+  {
+    up: migration_20261203_025031_lesson_plan_locations.up,
+    down: migration_20261203_025031_lesson_plan_locations.down,
+    name: '20261203_025031_lesson_plan_locations'
   },
 ];
