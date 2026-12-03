@@ -32,14 +32,30 @@ const refuse = (path: string, message: string): never => {
 const mayChangeStructure = (req: PayloadRequest) =>
   !req.user || isStaff(req.user as Pick<User, 'roles' | 'cid'>)
 
-function lessonPlanStructure(plan: Partial<LessonPlan>): string {
-  return JSON.stringify([
-    idOf(plan.courseVersion),
-    plan.minimum ?? null,
-    locationsInOrder(plan.locations),
-    (plan.tasks ?? []).map((row) => [row.id, idOf(row.task), row.required !== false]),
-    ids(plan.scenarios),
-  ])
+/**
+ * A lesson plan's structural fields, each as compared, in the order a refusal looks for the one
+ * that changed: the refusal goes on that field, so the form shows it there.
+ */
+const PLAN_STRUCTURE_FIELDS: readonly [string, (plan: Partial<LessonPlan>) => unknown][] = [
+  ['courseVersion', (plan) => idOf(plan.courseVersion)],
+  ['minimum', (plan) => plan.minimum ?? null],
+  ['locations', (plan) => locationsInOrder(plan.locations)],
+  ['scenarios', (plan) => ids(plan.scenarios)],
+  [
+    'tasks',
+    (plan) => (plan.tasks ?? []).map((row) => [row.id, idOf(row.task), row.required !== false]),
+  ],
+]
+
+/** The first structural field that differs between the two, or null when none does. */
+function changedStructureField(
+  data: Partial<LessonPlan>,
+  before: Partial<LessonPlan>,
+): string | null {
+  const changed = PLAN_STRUCTURE_FIELDS.find(
+    ([, value]) => JSON.stringify(value(data)) !== JSON.stringify(value(before)),
+  )
+  return changed ? changed[0] : null
 }
 
 async function isPublished(req: PayloadRequest, versionId: string | null): Promise<boolean> {
@@ -128,7 +144,10 @@ export async function refuseAuthorsEditionFields(
 export const mayChangePublishedEdition = (req: PayloadRequest, edition: { status?: unknown }) =>
   edition.status !== 'published' || mayChangeStructure(req)
 
-/** Checks both where the plan is and where the incoming data puts it. */
+/**
+ * Checks both where the plan is and where the incoming data puts it. A structural change to a plan
+ * in a published edition is refused on the first field that changed (`PLAN_STRUCTURE_FIELDS`).
+ */
 export async function refuseAuthorsLessonPlanStructure(
   req: PayloadRequest,
   data: Partial<LessonPlan>,
@@ -139,11 +158,6 @@ export async function refuseAuthorsLessonPlanStructure(
   const to = idOf(data.courseVersion)
   const from = idOf(before?.courseVersion)
   if (to !== from && (await isPublished(req, to))) refuse('courseVersion', NEW_PLAN)
-  if (
-    before &&
-    lessonPlanStructure(data) !== lessonPlanStructure(before) &&
-    (await isPublished(req, from))
-  ) {
-    refuse('tasks', PLAN_STRUCTURE)
-  }
+  const changed = before && changedStructureField(data, before)
+  if (changed && (await isPublished(req, from))) refuse(changed, PLAN_STRUCTURE)
 }
