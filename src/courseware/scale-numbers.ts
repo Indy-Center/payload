@@ -6,10 +6,10 @@
 type NumberedPoint = { id?: string | null; number?: number | null }
 
 export const NUMBERS_OUT_OF_ORDER =
-  'Each point’s number must be a whole number, higher than the one before it.'
+  "Each point's number must be a whole number, higher than the one before it."
 
 export const NUMBER_LOCKED =
-  'A published course version uses this scale, so a point’s number can’t change once set.'
+  "A published course version uses this scale, so a point's number can't change once set."
 
 /** Whether every number is whole, 0 or more, and higher than the last number before it. */
 export function numbersInOrder(points: readonly NumberedPoint[]): boolean {

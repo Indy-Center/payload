@@ -25,9 +25,9 @@ beforeEach(async () => {
 
 const as = () => ({ user: admin, overrideAccess: false })
 
-const OUT_OF_ORDER = 'Each point’s number must be a whole number, higher than the one before it.'
+const OUT_OF_ORDER = "Each point's number must be a whole number, higher than the one before it."
 const LOCKED =
-  'A published course version uses this scale, so a point’s number can’t change once set.'
+  "A published course version uses this scale, so a point's number can't change once set."
 
 type Numbers = (number | null)[]
 
