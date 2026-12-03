@@ -434,6 +434,10 @@ export interface GradingScale {
    */
   points: {
     label: string;
+    /**
+     * A whole number, 0 or more, higher than the point before. Averages of grades use it. Needed to publish an edition on this scale.
+     */
+    number?: number | null;
     description?: string | null;
     id?: string | null;
   }[];
@@ -1314,6 +1318,7 @@ export interface GradingScalesSelect<T extends boolean = true> {
     | T
     | {
         label?: T;
+        number?: T;
         description?: T;
         id?: T;
       };

@@ -2,6 +2,7 @@ import { ValidationError, type PayloadRequest } from 'payload'
 import type { CourseVersion, Scenario } from '@/payload-types'
 import { idOf } from './ids'
 import { inScale } from './minimums'
+import { hasUnnumberedPoint } from './scale-numbers'
 import { loadTaskTree } from './task-tree'
 
 const refuse = (path: string, messages: string[]): never => {
@@ -29,7 +30,8 @@ export function refuseScaleChange(
 }
 
 /**
- * The publishing check (decision 0034): the version names a scale; every lesson plan has a code, a
+ * The publishing check (decision 0034): the version names a scale, with a number on every point
+ * (training-app decision 0047); every lesson plan has a code, a
  * title, a minimum, and at least one task (0065); nothing it uses is retired. Unmapped tasks do
  * not block (0020). Refuses with every fault, each naming its record.
  */
@@ -52,6 +54,8 @@ export async function publishingFaults(
     ? await req.payload.findByID({ collection: 'grading-scales', id: scaleId, depth: 0, req })
     : null
   if (!scale) faults.push('The version names no grading scale.')
+  // Grades are averaged by the points' numbers (training-app decision 0047).
+  else if (hasUnnumberedPoint(scale.points)) faults.push(`${scale.name} has points with no number.`)
   const points = scale?.points.length ?? 0
   if (scale && !inScale(version.defaultMinimum, points)) {
     faults.push(`The default minimum is not a point on ${scale.name}.`)

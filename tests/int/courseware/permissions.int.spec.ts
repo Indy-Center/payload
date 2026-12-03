@@ -340,7 +340,10 @@ describe('the Training Admin and leads', () => {
       collection: 'grading-scales',
       data: {
         name: 'Two point',
-        points: [{ label: 'No' }, { label: 'Yes' }],
+        points: [
+          { label: 'No', number: 0 },
+          { label: 'Yes', number: 1 },
+        ],
       },
       ...as(lead),
     })

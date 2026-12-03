@@ -53,7 +53,13 @@ beforeEach(async () => {
 
   const scale = await payload.create({
     collection: 'grading-scales',
-    data: { name: 'Two point', points: [{ label: 'Not yet' }, { label: 'Yes' }] },
+    data: {
+      name: 'Two point',
+      points: [
+        { label: 'Not yet', number: 0 },
+        { label: 'Yes', number: 1 },
+      ],
+    },
   })
   const course = await payload.create({
     collection: 'courses',

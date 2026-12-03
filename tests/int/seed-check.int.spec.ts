@@ -34,7 +34,7 @@ describe('the browser-check seed', () => {
     expect(await count('competencies')).toBe(6)
     expect(await count('sources')).toBe(2)
     expect(await count('tasks')).toBe(22)
-    expect(await count('grading-scales')).toBe(1)
+    expect(await count('grading-scales')).toBe(2)
     expect(await count('courses')).toBe(2)
     expect(await count('course-versions')).toBe(3)
     expect(await count('lesson-plans')).toBe(8)
@@ -60,6 +60,19 @@ describe('the browser-check seed', () => {
       overrideAccess: false,
     })
     expect(course.currentVersion).toBe(live.id)
+
+    // X-GC's scale has a number on every point; the other has none yet.
+    const numbers = async (key: string) =>
+      (
+        await payload.findByID({
+          collection: 'grading-scales',
+          id: records['grading-scales'][key].id,
+          user,
+          overrideAccess: false,
+        })
+      ).points.map((point) => point.number ?? null)
+    expect(await numbers('three-point')).toEqual([1, 2, 3])
+    expect(await numbers('unnumbered')).toEqual([null, null, null])
     expect(records.positions.IND_83_CTR.url).toContain('/admin/collections/positions/')
     const shortName = async (callsign: string) =>
       (

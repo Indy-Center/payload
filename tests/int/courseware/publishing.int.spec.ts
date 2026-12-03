@@ -14,9 +14,9 @@ beforeEach(async () => {
 })
 
 const POINTS = [
-  { label: 'Unsatisfactory', description: 'Not yet' },
-  { label: 'Satisfactory', description: 'Meets the standard' },
-  { label: 'Exemplary', description: 'Beyond it' },
+  { label: 'Unsatisfactory', description: 'Not yet', number: 1 },
+  { label: 'Satisfactory', description: 'Meets the standard', number: 2 },
+  { label: 'Exemplary', description: 'Beyond it', number: 3 },
 ]
 
 /** A made-up task with both statements. */

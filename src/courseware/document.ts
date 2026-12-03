@@ -15,6 +15,11 @@ import type { PublicPosition } from '@/public/positions'
  *
  * Teacher notes and course authors are included. The library decides what each reader sees;
  * nothing here is ever sent to a browser as it stands.
+ *
+ * Added for training-tools' gradesheets, which the library ignores:
+ *
+ * - `number` (`number | null`) on every grade point: each of `scale.points`, `defaultMinimum` and
+ *   each lesson plan's `minimum` (training-app decision 0047).
  */
 
 export type CourseSummary = {
@@ -31,8 +36,18 @@ export type CourseSummary = {
 
 export type CourseList = { courses: CourseSummary[] }
 
-/** One point of a grading scale, numbered from 1 in the scale's order (lowest first). */
-export type GradePoint = { position: number; label: string; description: string }
+/**
+ * One point of a grading scale, numbered from 1 in the scale's order (lowest first). `number` is
+ * the point's own number, which grades are averaged by (training-app decision 0047): whole, 0 or
+ * more, rising with the points; null until a Training Admin enters it. Every point of a published
+ * edition's scale has one, unless the edition was published before numbers existed.
+ */
+export type GradePoint = {
+  position: number
+  label: string
+  description: string
+  number: number | null
+}
 
 /** A task as a lesson plan points at it. `number` comes from the tree, e.g. "2.3.1". */
 export type TaskRef = { id: string; number: string; name: string }

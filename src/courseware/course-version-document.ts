@@ -151,6 +151,7 @@ export async function buildCourseVersionDocument(
     position: index + 1,
     label: point.label,
     description: point.description ?? '',
+    number: point.number ?? null,
   }))
   const point = (position: number | null | undefined) =>
     points.find((candidate) => candidate.position === position) ?? null

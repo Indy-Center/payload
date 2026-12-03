@@ -29,7 +29,11 @@ beforeEach(async () => {
   author = await account('author@example.com', '1000001')
 })
 
-const POINTS = [{ label: 'Not yet' }, { label: 'Meets it' }, { label: 'Beyond it' }]
+const POINTS = [
+  { label: 'Not yet', number: 1 },
+  { label: 'Meets it', number: 2 },
+  { label: 'Beyond it', number: 3 },
+]
 
 /** A made-up course, X-TWR, authored by `author`, with no editions. */
 function emptyCourse(code = 'X-TWR') {

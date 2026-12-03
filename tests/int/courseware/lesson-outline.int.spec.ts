@@ -138,7 +138,13 @@ const THREE_LEVELS: Item[] = [
 async function edition() {
   const scale = await payload.create({
     collection: 'grading-scales',
-    data: { name: 'Two point', points: [{ label: 'No' }, { label: 'Yes' }] },
+    data: {
+      name: 'Two point',
+      points: [
+        { label: 'No', number: 0 },
+        { label: 'Yes', number: 1 },
+      ],
+    },
   })
   const course = await payload.create({
     collection: 'courses',

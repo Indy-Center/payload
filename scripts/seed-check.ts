@@ -273,14 +273,26 @@ async function seedTasks(payload: Payload, competencies: MadeIn, sources: MadeIn
 // ---------------------------------------------------------------------------------------------
 // Grading scale
 
+/**
+ * X-GC's scale, a number on every point, and one no edition uses whose points have none yet, to
+ * enter numbers on, or to point a draft at and see publishing refused.
+ */
 async function seedGradingScales(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
   await make(payload, into, 'grading-scales', 'three-point', {
     name: 'Three-point scale',
     points: [
-      { label: 'Needs work', description: 'Not yet at the standard.' },
-      { label: 'Meets standard', description: 'At the standard.' },
-      { label: 'Exceeds standard', description: 'Above the standard.' },
+      { label: 'Needs work', description: 'Not yet at the standard.', number: 1 },
+      { label: 'Meets standard', description: 'At the standard.', number: 2 },
+      { label: 'Exceeds standard', description: 'Above the standard.', number: 3 },
+    ],
+  })
+  await make(payload, into, 'grading-scales', 'unnumbered', {
+    name: 'Unnumbered scale',
+    points: [
+      { label: 'Not yet', description: 'Below the standard.' },
+      { label: 'Nearly', description: 'Close to the standard.' },
+      { label: 'There', description: 'At the standard.' },
     ],
   })
   return into

@@ -45,7 +45,14 @@ async function edition(status: 'draft' | 'published' = 'draft') {
   })
   const scale = await payload.create({
     collection: 'grading-scales',
-    data: { name: 'Three point', points: [{ label: 'Low' }, { label: 'Mid' }, { label: 'High' }] },
+    data: {
+      name: 'Three point',
+      points: [
+        { label: 'Low', number: 1 },
+        { label: 'Mid', number: 2 },
+        { label: 'High', number: 3 },
+      ],
+    },
   })
   const radio = await payload.create({
     collection: 'tasks',
