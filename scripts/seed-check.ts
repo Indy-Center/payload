@@ -743,6 +743,27 @@ async function seedAirports(payload: Payload): Promise<MadeIn> {
   return into
 }
 
+/** Two made-up classes: a short one, and one with a long list of types to fill the form. */
+async function seedAircraftClasses(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  await make(payload, into, 'aircraft-classes', 'XJET', {
+    code: 'XJET',
+    label: 'Example jets',
+    types: ['B738', 'A320', 'E170'],
+  })
+  // 400 made-up four-character types, enough to see the form with a long list.
+  const many: string[] = []
+  for (let letter = 0; letter < 26 && many.length < 400; letter++)
+    for (let n = 0; n < 16 && many.length < 400; n++)
+      many.push(`${String.fromCharCode(65 + letter)}X${n.toString(36).toUpperCase()}${letter % 10}`)
+  await make(payload, into, 'aircraft-classes', 'XPIS', {
+    code: 'XPIS',
+    label: 'Example pistons',
+    types: many,
+  })
+  return into
+}
+
 // ---------------------------------------------------------------------------------------------
 
 /**
@@ -786,6 +807,7 @@ export async function seedCheck(
   await seedGridLessonPlan(payload, records.tasks, records as Courseware)
   await retireDroppedPosition(payload, records.positions)
   records.airports = await seedAirports(payload)
+  records['aircraft-classes'] = await seedAircraftClasses(payload)
   return { records, accounts: ACCOUNTS }
 }
 

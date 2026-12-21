@@ -115,6 +115,15 @@ describe('the browser-check seed', () => {
       overrideAccess: false,
     })
     expect(airports.docs.map((airport) => airport.code).sort()).toEqual(['KXAA', 'XB1'])
+    // ...and the two aircraft classes, one with a long list of types.
+    const classes = await payload.find({
+      collection: 'aircraft-classes',
+      user: routing,
+      overrideAccess: false,
+      pagination: false,
+    })
+    expect(classes.docs.map((one) => one.code).sort()).toEqual(['XJET', 'XPIS'])
+    expect(Math.max(...classes.docs.map((one) => one.types?.length ?? 0))).toBeGreaterThan(100)
 
     // A satellite tower carries its TRACON as its parent facility.
     expect(
