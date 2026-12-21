@@ -37,6 +37,7 @@ import * as migration_20261122_203431_resource_note from './20261122_203431_reso
 import * as migration_20261128_213009_lesson_outline from './20261128_213009_lesson_outline';
 import * as migration_20261203_015520_scale_point_numbers from './20261203_015520_scale_point_numbers';
 import * as migration_20261203_025031_lesson_plan_locations from './20261203_025031_lesson_plan_locations';
+import * as migration_20261221_230416_airports from './20261221_230416_airports';
 
 export const migrations = [
   {
@@ -232,6 +233,11 @@ export const migrations = [
   {
     up: migration_20261203_025031_lesson_plan_locations.up,
     down: migration_20261203_025031_lesson_plan_locations.down,
-    name: '20261203_025031_lesson_plan_locations'
+    name: '20261203_025031_lesson_plan_locations',
+  },
+  {
+    up: migration_20261221_230416_airports.up,
+    down: migration_20261221_230416_airports.down,
+    name: '20261221_230416_airports'
   },
 ];

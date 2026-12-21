@@ -21,6 +21,7 @@ import { Scenarios } from './collections/courseware/Scenarios'
 import { Positions } from './collections/courseware/Positions'
 import { PartnerCategories } from './collections/partners/PartnerCategories'
 import { Partners } from './collections/partners/Partners'
+import { Airports } from './collections/routing/Airports'
 import { TeacherResources } from './globals/TeacherResources'
 import { coursewareEndpoints } from './courseware/endpoints'
 import { IMPORT_FRAMEWORKS_PATH } from './courseware/import/form'
@@ -73,6 +74,7 @@ export default buildConfig({
     Positions,
     PartnerCategories,
     Partners,
+    Airports,
   ],
   globals: [TeacherResources],
   endpoints: [

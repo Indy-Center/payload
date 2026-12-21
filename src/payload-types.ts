@@ -83,6 +83,7 @@ export interface Config {
     positions: Position;
     'partner-categories': PartnerCategory;
     partners: Partner;
+    airports: Airport;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -111,6 +112,7 @@ export interface Config {
     positions: PositionsSelect<false> | PositionsSelect<true>;
     'partner-categories': PartnerCategoriesSelect<false> | PartnerCategoriesSelect<true>;
     partners: PartnersSelect<false> | PartnersSelect<true>;
+    airports: AirportsSelect<false> | AirportsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -174,9 +176,9 @@ export interface User {
    */
   cid?: string | null;
   /**
-   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners.
+   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports.
    */
-  roles?: ('cms:admin' | 'training:admin' | 'training:lead' | 'partners:editor')[] | null;
+  roles?: ('cms:admin' | 'training:admin' | 'training:lead' | 'partners:editor' | 'routing:editor')[] | null;
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -888,6 +890,44 @@ export interface Partner {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airports".
+ */
+export interface Airport {
+  id: string;
+  code?: string | null;
+  /**
+   * Upper-case. An airport needs an ICAO or an FAA identifier.
+   */
+  icao?: string | null;
+  /**
+   * Upper-case.
+   */
+  faa?: string | null;
+  /**
+   * Upper-case. Optional.
+   */
+  iata?: string | null;
+  name?: string | null;
+  /**
+   * Two letters, for US airports.
+   */
+  state?: string | null;
+  /**
+   * Decimal degrees.
+   */
+  latitude?: number | null;
+  /**
+   * Decimal degrees.
+   */
+  longitude?: number | null;
+  artcc?: string | null;
+  logo?: (string | null) | Media;
+  editedSinceUpload?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1074,6 +1114,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'partners';
         value: string | Partner;
+      } | null)
+    | ({
+        relationTo: 'airports';
+        value: string | Airport;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -1564,6 +1608,25 @@ export interface PartnersSelect<T extends boolean = true> {
         url?: T;
         id?: T;
       };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airports_select".
+ */
+export interface AirportsSelect<T extends boolean = true> {
+  code?: T;
+  icao?: T;
+  faa?: T;
+  iata?: T;
+  name?: T;
+  state?: T;
+  latitude?: T;
+  longitude?: T;
+  artcc?: T;
+  logo?: T;
+  editedSinceUpload?: T;
   updatedAt?: T;
   createdAt?: T;
 }

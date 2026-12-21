@@ -10,7 +10,7 @@ It holds Indy Center's **courseware**: courses, their versions, modules and less
 ## HTTP surface
 
 - `GET /admin` — the admin panel. On an empty database it asks whoever opens it to create the first admin account.
-- `/api/<collection>` — Payload's REST API for each collection (`users`, `media`, `private-media`, and the courseware collections `frameworks`, `competencies`, `sources`, `credentials`, `tasks`, `grading-scales`, `courses`, `course-versions`, `lesson-plans`, `scenarios`, `positions`, and `partner-categories` and `partners`): `GET` to list, `POST` to create, `GET`, `PATCH` and `DELETE` on `/api/<collection>/<id>`. Courseware refuses `DELETE`. Positions are written by the sync; the CMS admin's `PATCH` reaches only a position's overrides, and nobody else's is allowed. Partners and partner categories are open to partners editors only.
+- `/api/<collection>` — Payload's REST API for each collection (`users`, `media`, `private-media`, and the courseware collections `frameworks`, `competencies`, `sources`, `credentials`, `tasks`, `grading-scales`, `courses`, `course-versions`, `lesson-plans`, `scenarios`, `positions`, and `partner-categories` and `partners`, and `airports`): `GET` to list, `POST` to create, `GET`, `PATCH` and `DELETE` on `/api/<collection>/<id>`. Courseware refuses `DELETE`. Positions are written by the sync; the CMS admin's `PATCH` reaches only a position's overrides, and nobody else's is allowed. Partners and partner categories are open to partners editors only, and airports to routing editors only.
 - `GET /api/users/init` — whether the first admin account exists. The deploy calls it to check the app can reach its database.
 - `POST /api/users/login`, `POST /api/users/logout`, `GET /api/users/me` — sign in, sign out, and the signed-in user.
 - `GET /api/private-media/file/<filename>` — a private file, for signed-in users only.
@@ -44,6 +44,8 @@ It holds Indy Center's **courseware**: courses, their versions, modules and less
 - `src/courseware/`: the rules they share: who may do what (`access.ts`), the task tree and its numbers, expanding a parent task into rows, publishing and the scale lock, the course page's actions on editions (`edition-actions.ts`), what a course author may not change in a published version (`structure.ts`), a lesson plan's outline (`lesson-outline.ts`), the reads for the library and training-tools, and the framework import.
 - `src/collections/partners/`: the partner categories and partners collections.
 - `src/partners/`: who may edit partners (`access.ts`), the rules for their logo, banner and gallery (`images.ts`), their links and member perks (`links.ts`), what publishing needs (`publishing.ts`), and the community site's read and its shape.
+- `src/collections/routing/`: the routing collections (airports).
+- `src/routing/`: who may edit routing data (`access.ts`) and an airport's code (`airport.ts`).
 - `src/positions/`: the sync from vNAS Data Admin: reading and checking its answer (`vnas.ts`), bringing the Positions collection in line (`sync.ts`), Indy's facts on a position, each a generated value and an override (`indy-facts.ts`), the temporary short names (`short-name.ts`), the required credentials (`required-credentials.ts`), a position's type from its callsign (`position-type.ts`), the daily job and who may run jobs (`jobs.ts`), and the Sync button's endpoint. The collection itself is `src/collections/courseware/Positions.ts`, and its admin pieces (the button, the frequency in MHz) are in `src/components/admin/positions/`.
 - `src/public/`: the public reads under `/api/public/v1/`: `publicRead` (`read.ts`), which gives each the same rules (no sign-in, GET only, cached, a 500 that is never cached), and the list of them (`endpoints.ts`); the credentials' type and mapping (`credentials.ts`); the positions' type and mapping, which the catalogue shares (`positions.ts`). No collection may take the slug `public`, or it would take these routes; a test guards it.
 - `src/globals/`: one file per Global: Teacher resources.
@@ -124,6 +126,13 @@ The people and groups Indy Center works with, listed on the community site's par
 - **Partner categories.** One that still has partners, drafts included, can't be deleted.
 - **Slugs.** A partner's slug is its address on the site, `/partners/<slug>`. Left empty, it is filled from the name; it can be changed, and no two partners share one.
 - **Images.** A partner's logo (SVG, PNG or WebP), banner (optional, at least 1600×500) and gallery (optional) are uploads to `media`, so they are public as soon as they are uploaded. Payload makes the sizes the site shows: a 256px logo, a 2400px-wide banner, and a 400px thumbnail and 1600px large copy of each photo. It can't make sizes for partner images only, so every image in `media` gets them; SVGs, and images already smaller than a size, are served as uploaded.
+
+## Routing
+
+The routes, aircraft classes and airports the CMS keeps for routing.
+
+- **Who may edit them.** Accounts with `routing:editor`, which the Training Admin or the CMS admin gives, and the CMS admin. Nobody else can see or change them, through the admin or the API. Nothing here is served to other systems yet.
+- **Airports.** Edited by hand under **Routing → Airports** by a `routing:editor`. An airport needs an ICAO or an FAA identifier (the ICAO one is its code, else the FAA one); ICAO, FAA and IATA identifiers are saved in upper-case and none is shared by two airports. Latitude and longitude are decimal degrees.
 
 ## Teacher resources
 

@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 import { CMS_ADMIN } from '@/cms-admin'
 import { ROLES, trainingAdministratorsField, userAccess } from '@/courseware/access'
 import { PARTNERS_EDITOR } from '@/partners/access'
+import { ROUTING_EDITOR } from '@/routing/access'
 
 /**
  * The CMS's own accounts. Until the CMS signs in through identity (DEV-219), `cid` and `roles`
@@ -29,12 +30,15 @@ export const Users: CollectionConfig = {
       name: 'roles',
       type: 'select',
       hasMany: true,
-      options: [CMS_ADMIN, ...ROLES, PARTNERS_EDITOR].map((role) => ({ label: role, value: role })),
+      options: [CMS_ADMIN, ...ROLES, PARTNERS_EDITOR, ROUTING_EDITOR].map((role) => ({
+        label: role,
+        value: role,
+      })),
       defaultValue: [],
       access: { create: trainingAdministratorsField, update: trainingAdministratorsField },
       admin: {
         description:
-          'cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners.',
+          'cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports.',
       },
     },
   ],
