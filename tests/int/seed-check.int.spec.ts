@@ -20,6 +20,7 @@ describe('the browser-check seed', () => {
       'admin@example.test',
       'lead@example.test',
       'author@example.test',
+      'routing@example.test',
     ])
 
     const { user } = await payload.login({
@@ -103,6 +104,18 @@ describe('the browser-check seed', () => {
     expect(await shortName('IND_83_CTR')).toBe('FLM 83')
     expect(await shortName('SDF_D_APP')).toBe('SDF DR')
     expect(await shortName('SDF_E_TWR')).toBe('SDF LC E')
+    // A routing editor reads the airports, one of them with only an FAA identifier.
+    const { user: routing } = await payload.login({
+      collection: 'users',
+      data: { email: 'routing@example.test', password: PASSWORD },
+    })
+    const airports = await payload.find({
+      collection: 'airports',
+      user: routing,
+      overrideAccess: false,
+    })
+    expect(airports.docs.map((airport) => airport.code).sort()).toEqual(['KXAA', 'XB1'])
+
     // A satellite tower carries its TRACON as its parent facility.
     expect(
       await payload.findByID({

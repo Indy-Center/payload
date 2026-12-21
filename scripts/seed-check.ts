@@ -84,6 +84,12 @@ const ACCOUNTS: SeedAccount[] = [
   },
   { email: 'lead@example.test', cid: '1000002', roles: ['training:lead'], password: PASSWORD },
   { email: 'author@example.test', cid: '1000003', roles: [], password: PASSWORD },
+  {
+    email: 'routing@example.test',
+    cid: '1000004',
+    roles: ['routing:editor'],
+    password: PASSWORD,
+  },
 ]
 const AUTHOR_CID = '1000003'
 
@@ -711,6 +717,33 @@ async function retireDroppedPosition(payload: Payload, positions: MadeIn): Promi
 }
 
 // ---------------------------------------------------------------------------------------------
+// Routing
+
+/** Two made-up airports: one with both identifiers, one with only an FAA identifier. */
+async function seedAirports(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  await make(payload, into, 'airports', 'KXAA', {
+    icao: 'KXAA',
+    faa: 'XAA',
+    iata: 'XAA',
+    name: 'Example Regional',
+    state: 'IN',
+    latitude: 39.5,
+    longitude: -86.25,
+    artcc: 'ZXA',
+  })
+  await make(payload, into, 'airports', 'XB1', {
+    faa: 'XB1',
+    name: 'Example Field',
+    state: 'IN',
+    latitude: 39.75,
+    longitude: -86.5,
+    artcc: 'ZXA',
+  })
+  return into
+}
+
+// ---------------------------------------------------------------------------------------------
 
 /**
  * Seeds the database `payload` is connected to. Refuses one that has rows unless `reset`, which
@@ -752,6 +785,7 @@ export async function seedCheck(
   )
   await seedGridLessonPlan(payload, records.tasks, records as Courseware)
   await retireDroppedPosition(payload, records.positions)
+  records.airports = await seedAirports(payload)
   return { records, accounts: ACCOUNTS }
 }
 
