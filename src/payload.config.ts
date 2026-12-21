@@ -21,6 +21,7 @@ import { Scenarios } from './collections/courseware/Scenarios'
 import { Positions } from './collections/courseware/Positions'
 import { PartnerCategories } from './collections/partners/PartnerCategories'
 import { Partners } from './collections/partners/Partners'
+import { AircraftClasses } from './collections/routing/AircraftClasses'
 import { Airports } from './collections/routing/Airports'
 import { TeacherResources } from './globals/TeacherResources'
 import { coursewareEndpoints } from './courseware/endpoints'
@@ -75,6 +76,7 @@ export default buildConfig({
     PartnerCategories,
     Partners,
     Airports,
+    AircraftClasses,
   ],
   globals: [TeacherResources],
   endpoints: [

@@ -1,0 +1,144 @@
+import { Forbidden, type Payload } from 'payload'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { User } from '@/payload-types'
+import { resetDatabase, testPayload } from '../courseware/helpers'
+import { invalid } from '../partners/helpers'
+
+let payload: Payload
+let editor: User
+let noRole: User
+
+beforeAll(async () => {
+  payload = await testPayload()
+})
+
+async function account(email: string, roles: User['roles'] = []): Promise<User> {
+  return payload.create({
+    collection: 'users',
+    data: { email, password: 'example-password', roles },
+  })
+}
+
+const as = (user: User) => ({ user, overrideAccess: false })
+
+beforeEach(async () => {
+  await resetDatabase(payload)
+  editor = await account('editor@example.com', ['routing:editor'])
+  noRole = await account('nobody@example.com')
+})
+
+const create = (data: Record<string, unknown>, user: User = editor) =>
+  payload.create({ collection: 'aircraft-classes', data: data as never, ...as(user) })
+
+describe('who may use aircraft classes', () => {
+  it('lets a routing editor create, edit and delete one', async () => {
+    const made = await create({ code: 'XJET', label: 'Jets', types: ['B738'] })
+    const updated = await payload.update({
+      collection: 'aircraft-classes',
+      id: made.id,
+      data: { label: 'Example jets' },
+      ...as(editor),
+    })
+    expect(updated.label).toBe('Example jets')
+    await payload.delete({ collection: 'aircraft-classes', id: made.id, ...as(editor) })
+    const left = await payload.find({ collection: 'aircraft-classes', ...as(editor) })
+    expect(left.totalDocs).toBe(0)
+  })
+
+  it('refuses a user with no role each of them', async () => {
+    const made = await create({ code: 'XJET' })
+    const refused = async (promise: Promise<unknown>) => {
+      await expect(promise).rejects.toBeInstanceOf(Forbidden)
+    }
+    await refused(create({ code: 'XTWO' }, noRole))
+    await refused(payload.findByID({ collection: 'aircraft-classes', id: made.id, ...as(noRole) }))
+    await refused(
+      payload.update({
+        collection: 'aircraft-classes',
+        id: made.id,
+        data: { label: 'x' },
+        ...as(noRole),
+      }),
+    )
+    await refused(payload.delete({ collection: 'aircraft-classes', id: made.id, ...as(noRole) }))
+  })
+
+  it('refuses a visitor who is not signed in', async () => {
+    await expect(
+      payload.find({ collection: 'aircraft-classes', overrideAccess: false }),
+    ).rejects.toBeInstanceOf(Forbidden)
+  })
+})
+
+describe('an aircraft class code', () => {
+  it('is saved in upper-case', async () => {
+    expect((await create({ code: ' natj ' })).code).toBe('NATJ')
+  })
+
+  it.each(['', 'NAT J', 'NAT-J', 'NAT_J'])('refuses %j', async (code) => {
+    expect(await invalid(create({ code }))).toContain(
+      'A class code is letters and digits, such as NATJ.',
+    )
+  })
+
+  it('refuses NATALL, in any case', async () => {
+    expect(await invalid(create({ code: 'natall' }))).toContain(
+      "NATALL means any aircraft: leave a route's classes empty instead.",
+    )
+  })
+
+  it('refuses NATNONE', async () => {
+    expect(await invalid(create({ code: 'NATNONE' }))).toContain(
+      'NATNONE is not a class a route can use.',
+    )
+  })
+
+  it('is not shared by two classes, whatever the case', async () => {
+    await create({ code: 'XJET' })
+    await expect(create({ code: 'xjet' })).rejects.toThrow()
+  })
+})
+
+describe('an aircraft class types', () => {
+  it('are upper-cased and de-duplicated on save, in their first order', async () => {
+    const made = await create({ code: 'XJET', types: ['b738', 'A320', 'B738', ' a320 ', 'e170'] })
+    expect(made.types).toEqual(['B738', 'A320', 'E170'])
+    const again = await payload.update({
+      collection: 'aircraft-classes',
+      id: made.id,
+      data: { types: ['c172', 'C172'] },
+      ...as(editor),
+    })
+    expect(again.types).toEqual(['C172'])
+  })
+
+  it.each([['B'], ['B7378'], ['B-38'], ['']])('refuse %j', async (type) => {
+    expect(await invalid(create({ code: 'XJET', types: ['B738', type] }))).toContain(
+      'Aircraft types are two to four letters or digits, such as B738.',
+    )
+  })
+
+  it('accept a class with no types', async () => {
+    expect((await create({ code: 'XJET' })).types ?? []).toEqual([])
+  })
+
+  it('save and read back whole at 2,000 of them', async () => {
+    const types = Array.from(
+      { length: 2000 },
+      (_, i) => `X${i.toString(36).toUpperCase().padStart(3, '0')}`,
+    )
+    const made = await create({ code: 'XBIG', types })
+    const found = await payload.findByID({
+      collection: 'aircraft-classes',
+      id: made.id,
+      ...as(editor),
+    })
+    expect(found.types).toEqual(types)
+  })
+})
+
+describe('edited since upload', () => {
+  it('starts false', async () => {
+    expect((await create({ code: 'XJET' })).editedSinceUpload).toBe(false)
+  })
+})

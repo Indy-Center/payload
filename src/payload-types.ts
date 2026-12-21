@@ -84,6 +84,7 @@ export interface Config {
     'partner-categories': PartnerCategory;
     partners: Partner;
     airports: Airport;
+    'aircraft-classes': AircraftClass;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -113,6 +114,7 @@ export interface Config {
     'partner-categories': PartnerCategoriesSelect<false> | PartnerCategoriesSelect<true>;
     partners: PartnersSelect<false> | PartnersSelect<true>;
     airports: AirportsSelect<false> | AirportsSelect<true>;
+    'aircraft-classes': AircraftClassesSelect<false> | AircraftClassesSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -928,6 +930,28 @@ export interface Airport {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "aircraft-classes".
+ */
+export interface AircraftClass {
+  id: string;
+  /**
+   * Upper-case letters and digits, such as NATJ.
+   */
+  code: string;
+  /**
+   * A plain name, such as Jets.
+   */
+  label?: string | null;
+  /**
+   * ICAO aircraft types, two to four letters or digits, such as B738.
+   */
+  types?: string[] | null;
+  editedSinceUpload?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1118,6 +1142,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'airports';
         value: string | Airport;
+      } | null)
+    | ({
+        relationTo: 'aircraft-classes';
+        value: string | AircraftClass;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -1626,6 +1654,18 @@ export interface AirportsSelect<T extends boolean = true> {
   longitude?: T;
   artcc?: T;
   logo?: T;
+  editedSinceUpload?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "aircraft-classes_select".
+ */
+export interface AircraftClassesSelect<T extends boolean = true> {
+  code?: T;
+  label?: T;
+  types?: T;
   editedSinceUpload?: T;
   updatedAt?: T;
   createdAt?: T;

@@ -1,0 +1,51 @@
+import type { CollectionConfig } from 'payload'
+import { routingAccess } from '@/routing/access'
+import { codeProblem, normaliseTypes, typesProblem, upperCase } from '@/routing/aircraft-class'
+
+/**
+ * A group of aircraft types a route is valid for (routing decision 0002), edited by hand or filled
+ * from an upload. Nothing serves classes yet.
+ */
+export const AircraftClasses: CollectionConfig = {
+  slug: 'aircraft-classes',
+  admin: {
+    useAsTitle: 'code',
+    defaultColumns: ['code', 'label'],
+    group: 'Routing',
+  },
+  access: routingAccess,
+  fields: [
+    {
+      name: 'code',
+      type: 'text',
+      required: true,
+      unique: true,
+      index: true,
+      hooks: { beforeValidate: [({ value }) => upperCase(value)] },
+      validate: (value: string | null | undefined) => codeProblem(value),
+      admin: { description: 'Upper-case letters and digits, such as NATJ.' },
+    },
+    {
+      name: 'label',
+      type: 'text',
+      admin: { description: 'A plain name, such as Jets.' },
+    },
+    {
+      // One text array in a single column: NATP has 1,853 types, too many for a row each.
+      name: 'types',
+      type: 'text',
+      hasMany: true,
+      hooks: { beforeValidate: [({ value }) => normaliseTypes(value)] },
+      validate: (value: unknown) => typesProblem(value as string[] | null | undefined),
+      admin: {
+        description: 'ICAO aircraft types, two to four letters or digits, such as B738.',
+      },
+    },
+    {
+      name: 'editedSinceUpload',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: { readOnly: true },
+    },
+  ],
+}
