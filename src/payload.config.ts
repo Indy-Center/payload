@@ -24,7 +24,9 @@ import { Partners } from './collections/partners/Partners'
 import { AircraftClasses } from './collections/routing/AircraftClasses'
 import { Airports } from './collections/routing/Airports'
 import { Routes } from './collections/routing/Routes'
+import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
+import { adaptationEndpoints } from './routing/adaptation/upload'
 import { coursewareEndpoints } from './courseware/endpoints'
 import { IMPORT_FRAMEWORKS_PATH } from './courseware/import/form'
 import { partnersEndpoints } from './partners/endpoints'
@@ -80,8 +82,9 @@ export default buildConfig({
     AircraftClasses,
     Routes,
   ],
-  globals: [TeacherResources],
+  globals: [TeacherResources, AdaptationData],
   endpoints: [
+    ...adaptationEndpoints,
     ...coursewareEndpoints,
     ...partnersEndpoints,
     ...positionsEndpoints,

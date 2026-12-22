@@ -129,10 +129,12 @@ export interface Config {
   fallbackLocale: null;
   globals: {
     'teacher-resources': TeacherResource;
+    'adaptation-data': AdaptationDatum;
     'payload-jobs-stats': PayloadJobsStat;
   };
   globalsSelect: {
     'teacher-resources': TeacherResourcesSelect<false> | TeacherResourcesSelect<true>;
+    'adaptation-data': AdaptationDataSelect<false> | AdaptationDataSelect<true>;
     'payload-jobs-stats': PayloadJobsStatsSelect<false> | PayloadJobsStatsSelect<true>;
   };
   locale: null;
@@ -1882,6 +1884,51 @@ export interface TeacherResource {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "adaptation-data".
+ */
+export interface AdaptationDatum {
+  id: string;
+  accriteria?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  airport?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  adar?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-jobs-stats".
  */
 export interface PayloadJobsStat {
@@ -1912,6 +1959,39 @@ export interface TeacherResourcesSelect<T extends boolean = true> {
         newTab?: T;
         icon?: T;
         id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "adaptation-data_select".
+ */
+export interface AdaptationDataSelect<T extends boolean = true> {
+  accriteria?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  airport?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  adar?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
       };
   updatedAt?: T;
   createdAt?: T;

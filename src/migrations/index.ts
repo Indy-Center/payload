@@ -40,6 +40,7 @@ import * as migration_20261203_025031_lesson_plan_locations from './20261203_025
 import * as migration_20261221_230416_airports from './20261221_230416_airports';
 import * as migration_20261221_234714_aircraft_classes from './20261221_234714_aircraft_classes';
 import * as migration_20261222_002544_routes from './20261222_002544_routes';
+import * as migration_20261222_015200_adaptation_data from './20261222_015200_adaptation_data';
 
 export const migrations = [
   {
@@ -250,6 +251,11 @@ export const migrations = [
   {
     up: migration_20261222_002544_routes.up,
     down: migration_20261222_002544_routes.down,
-    name: '20261222_002544_routes'
+    name: '20261222_002544_routes',
+  },
+  {
+    up: migration_20261222_015200_adaptation_data.up,
+    down: migration_20261222_015200_adaptation_data.down,
+    name: '20261222_015200_adaptation_data'
   },
 ];

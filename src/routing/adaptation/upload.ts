@@ -1,0 +1,198 @@
+import { APIError, ValidationError, type Endpoint, type PayloadRequest } from 'payload'
+import { mayActAs, type RoleHolder } from '@/cms-admin'
+import { inTransaction } from '@/courseware/edition-actions'
+import { ROUTING_EDITOR } from '@/routing/access'
+import { ADAPTATION_UPLOAD } from '@/routing/edited-since-upload'
+import { readAcCriteria, type AcCriteriaFile } from './accriteria'
+import {
+  ADAPTATION_ENDPOINTS,
+  ADAPTATION_FILES,
+  NO_FILE_MESSAGE,
+  NOT_ALLOWED_MESSAGE,
+  type AdaptationFileKey,
+  type AdaptationReport,
+  type RecordReport,
+  type Release,
+} from './form'
+import { NotThatFile, textChunks } from './xml'
+
+/**
+ * The adaptation upload (routing decision 0004). "Check" reads the chosen files and reports what an
+ * upload would do, writing nothing; "Upload" writes it, in one transaction. The files are read in
+ * memory and never stored. Every write carries the `ADAPTATION_UPLOAD` context flag and sets
+ * `editedSinceUpload` false itself, so a record the upload wrote ends unmarked.
+ */
+
+type Parsed = { accriteria?: AcCriteriaFile }
+
+/** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
+const context = { [ADAPTATION_UPLOAD]: true }
+
+/** Each chosen file, read; or a refusal naming every file that is not what it was sent as. */
+async function readFiles(form: FormData): Promise<Parsed> {
+  const chosen = ADAPTATION_FILES.flatMap(({ key, name }) => {
+    const entry = form.get(name)
+    return entry instanceof Blob && entry.size > 0 ? [{ key, name, blob: entry }] : []
+  })
+  if (chosen.length === 0) throw new APIError(NO_FILE_MESSAGE, 400)
+
+  const parsed: Parsed = {}
+  const faults: { path: string; message: string }[] = []
+  for (const { key, name, blob } of chosen) {
+    try {
+      if (key === 'accriteria') parsed.accriteria = await readAcCriteria(textChunks(blob))
+    } catch (error) {
+      if (!(error instanceof NotThatFile)) throw error
+      faults.push({ path: name, message: error.message })
+    }
+  }
+  if (faults.length) throw new ValidationError({ errors: faults })
+  return parsed
+}
+
+const sorted = (types: readonly string[] | null | undefined) => [...(types ?? [])].sort()
+const sameTypes = (a: readonly string[] | null | undefined, b: readonly string[]) =>
+  JSON.stringify(sorted(a)) === JSON.stringify(sorted(b))
+
+/**
+ * The national classes: matched on code, a new one created with an empty label, an existing one's
+ * types replaced and its label kept (0002, 0004). No class is deleted, whether hand-added or
+ * missing from the file. A class whose types are unchanged but which is marked as edited is
+ * written too, to clear the marker.
+ */
+async function writeAircraftClasses(
+  req: PayloadRequest,
+  file: AcCriteriaFile,
+  dryRun: boolean,
+): Promise<RecordReport> {
+  const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
+  const { docs: stored } = await req.payload.find({
+    collection: 'aircraft-classes',
+    where: { code: { in: file.classes.map(({ code }) => code) } },
+    pagination: false,
+    ...as,
+  })
+  const byCode = new Map(stored.map((doc) => [doc.code, doc]))
+  const report: RecordReport = {
+    added: [],
+    changed: [],
+    unchanged: [],
+    editedByHand: [],
+    skipped: file.skipped,
+  }
+
+  for (const { code, types } of file.classes) {
+    const existing = byCode.get(code)
+    if (!existing) {
+      report.added.push(code)
+      if (!dryRun) {
+        await req.payload.create({
+          collection: 'aircraft-classes',
+          data: { code, label: '', types, editedSinceUpload: false },
+          ...as,
+        })
+      }
+      continue
+    }
+    const same = sameTypes(existing.types, types)
+    if (same) report.unchanged.push(code)
+    else {
+      report.changed.push(code)
+      if (existing.editedSinceUpload) report.editedByHand.push(code)
+    }
+    if (!dryRun && (!same || existing.editedSinceUpload)) {
+      await req.payload.update({
+        collection: 'aircraft-classes',
+        id: existing.id,
+        data: { types, editedSinceUpload: false },
+        ...as,
+      })
+    }
+  }
+  return report
+}
+
+/** Records in the `adaptation-data` Global the release a file was uploaded from. */
+async function recordRelease(req: PayloadRequest, key: AdaptationFileKey, release: Release) {
+  await req.payload.updateGlobal({
+    slug: 'adaptation-data',
+    data: {
+      [key]: {
+        releaseVersion: release.version,
+        releaseDate: release.date,
+        uploadedAt: new Date().toISOString(),
+        uploadedBy: req.user?.id ?? null,
+      },
+    },
+    depth: 0,
+    req,
+    // Only an upload writes it: nobody may through the API.
+    overrideAccess: true,
+    context,
+  })
+}
+
+/**
+ * Checks or runs an upload of the form, as the signed-in person. Only a routing editor (or the CMS
+ * admin) may; anyone else is refused before the form is read. Files are processed in the order of
+ * `ADAPTATION_FILES` (0004).
+ */
+export async function adaptationUpload(
+  req: PayloadRequest,
+  { dryRun }: { dryRun: boolean },
+): Promise<AdaptationReport> {
+  if (!mayActAs(req.user as RoleHolder, ROUTING_EDITOR)) {
+    throw new APIError(NOT_ALLOWED_MESSAGE, 403)
+  }
+  const form = await req.formData?.().catch(() => null)
+  if (!form) throw new APIError(NO_FILE_MESSAGE, 400)
+
+  const parsed = await readFiles(form)
+  const result: AdaptationReport = { dryRun, files: {} }
+  if (parsed.accriteria) {
+    result.files.accriteria = {
+      release: parsed.accriteria.release,
+      records: await writeAircraftClasses(req, parsed.accriteria, dryRun),
+    }
+    if (!dryRun) await recordRelease(req, 'accriteria', parsed.accriteria.release)
+  }
+  return result
+}
+
+/** A refusal as the screen reads it, `{ errors: [{ message }] }`, or null if it isn't one. */
+function refusalOf(error: unknown): Response | null {
+  if (error instanceof ValidationError) {
+    const errors = error.data.errors.map(({ message }) => ({ message }))
+    return Response.json({ errors }, { status: 400 })
+  }
+  if (error instanceof APIError) {
+    return Response.json({ errors: [{ message: error.message }] }, { status: error.status })
+  }
+  return null
+}
+
+async function answer(req: PayloadRequest, work: () => Promise<AdaptationReport>) {
+  try {
+    return Response.json(await work())
+  } catch (error) {
+    const refusal = refusalOf(error)
+    if (refusal) return refusal
+    throw error
+  }
+}
+
+export const adaptationEndpoints: Endpoint[] = [
+  {
+    path: ADAPTATION_ENDPOINTS.check,
+    method: 'post',
+    handler: (req) => answer(req, () => adaptationUpload(req, { dryRun: true })),
+  },
+  {
+    // One transaction: a failure part-way writes nothing. Two uploads at once are not refused:
+    // there is no stale check, and the last to commit wins.
+    path: ADAPTATION_ENDPOINTS.upload,
+    method: 'post',
+    handler: (req) =>
+      answer(req, () => inTransaction(req, () => adaptationUpload(req, { dryRun: false }))),
+  },
+]
