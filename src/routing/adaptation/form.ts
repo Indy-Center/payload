@@ -1,0 +1,54 @@
+/**
+ * What the adaptation upload screen and its endpoints share, and the browser may load: where the
+ * screen is, where it sends the form, the files it takes and the report it gets back (routing
+ * decision 0004). Nothing here reads files or the database.
+ */
+
+/** The upload screen, under the admin route. */
+export const ADAPTATION_UPLOAD_PATH = '/adaptation-upload'
+
+/** The endpoints the screen posts its form to, under the API route. */
+export const ADAPTATION_ENDPOINTS = {
+  check: '/routing/adaptation-upload/check',
+  upload: '/routing/adaptation-upload',
+} as const
+
+/**
+ * The adaptation files the screen takes, each optional, in the order an upload processes them
+ * (0004). Each is a form field of its file name, and a group of the `adaptation-data` Global
+ * under its key.
+ */
+export const ADAPTATION_FILES = [{ key: 'accriteria', name: 'ACCriteria.xml' }] as const
+
+export type AdaptationFileKey = (typeof ADAPTATION_FILES)[number]['key']
+
+/** The keys of every file the `adaptation-data` Global records a release for. */
+export const RELEASE_KEYS = ['accriteria', 'airport', 'adar'] as const
+
+export const NOT_ALLOWED_MESSAGE = 'Only a routing editor may upload adaptation data.'
+export const NO_FILE_MESSAGE = 'Choose at least one file.'
+
+/** A file's release, from its header comment; null where the header doesn't say. */
+export type Release = { version: string | null; date: string | null }
+
+/** What an upload did, or a check would do, to the records one file supplies. */
+export type RecordReport = {
+  /** Codes of records the file adds. */
+  added: string[]
+  /** Codes of records whose stored values the file replaces. */
+  changed: string[]
+  /** Codes of records the file leaves as they are. */
+  unchanged: string[]
+  /** Of `changed`, the codes of records edited by hand since the last upload. */
+  editedByHand: string[]
+  /** How many of the file's records are not kept. */
+  skipped: number
+}
+
+export type FileReport = { release: Release; records: RecordReport }
+
+/** The answer to a check or an upload: a report for each file sent. */
+export type AdaptationReport = {
+  dryRun: boolean
+  files: Partial<Record<AdaptationFileKey, FileReport>>
+}
