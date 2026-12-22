@@ -67,6 +67,7 @@ describe('the current release', () => {
       releases: [
         { key: 'airport', name: 'Airport.xml', ...never },
         { key: 'accriteria', name: 'ACCriteria.xml', ...never },
+        { key: 'adar', name: 'ADAR.xml', ...never },
       ],
     })
   })
@@ -96,6 +97,7 @@ describe('the current release', () => {
           date: '2027-01-15',
           uploadedBy: 'uploader@example.com',
         },
+        { key: 'adar', version: null },
       ],
     })
     if (!('releases' in opening)) throw new Error('refused')

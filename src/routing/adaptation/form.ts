@@ -25,6 +25,7 @@ export const FETCH_FAILED_MESSAGE =
 export const ADAPTATION_FILES = [
   { key: 'airport', name: 'Airport.xml' },
   { key: 'accriteria', name: 'ACCriteria.xml' },
+  { key: 'adar', name: 'ADAR.xml' },
 ] as const
 
 /** The most one upload request may carry (the airports file alone is about 24 MB). */
@@ -52,11 +53,18 @@ export type RecordReport = {
   unchanged: string[] | number
   /** Of `changed`, the codes of records edited by hand since the last upload. */
   editedByHand: string[]
+  /** Codes of records the file no longer has, which an upload deletes (ADAR.xml only). */
+  removed?: string[]
   /** How many of the file's records are not kept. */
   skipped: number
 }
 
-export type FileReport = { release: Release; records: RecordReport }
+export type FileReport = {
+  release: Release
+  records: RecordReport
+  /** Airports ADAR.xml names that the CMS lacked, created with no details. */
+  airportsCreated?: string[]
+}
 
 /** What the OurAirports lookup did, for an upload of Airport.xml and for Fill missing details. */
 export type DetailsReport = {

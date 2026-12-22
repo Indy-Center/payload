@@ -5,6 +5,8 @@ import { ROUTING_EDITOR } from '@/routing/access'
 import { airportCode } from '@/routing/airport'
 import { ADAPTATION_UPLOAD } from '@/routing/edited-since-upload'
 import { readAcCriteria, type AcCriteriaFile } from './accriteria'
+import { readAdar, type AdarFile } from './adar'
+import { refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAirports, type AirportFile } from './airport'
 import {
   ADAPTATION_ENDPOINTS,
@@ -29,7 +31,7 @@ import { NotThatFile, textChunks } from './xml'
  * `editedSinceUpload` false itself, so a record the upload wrote ends unmarked.
  */
 
-type Parsed = { airport?: AirportFile; accriteria?: AcCriteriaFile }
+type Parsed = { airport?: AirportFile; accriteria?: AcCriteriaFile; adar?: AdarFile }
 
 /** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
 const context = { [ADAPTATION_UPLOAD]: true }
@@ -51,6 +53,7 @@ async function readFiles(form: FormData): Promise<Parsed> {
     try {
       if (key === 'airport') parsed.airport = await readAirports(textChunks(blob))
       if (key === 'accriteria') parsed.accriteria = await readAcCriteria(textChunks(blob))
+      if (key === 'adar') parsed.adar = await readAdar(textChunks(blob))
     } catch (error) {
       if (!(error instanceof NotThatFile)) throw error
       faults.push({ path: name, message: error.message })
@@ -131,7 +134,8 @@ const sameDegrees = (stored: number | null | undefined, given: number) =>
 /**
  * The airports (routing decisions 0003, 0004). Kept: the file's records owned by `ZID`, and any
  * whose identifier is already an airport here (which includes every airport a route points at);
- * the rest are skipped and counted. Matched on the identifier against `icao` or `faa`. A new
+ * and any the ADAR file sent with it names (`named`, read before filtering); the rest are skipped
+ * and counted. Matched on the identifier against `icao` or `faa`. A new
  * airport is created; an existing one has its identifier (the one the file gives), coordinates and
  * owning centre replaced and everything else kept. No airport is deleted. Only the kept records'
  * identifiers are compared with the stored airports, which are all read at once.
@@ -140,6 +144,7 @@ async function writeAirports(
   req: PayloadRequest,
   file: AirportFile,
   dryRun: boolean,
+  named: ReadonlySet<string>,
 ): Promise<RecordReport> {
   const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
   const { docs: stored } = await req.payload.find({
@@ -166,7 +171,7 @@ async function writeAirports(
   let unchanged = 0
   for (const record of file.airports) {
     const existing = byIdentifier.get(record.id)
-    if (!existing && record.artcc !== 'ZID') {
+    if (!existing && record.artcc !== 'ZID' && !named.has(record.id)) {
       report.skipped += 1
       continue
     }
@@ -260,11 +265,17 @@ export async function adaptationUpload(
   if (!form) throw new APIError(NO_FILE_MESSAGE, 400)
 
   const parsed = await readFiles(form)
+  // The airports the ADAR file names are read before the airports are filtered (spec, "Reading
+  // the files"); its faults are all found before anything is written.
+  const named = parsed.adar?.airportIds ?? new Set<string>()
+  if (parsed.adar) {
+    await refuseAdarFaults(req, parsed.adar, new Set(parsed.accriteria?.classes.map((c) => c.code)))
+  }
   const result: AdaptationReport = { dryRun, files: {} }
   if (parsed.airport) {
     result.files.airport = {
       release: parsed.airport.release,
-      records: await writeAirports(req, parsed.airport, dryRun),
+      records: await writeAirports(req, parsed.airport, dryRun, named),
     }
     if (!dryRun) await recordRelease(req, 'airport', parsed.airport.release)
   }
@@ -274,6 +285,16 @@ export async function adaptationUpload(
       records: await writeAircraftClasses(req, parsed.accriteria, dryRun),
     }
     if (!dryRun) await recordRelease(req, 'accriteria', parsed.accriteria.release)
+  }
+  if (parsed.adar) {
+    const fromFile = new Set(
+      parsed.airport?.airports
+        .filter(({ artcc, id }) => artcc === 'ZID' || named.has(id))
+        .map(({ id }) => id),
+    )
+    const { records, airportsCreated } = await writeRoutes(req, parsed.adar, dryRun, fromFile)
+    result.files.adar = { release: parsed.adar.release, records, airportsCreated }
+    if (!dryRun) await recordRelease(req, 'adar', parsed.adar.release)
   }
   return result
 }

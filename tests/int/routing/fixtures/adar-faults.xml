@@ -1,0 +1,73 @@
+<ADAR_Records xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"  xsi:noNamespaceSchemaLocation="ADAR.xsd">
+ <!-- ******************************************************** -->
+ <!-- Local SITE ID        : ZXX                               -->
+ <!-- Local Release Version: t303a303                          -->
+ <!-- Date                 : 02-12-2027 08:30:00               -->
+ <!-- ******************************************************** -->
+    <ADARRecord>
+      <ADAR_ID>BADCLASS</ADAR_ID>
+      <UpperAltitude>99900</UpperAltitude>
+      <LowerAltitude>0</LowerAltitude>
+      <Order>1</Order>
+      <ADARAutoRouteAlphas><RouteString>..ZZAAA.</RouteString></ADARAutoRouteAlphas>
+      <ADARArrivalList><AirportID>KORD</AirportID></ADARArrivalList>
+      <ADARDepartureList><AirportID>KCMH</AirportID></ADARDepartureList>
+      <ADARACClassCriteriaList>
+        <AircraftClassCriteriaID>NATZ</AircraftClassCriteriaID>
+        <IsExcluded>false</IsExcluded>
+      </ADARACClassCriteriaList>
+    </ADARRecord>
+    <ADARRecord>
+      <ADAR_ID>EXCLUDED</ADAR_ID>
+      <UpperAltitude>99900</UpperAltitude>
+      <LowerAltitude>0</LowerAltitude>
+      <Order>2</Order>
+      <ADARAutoRouteAlphas><RouteString>..ZZAAA.</RouteString></ADARAutoRouteAlphas>
+      <ADARArrivalList><AirportID>KORD</AirportID></ADARArrivalList>
+      <ADARDepartureList><AirportID>KCMH</AirportID></ADARDepartureList>
+      <ADARACClassCriteriaList>
+        <AircraftClassCriteriaID>NATJ</AircraftClassCriteriaID>
+        <IsExcluded>true</IsExcluded>
+      </ADARACClassCriteriaList>
+    </ADARRecord>
+    <ADARRecord>
+      <ADAR_ID>BADIERR</ADAR_ID>
+      <UpperAltitude>99900</UpperAltitude>
+      <LowerAltitude>0</LowerAltitude>
+      <Order>3</Order>
+      <ADARAutoRouteAlphas><RouteString>..ZZAAA.</RouteString></ADARAutoRouteAlphas>
+      <ADARArrivalList><AirportID>KORD</AirportID></ADARArrivalList>
+      <ADARDepartureList><AirportID>KCMH</AirportID></ADARDepartureList>
+      <ADARIERRCriteria>
+        <IERRCriteriaID>SOMETHING-ELSE</IERRCriteriaID>
+        <RoutePriority>1</RoutePriority>
+      </ADARIERRCriteria>
+    </ADARRecord>
+    <ADARRecord>
+      <ADAR_ID>TWICE</ADAR_ID>
+      <UpperAltitude>99900</UpperAltitude>
+      <LowerAltitude>0</LowerAltitude>
+      <Order>4</Order>
+      <ADARAutoRouteAlphas><RouteString>..ZZAAA.</RouteString></ADARAutoRouteAlphas>
+      <ADARArrivalList><AirportID>KORD</AirportID></ADARArrivalList>
+      <ADARDepartureList><AirportID>KCMH</AirportID></ADARDepartureList>
+    </ADARRecord>
+    <ADARRecord>
+      <ADAR_ID>TWICE</ADAR_ID>
+      <UpperAltitude>99900</UpperAltitude>
+      <LowerAltitude>0</LowerAltitude>
+      <Order>5</Order>
+      <ADARAutoRouteAlphas><RouteString>..ZZBBB.</RouteString></ADARAutoRouteAlphas>
+      <ADARArrivalList><AirportID>KORD</AirportID></ADARArrivalList>
+      <ADARDepartureList><AirportID>KCMH</AirportID></ADARDepartureList>
+    </ADARRecord>
+    <ADARRecord>
+      <ADAR_ID>BADRULES</ADAR_ID>
+      <UpperAltitude>1000</UpperAltitude>
+      <LowerAltitude>5000</LowerAltitude>
+      <Order>6</Order>
+      <ADARAutoRouteAlphas><RouteString>not a route</RouteString></ADARAutoRouteAlphas>
+      <ADARArrivalList><AirportID>KORD</AirportID></ADARArrivalList>
+      <ADARDepartureList><AirportID>KCMH</AirportID></ADARDepartureList>
+    </ADARRecord>
+</ADAR_Records>

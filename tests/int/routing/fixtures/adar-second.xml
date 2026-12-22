@@ -1,0 +1,76 @@
+<ADAR_Records xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"  xsi:noNamespaceSchemaLocation="ADAR.xsd">
+ <!-- ******************************************************** -->
+ <!-- Local SITE ID        : ZXX                               -->
+ <!-- Local Release Version: t302a302                          -->
+ <!-- Date                 : 02-12-2027 08:30:00               -->
+ <!-- ******************************************************** -->
+    <ADARRecord>
+      <ADAR_ID>TSTA</ADAR_ID>
+      <UpperAltitude>99900</UpperAltitude>
+      <LowerAltitude>0</LowerAltitude>
+      <Order>5</Order>
+      <AutoRouteLimit>700</AutoRouteLimit>
+      <ADARAutoRouteAlphas>
+        <RouteString>..ZZAAA..ZZFFF.</RouteString>
+      </ADARAutoRouteAlphas>
+      <ADARArrivalList>
+        <AirportID>KORD</AirportID>
+      </ADARArrivalList>
+      <ADARDepartureList>
+        <AirportID>KCMH</AirportID>
+        <AirportID>KIND</AirportID>
+      </ADARDepartureList>
+      <ADARACClassCriteriaList>
+        <AircraftClassCriteriaID>NATJ</AircraftClassCriteriaID>
+        <AircraftClassCriteriaFac>NAT</AircraftClassCriteriaFac>
+        <IsExcluded>false</IsExcluded>
+      </ADARACClassCriteriaList>
+      <ADARIERRCriteria>
+        <IERRCriteriaID>RNAV-ARRIVAL</IERRCriteriaID>
+        <IERRFacility>ZXX</IERRFacility>
+        <RoutePriority>3</RoutePriority>
+      </ADARIERRCriteria>
+      <UserComment>Invented comment, revised.</UserComment>
+    </ADARRecord>
+    <ADARRecord>
+      <ADAR_ID>TSTC</ADAR_ID>
+      <UpperAltitude>99900</UpperAltitude>
+      <LowerAltitude>0</LowerAltitude>
+      <Order>7</Order>
+      <AutoRouteLimit>500</AutoRouteLimit>
+      <ADARAutoRouteAlphas>
+        <RouteString>..ZZEEE.</RouteString>
+      </ADARAutoRouteAlphas>
+      <ADARArrivalList>
+        <AirportID>KIND</AirportID>
+      </ADARArrivalList>
+      <ADARDepartureList>
+        <AirportID>I69</AirportID>
+      </ADARDepartureList>
+      <ADARACClassCriteriaList>
+        <AircraftClassCriteriaID>NATK</AircraftClassCriteriaID>
+        <AircraftClassCriteriaFac>NAT</AircraftClassCriteriaFac>
+        <IsExcluded>false</IsExcluded>
+      </ADARACClassCriteriaList>
+      <ADARACClassCriteriaList>
+        <AircraftClassCriteriaID>NATJ</AircraftClassCriteriaID>
+        <AircraftClassCriteriaFac>NAT</AircraftClassCriteriaFac>
+        <IsExcluded>false</IsExcluded>
+      </ADARACClassCriteriaList>
+    </ADARRecord>
+    <ADARRecord>
+      <ADAR_ID>TSTD</ADAR_ID>
+      <UpperAltitude>60000</UpperAltitude>
+      <LowerAltitude>0</LowerAltitude>
+      <Order>8</Order>
+      <ADARAutoRouteAlphas>
+        <RouteString>..ZZGGG.</RouteString>
+      </ADARAutoRouteAlphas>
+      <ADARArrivalList>
+        <AirportID>KCMH</AirportID>
+      </ADARArrivalList>
+      <ADARDepartureList>
+        <AirportID>XYZ</AirportID>
+      </ADARDepartureList>
+    </ADARRecord>
+</ADAR_Records>

@@ -226,13 +226,17 @@ function FileReportView({
       <Codes label="Added" codes={records.added} />
       <Codes label="Changed" codes={records.changed} />
       <Codes label="Unchanged" codes={records.unchanged} />
+      {records.removed && <Codes label="Removed" codes={records.removed} />}
       {records.editedByHand.length > 0 && (
         <Codes
-          label={dryRun ? 'Edited by hand, will be overwritten' : 'Edited by hand, overwritten'}
+          label={`Edited by hand, ${dryRun ? 'will be ' : ''}overwritten${records.removed ? ' or removed' : ''}`}
           codes={records.editedByHand}
         />
       )}
-      <p>Skipped: {records.skipped}</p>
+      {report.airportsCreated && report.airportsCreated.length > 0 && (
+        <Codes label="Airports created with no details" codes={report.airportsCreated} />
+      )}
+      {!records.removed && <p>Skipped: {records.skipped}</p>}
     </div>
   )
 }

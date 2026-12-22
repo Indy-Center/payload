@@ -8,3 +8,6 @@ These files are invented. They follow the layout of ERAM's adaptation files so t
 - `not-accriteria.xml`: an airports file, refused as an ACCriteria file.
 - `airport-first.xml`: release `t201a201` of 2027-01-15. Three ZID airports (KCMH and KIND with ICAO identifiers, I69 with an FAA one), and three of other centres (KORD, KDAY, S12, the last in the southern and eastern hemispheres). The coordinates are made up.
 - `airport-second.xml`: release `t202a202` of 2027-02-12. KCMH's latitude moved, I69 the same.
+- `adar-first.xml`: release `t301a301` of 2027-01-15. Three routes among the airports and classes above: TSTA (class NATJ, RNAV-DEPARTURE, a comment), TSTB (`NATALL`, POINT-TO-POINT, arrives at KDAY) and TSTC (NATJ and NATK, no comment). The route strings are made up.
+- `adar-second.xml`: release `t302a302` of 2027-02-12, after the first. TSTA changed (route string, requirement, comment), TSTB left out, TSTC the same with its classes listed in another order, and TSTD added, leaving from XYZ, which no other fixture has.
+- `adar-faults.xml`: one record for each way a file is refused: a class the CMS lacks (NATZ), an excluded class, an unknown IERR criteria, an `ADAR_ID` twice, and altitudes and a route string the Routes rules refuse.
