@@ -77,6 +77,7 @@ export const excludedClassMessage = (id: string, code: string) =>
   `Record ${id} excludes aircraft class ${code}. Excluded classes aren't supported yet.`
 export const unknownCriteriaMessage = (id: string, criteria: string) =>
   `Record ${id} has IERR criteria ${criteria}, which isn't one of RNAV-DEPARTURE, RNAV-ARRIVAL or POINT-TO-POINT.`
+export const NO_ROUTES_MESSAGE = 'That ADAR.xml has no routes in it. Nothing was changed.'
 export const repeatedIdMessage = (id: string) => `ADAR_ID ${id} appears twice.`
 
 /** A number from an element's text; NaN where it isn't one, null where there is none. */

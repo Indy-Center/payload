@@ -1,7 +1,7 @@
 import { ValidationError, type PayloadRequest } from 'payload'
 import type { Route } from '@/payload-types'
 import { ADAPTATION_UPLOAD, sameValue } from '@/routing/edited-since-upload'
-import { missingClassMessage, type AdarFile, type AdarRecord } from './adar'
+import { NO_ROUTES_MESSAGE, missingClassMessage, type AdarFile, type AdarRecord } from './adar'
 import type { RecordReport } from './form'
 
 /**
@@ -33,6 +33,11 @@ export async function refuseAdarFaults(
   file: AdarFile,
   classesInUpload: ReadonlySet<string>,
 ) {
+  // A file with no records would remove every `adar` route, which no one sends it to do. Where it
+  // has records that were only faulty, their faults say more than this does.
+  if (file.records.length === 0 && file.faults.length === 0) {
+    throw new ValidationError({ errors: [{ path: 'ADAR.xml', message: NO_ROUTES_MESSAGE }] })
+  }
   const named = [...new Set(file.records.flatMap((record) => record.aircraftClasses))]
   const { docs } = await req.payload.find({
     collection: 'aircraft-classes',

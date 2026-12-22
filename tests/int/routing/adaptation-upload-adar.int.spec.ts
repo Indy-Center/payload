@@ -320,6 +320,28 @@ describe('uploading ADAR.xml', () => {
     })
   })
 
+  describe('refusing a file with no routes in it', () => {
+    const message = 'That ADAR.xml has no routes in it. Nothing was changed.'
+
+    it.each([
+      ['a check', check],
+      ['an upload', upload],
+    ])('is refused in %s, and the routes and the other files stay as they were', async (_, act) => {
+      await upload(everything)
+      const before = (await routes()).map((each) => each.adarId)
+      expect(before).toHaveLength(3)
+
+      for (const empty of ['<ADAR_Records></ADAR_Records>', '<ADAR_Records/>']) {
+        const answer = await act({ airport: 'airport-second.xml', adar: { text: empty } })
+
+        expect(answer.status).toBe(400)
+        expect(answer.body).toEqual({ errors: [{ message }] })
+      }
+      expect((await routes()).map((each) => each.adarId)).toEqual(before)
+      expect(await airportCodes()).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD'])
+    })
+  })
+
   it('is refused alone for classes the CMS does not have, unless every record is NATALL', async () => {
     const refused = await upload({ adar: 'adar-first.xml' })
 
