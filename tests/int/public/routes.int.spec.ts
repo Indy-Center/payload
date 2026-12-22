@@ -135,9 +135,11 @@ describe('GET /api/public/v1/routes', () => {
       order: null,
       event: { name, start, end },
     })
+    const currentTimes = { start: hours(-1), end: hours(2) }
+    const futureTimes = { start: hours(24), end: hours(30) }
     await make(event('ENDED', hours(-5), hours(-1)))
-    await make(event('CURRENT', hours(-1), hours(2)))
-    await make(event('FUTURE', hours(24), hours(30)))
+    await make(event('CURRENT', currentTimes.start, currentTimes.end))
+    await make(event('FUTURE', futureTimes.start, futureTimes.end))
     await make({ routeString: 'PERMANENT' })
 
     const { body } = await read()
@@ -145,11 +147,11 @@ describe('GET /api/public/v1/routes', () => {
     expect(strings(body)).toEqual(['CURRENT', 'FUTURE', 'PERMANENT'])
     const current = body.routes.find((r: { routeString: string }) => r.routeString === 'CURRENT')
     expect(current.order).toBeNull()
-    expect(current.event.name).toBe('CURRENT')
-    expect(current.event.start).toBe(new Date(current.event.start).toISOString())
-    expect(new Date(current.event.end).getTime()).toBeGreaterThan(Date.now())
+    expect(current.event).toEqual({ name: 'CURRENT', ...currentTimes })
+    expect(Object.keys(current.event).sort()).toEqual(['end', 'name', 'start'])
     const future = body.routes.find((r: { routeString: string }) => r.routeString === 'FUTURE')
-    expect(new Date(future.event.start).getTime()).toBeGreaterThan(Date.now())
+    expect(future.event).toEqual({ name: 'FUTURE', ...futureTimes })
+    expect(Object.keys(future.event).sort()).toEqual(['end', 'name', 'start'])
   })
 
   it('serves an airport that has only an FAA identifier by it, and finds it by it', async () => {
