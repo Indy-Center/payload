@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Payload } from 'payload'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/payload-types'
 import { callEndpoint, resetDatabase, testPayload } from '../courseware/helpers'
 
@@ -257,6 +257,26 @@ describe('refusals', () => {
     expect(messages(response.body)).toEqual([
       'Aircraft types are two to four letters or digits, such as B738.',
     ])
+    expect(await classes()).toEqual([])
+    const data = await payload.findGlobal({ slug: 'adaptation-data' })
+    expect(data.accriteria?.uploadedAt ?? null).toBeNull()
+  })
+
+  it('writes nothing, the release included, when a failure comes after the release is recorded', async () => {
+    const updateGlobal = payload.updateGlobal.bind(payload)
+    const spy = vi.spyOn(payload, 'updateGlobal').mockImplementation(async (options) => {
+      const written = await updateGlobal(options)
+      expect(written).toMatchObject({ accriteria: { releaseVersion: 't101a101' } })
+      throw new Error('failed after the release was recorded')
+    })
+    try {
+      await expect(upload('accriteria-first.xml')).rejects.toThrow(
+        'failed after the release was recorded',
+      )
+    } finally {
+      spy.mockRestore()
+    }
+
     expect(await classes()).toEqual([])
     const data = await payload.findGlobal({ slug: 'adaptation-data' })
     expect(data.accriteria?.uploadedAt ?? null).toBeNull()
