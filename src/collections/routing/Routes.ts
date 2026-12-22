@@ -1,0 +1,211 @@
+import { randomUUID } from 'node:crypto'
+import type {
+  CollectionConfig,
+  DateFieldValidation,
+  NumberField,
+  NumberFieldSingleValidation,
+  TextFieldSingleValidation,
+} from 'payload'
+import { routingAccess } from '@/routing/access'
+import {
+  ARRIVAL_MESSAGE,
+  DEPARTURE_MESSAGE,
+  NAV_CRITERIA,
+  WHOLE_NUMBER_MESSAGE,
+  altitudeProblem,
+  eventOrderProblem,
+  eventPartsProblem,
+  hasEntries,
+  isWhole,
+  navRequirementsProblem,
+  orderProblem,
+  routeStringProblem,
+  routeStringValue,
+  type EventParts,
+} from '@/routing/route'
+
+type Sibling = { lowerAltitude?: number | null; upperAltitude?: number | null; event?: EventParts }
+
+const altitude = (name: 'lowerAltitude' | 'upperAltitude', defaultValue: number): NumberField => ({
+  name,
+  type: 'number',
+  required: true,
+  defaultValue,
+  validate: (value: number | null | undefined, { siblingData }) => {
+    const data = siblingData as Sibling
+    return altitudeProblem(value, { lower: data.lowerAltitude, upper: data.upperAltitude })
+  },
+  admin: { description: 'Whole feet, 0 to 99,900.' },
+})
+
+const eventParts: TextFieldSingleValidation = (_, { siblingData }) =>
+  eventPartsProblem(siblingData as EventParts)
+
+const eventOrder: DateFieldValidation = (_, { siblingData }) =>
+  eventOrderProblem(siblingData as EventParts)
+
+/**
+ * A route (routing decisions 0001, 0005, 0006, 0007): one route string, the airports it leaves
+ * and the airports it arrives at. Edited by hand, or filled from an upload.
+ */
+export const Routes: CollectionConfig = {
+  slug: 'routes',
+  admin: {
+    useAsTitle: 'routeString',
+    defaultColumns: ['routeString', 'source', 'departures', 'arrivals', 'order'],
+    listSearchableFields: ['routeString'],
+    group: 'Routing',
+  },
+  access: routingAccess,
+  fields: [
+    {
+      name: 'adarNote',
+      type: 'ui',
+      admin: {
+        components: { Field: '/components/admin/routing/AdarNote#AdarNote' },
+        condition: (data) => data?.source === 'adar',
+        disableListColumn: true,
+      },
+    },
+    {
+      // Only the upload sets `adar`; the form's own value is `manual`, shown read-only.
+      name: 'source',
+      type: 'select',
+      required: true,
+      defaultValue: 'manual',
+      options: [
+        { label: 'ADAR', value: 'adar' },
+        { label: 'RMT', value: 'rmt' },
+        { label: 'Manual', value: 'manual' },
+      ],
+      admin: { readOnly: true },
+    },
+    {
+      name: 'adarId',
+      type: 'text',
+      unique: true,
+      index: true,
+      hooks: {
+        beforeValidate: [
+          ({ value }) => (typeof value === 'string' ? value.trim() || null : (value ?? null)),
+        ],
+      },
+      admin: { readOnly: true, description: 'Empty on a manual route.' },
+    },
+    {
+      // What the public endpoint serves as `id` for a route with no `adarId`.
+      name: 'publicId',
+      type: 'text',
+      unique: true,
+      index: true,
+      admin: { hidden: true },
+      hooks: {
+        beforeChange: [
+          ({ value, operation }) => (operation === 'create' && !value ? randomUUID() : value),
+        ],
+      },
+    },
+    {
+      name: 'routeString',
+      type: 'text',
+      required: true,
+      hooks: { beforeValidate: [({ value }) => routeStringValue(value)] },
+      validate: (value: string | null | undefined) => routeStringProblem(value),
+      admin: { description: 'In ADAR’s dotted form, such as ..OWEBO..NUSMM.ANTHM5.' },
+    },
+    {
+      name: 'departures',
+      type: 'relationship',
+      relationTo: 'airports',
+      hasMany: true,
+      required: true,
+      validate: (value: unknown) => (hasEntries(value) ? true : DEPARTURE_MESSAGE),
+    },
+    {
+      name: 'arrivals',
+      type: 'relationship',
+      relationTo: 'airports',
+      hasMany: true,
+      required: true,
+      validate: (value: unknown) => (hasEntries(value) ? true : ARRIVAL_MESSAGE),
+    },
+    altitude('lowerAltitude', 0),
+    altitude('upperAltitude', 99900),
+    {
+      name: 'aircraftClasses',
+      type: 'relationship',
+      relationTo: 'aircraft-classes',
+      hasMany: true,
+      admin: { description: 'Leave empty for any aircraft.' },
+    },
+    {
+      name: 'navRequirements',
+      type: 'array',
+      validate: (value: unknown) =>
+        navRequirementsProblem(value as { criteria?: string | null }[] | null | undefined),
+      fields: [
+        {
+          name: 'criteria',
+          type: 'select',
+          required: true,
+          options: [...NAV_CRITERIA],
+        },
+        {
+          name: 'priority',
+          type: 'number',
+          validate: (value: number | null | undefined) =>
+            value == null || isWhole(value) ? true : WHOLE_NUMBER_MESSAGE,
+        },
+      ],
+    },
+    {
+      name: 'order',
+      type: 'number',
+      validate: ((value, { siblingData }) =>
+        orderProblem(value, (siblingData as Sibling).event)) satisfies NumberFieldSingleValidation,
+      admin: { description: 'Lower is preferred. Required unless the route is for an event.' },
+    },
+    {
+      name: 'autoRouteLimit',
+      type: 'number',
+      validate: (value: number | null | undefined) =>
+        value == null || isWhole(value) ? true : WHOLE_NUMBER_MESSAGE,
+      admin: { description: "ADAR's AutoRouteLimit. Not published." },
+    },
+    {
+      name: 'faaComment',
+      type: 'textarea',
+      admin: { readOnly: true, condition: (data) => data?.source === 'adar' },
+    },
+    { name: 'adminComment', type: 'textarea' },
+    {
+      name: 'event',
+      type: 'group',
+      admin: { description: 'Start routing 30–45 minutes before the event begins.' },
+      fields: [
+        {
+          name: 'name',
+          type: 'text',
+          validate: eventParts,
+        },
+        {
+          name: 'start',
+          type: 'date',
+          admin: { date: { pickerAppearance: 'dayAndTime' } },
+        },
+        {
+          name: 'end',
+          type: 'date',
+          admin: { date: { pickerAppearance: 'dayAndTime' } },
+          validate: eventOrder,
+        },
+      ],
+    },
+    {
+      name: 'editedSinceUpload',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: { readOnly: true },
+    },
+  ],
+}

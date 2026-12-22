@@ -764,6 +764,48 @@ async function seedAircraftClasses(payload: Payload): Promise<MadeIn> {
   return into
 }
 
+/**
+ * Three made-up routes between the seeded airports: a permanent manual one, an event one, and one
+ * that reads as if it came from the ADAR file, to show its note. All values are invented.
+ */
+async function seedRoutes(payload: Payload, airports: MadeIn, classes: MadeIn): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const departures = [airports.KXAA.id]
+  const arrivals = [airports.XB1.id]
+  await make(payload, into, 'routes', 'permanent', {
+    routeString: '..AAAAA..BBBBB.CCCC1.',
+    departures,
+    arrivals,
+    aircraftClasses: [classes.XJET.id],
+    navRequirements: [{ criteria: 'rnav-departure', priority: 1 }],
+    order: 10,
+    adminComment: 'Made-up route for checking the form.',
+  })
+  await make(payload, into, 'routes', 'event', {
+    routeString: '..DDDDD..EEEEE.',
+    departures: arrivals,
+    arrivals: departures,
+    event: {
+      name: 'Example fly-in',
+      start: '2027-06-05T17:00:00.000Z',
+      end: '2027-06-05T21:00:00.000Z',
+    },
+  })
+  await make(payload, into, 'routes', 'adar', {
+    source: 'adar',
+    adarId: 'EXAMPLE-0001',
+    routeString: '..FFFFF.GGGG2.',
+    departures,
+    arrivals,
+    lowerAltitude: 0,
+    upperAltitude: 99900,
+    order: 20,
+    autoRouteLimit: 3,
+    faaComment: 'Made-up FAA comment for checking the form.',
+  })
+  return into
+}
+
 // ---------------------------------------------------------------------------------------------
 
 /**
@@ -808,6 +850,7 @@ export async function seedCheck(
   await retireDroppedPosition(payload, records.positions)
   records.airports = await seedAirports(payload)
   records['aircraft-classes'] = await seedAircraftClasses(payload)
+  records.routes = await seedRoutes(payload, records.airports, records['aircraft-classes'])
   return { records, accounts: ACCOUNTS }
 }
 

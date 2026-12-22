@@ -85,6 +85,7 @@ export interface Config {
     partners: Partner;
     airports: Airport;
     'aircraft-classes': AircraftClass;
+    routes: Route;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -115,6 +116,7 @@ export interface Config {
     partners: PartnersSelect<false> | PartnersSelect<true>;
     airports: AirportsSelect<false> | AirportsSelect<true>;
     'aircraft-classes': AircraftClassesSelect<false> | AircraftClassesSelect<true>;
+    routes: RoutesSelect<false> | RoutesSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -952,6 +954,65 @@ export interface AircraftClass {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "routes".
+ */
+export interface Route {
+  id: string;
+  source: 'adar' | 'rmt' | 'manual';
+  /**
+   * Empty on a manual route.
+   */
+  adarId?: string | null;
+  publicId?: string | null;
+  /**
+   * In ADAR’s dotted form, such as ..OWEBO..NUSMM.ANTHM5.
+   */
+  routeString: string;
+  departures: (string | Airport)[];
+  arrivals: (string | Airport)[];
+  /**
+   * Whole feet, 0 to 99,900.
+   */
+  lowerAltitude: number;
+  /**
+   * Whole feet, 0 to 99,900.
+   */
+  upperAltitude: number;
+  /**
+   * Leave empty for any aircraft.
+   */
+  aircraftClasses?: (string | AircraftClass)[] | null;
+  navRequirements?:
+    | {
+        criteria: 'rnav-departure' | 'rnav-arrival' | 'point-to-point';
+        priority?: number | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Lower is preferred. Required unless the route is for an event.
+   */
+  order?: number | null;
+  /**
+   * ADAR's AutoRouteLimit. Not published.
+   */
+  autoRouteLimit?: number | null;
+  faaComment?: string | null;
+  adminComment?: string | null;
+  /**
+   * Start routing 30–45 minutes before the event begins.
+   */
+  event?: {
+    name?: string | null;
+    start?: string | null;
+    end?: string | null;
+  };
+  editedSinceUpload?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1146,6 +1207,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'aircraft-classes';
         value: string | AircraftClass;
+      } | null)
+    | ({
+        relationTo: 'routes';
+        value: string | Route;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -1666,6 +1731,42 @@ export interface AircraftClassesSelect<T extends boolean = true> {
   code?: T;
   label?: T;
   types?: T;
+  editedSinceUpload?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "routes_select".
+ */
+export interface RoutesSelect<T extends boolean = true> {
+  source?: T;
+  adarId?: T;
+  publicId?: T;
+  routeString?: T;
+  departures?: T;
+  arrivals?: T;
+  lowerAltitude?: T;
+  upperAltitude?: T;
+  aircraftClasses?: T;
+  navRequirements?:
+    | T
+    | {
+        criteria?: T;
+        priority?: T;
+        id?: T;
+      };
+  order?: T;
+  autoRouteLimit?: T;
+  faaComment?: T;
+  adminComment?: T;
+  event?:
+    | T
+    | {
+        name?: T;
+        start?: T;
+        end?: T;
+      };
   editedSinceUpload?: T;
   updatedAt?: T;
   createdAt?: T;
