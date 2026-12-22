@@ -15,9 +15,11 @@ import {
   UPLOAD_LIMIT_BYTES,
   type AdaptationFileKey,
   type AdaptationReport,
+  type DetailsReport,
   type RecordReport,
   type Release,
 } from './form'
+import { fillAirportDetails } from './ourairports'
 import { NotThatFile, textChunks } from './xml'
 
 /**
@@ -233,6 +235,12 @@ async function recordRelease(req: PayloadRequest, key: AdaptationFileKey, releas
   })
 }
 
+function requireEditor(req: PayloadRequest) {
+  if (!mayActAs(req.user as RoleHolder, ROUTING_EDITOR)) {
+    throw new APIError(NOT_ALLOWED_MESSAGE, 403)
+  }
+}
+
 /**
  * Checks or runs an upload of the form, as the signed-in person. Only a routing editor (or the CMS
  * admin) may; anyone else is refused before the form is read. Files are processed in the order of
@@ -242,9 +250,7 @@ export async function adaptationUpload(
   req: PayloadRequest,
   { dryRun }: { dryRun: boolean },
 ): Promise<AdaptationReport> {
-  if (!mayActAs(req.user as RoleHolder, ROUTING_EDITOR)) {
-    throw new APIError(NOT_ALLOWED_MESSAGE, 403)
-  }
+  requireEditor(req)
   // The limit is ours: Payload sets none for a custom endpoint. A request that names its size is
   // refused before it is read; one that doesn't is refused by the size of each file.
   if (Number(req.headers.get('content-length')) > UPLOAD_LIMIT_BYTES) {
@@ -284,7 +290,7 @@ function refusalOf(error: unknown): Response | null {
   return null
 }
 
-async function answer(req: PayloadRequest, work: () => Promise<AdaptationReport>) {
+async function answer(work: () => Promise<AdaptationReport | DetailsReport>) {
   try {
     return Response.json(await work())
   } catch (error) {
@@ -298,14 +304,28 @@ export const adaptationEndpoints: Endpoint[] = [
   {
     path: ADAPTATION_ENDPOINTS.check,
     method: 'post',
-    handler: (req) => answer(req, () => adaptationUpload(req, { dryRun: true })),
+    handler: (req) => answer(() => adaptationUpload(req, { dryRun: true })),
   },
   {
     // One transaction: a failure part-way writes nothing. Two uploads at once are not refused:
-    // there is no stale check, and the last to commit wins.
+    // there is no stale check, and the last to commit wins. The OurAirports lookup follows the
+    // commit, outside it: whatever it meets, the upload stands (routing 0004).
     path: ADAPTATION_ENDPOINTS.upload,
     method: 'post',
     handler: (req) =>
-      answer(req, () => inTransaction(req, () => adaptationUpload(req, { dryRun: false }))),
+      answer(async () => {
+        const report = await inTransaction(req, () => adaptationUpload(req, { dryRun: false }))
+        if (report.files.airport) report.details = await fillAirportDetails(req)
+        return report
+      }),
+  },
+  {
+    path: ADAPTATION_ENDPOINTS.fillDetails,
+    method: 'post',
+    handler: (req) =>
+      answer(async () => {
+        requireEditor(req)
+        return fillAirportDetails(req)
+      }),
   },
 ]

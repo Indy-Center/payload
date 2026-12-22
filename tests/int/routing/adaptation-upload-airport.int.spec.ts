@@ -2,12 +2,13 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Payload } from 'payload'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/payload-types'
 import { parseCoordinate } from '@/routing/adaptation/airport'
 import { UPLOAD_LIMIT_BYTES } from '@/routing/adaptation/form'
 import { callEndpoint, resetDatabase, testPayload } from '../courseware/helpers'
 import { removeUploads, svg, upload as uploadMedia } from '../partners/helpers'
+import { listOf, stubList } from './ourairports'
 
 /** Airport.xml through the adaptation upload's two endpoints, with made-up files. */
 
@@ -21,6 +22,10 @@ beforeAll(async () => {
   payload = await testPayload()
 })
 
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 async function account(email: string, roles: User['roles'] = []): Promise<User> {
   return payload.create({
     collection: 'users',
@@ -29,6 +34,8 @@ async function account(email: string, roles: User['roles'] = []): Promise<User> 
 }
 
 beforeEach(async () => {
+  // These tests are not about the OurAirports lookup: its list has no airports in it.
+  stubList(listOf([]))
   await removeUploads(payload)
   await resetDatabase(payload)
   editor = await account('editor@example.com', ['routing:editor'])
@@ -98,7 +105,11 @@ describe('uploading Airport.xml', () => {
     const uploaded = await upload({ airport: 'airport-first.xml' })
 
     expect(uploaded.status).toBe(200)
-    expect(uploaded.body).toEqual({ ...checked.body, dryRun: false })
+    expect(uploaded.body).toEqual({
+      ...checked.body,
+      dryRun: false,
+      details: { fetched: true, filled: 0, missingName: 3, skipped: [] },
+    })
     expect((await airports()).map((each) => each.code)).toEqual(['I69', 'KCMH', 'KIND'])
     expect(await airportNamed('KCMH')).toMatchObject({
       icao: 'KCMH',

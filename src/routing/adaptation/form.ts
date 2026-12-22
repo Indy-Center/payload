@@ -11,7 +11,11 @@ export const ADAPTATION_UPLOAD_PATH = '/adaptation-upload'
 export const ADAPTATION_ENDPOINTS = {
   check: '/routing/adaptation-upload/check',
   upload: '/routing/adaptation-upload',
+  fillDetails: '/routing/airports/fill-details',
 } as const
+
+export const FETCH_FAILED_MESSAGE =
+  'Airport details could not be fetched. Use Fill missing details to try again.'
 
 /**
  * The adaptation files the screen takes, each optional, in the order an upload processes them
@@ -54,8 +58,23 @@ export type RecordReport = {
 
 export type FileReport = { release: Release; records: RecordReport }
 
+/** What the OurAirports lookup did, for an upload of Airport.xml and for Fill missing details. */
+export type DetailsReport = {
+  /** False when the list could not be fetched; `message` then says so and nothing was filled. */
+  fetched: boolean
+  message?: string
+  /** How many airports had at least one empty detail filled. */
+  filled: number
+  /** How many airports still have no name. */
+  missingName: number
+  /** Values not filled because another airport already holds them, one line each. */
+  skipped: string[]
+}
+
 /** The answer to a check or an upload: a report for each file sent. */
 export type AdaptationReport = {
   dryRun: boolean
   files: Partial<Record<AdaptationFileKey, FileReport>>
+  /** The lookup that followed an upload of Airport.xml; never in a check's answer. */
+  details?: DetailsReport
 }

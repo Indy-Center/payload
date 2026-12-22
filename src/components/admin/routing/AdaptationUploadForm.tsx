@@ -7,6 +7,7 @@ import {
   ADAPTATION_FILES,
   type AdaptationFileKey,
   type AdaptationReport,
+  type DetailsReport,
   type FileReport,
 } from '@/routing/adaptation/form'
 import { LeaveGuard } from '../LeaveGuard'
@@ -34,6 +35,8 @@ export function AdaptationUploadForm() {
   const [busy, setBusy] = useState<'check' | 'upload' | null>(null)
   const [errors, setErrors] = useState<string[]>([])
   const [outcome, setOutcome] = useState<AdaptationReport | null>(null)
+  const [filling, setFilling] = useState(false)
+  const [filled, setFilled] = useState<DetailsReport | null>(null)
 
   const send = async (which: 'check' | 'upload') => {
     const form = new FormData()
@@ -54,6 +57,15 @@ export function AdaptationUploadForm() {
       setErrors(answer.messages)
     }
     setBusy(null)
+  }
+
+  const fill = async () => {
+    setFilling(true)
+    setErrors([])
+    const answer = await call(ADAPTATION_ENDPOINTS.fillDetails, 'post')
+    if (answer.ok) setFilled(answer.body as unknown as DetailsReport)
+    else setErrors(answer.messages)
+    setFilling(false)
   }
 
   const checked = outcome?.dryRun === true
@@ -125,6 +137,52 @@ export function AdaptationUploadForm() {
       )}
 
       {outcome && <ReportView outcome={outcome} />}
+
+      <div className={`${baseClass}__actions`}>
+        <Button
+          buttonStyle="secondary"
+          margin={false}
+          disabled={busy !== null || filling}
+          onClick={fill}
+        >
+          {filling ? 'Filling…' : 'Fill missing details'}
+        </Button>
+        <span className={`${baseClass}__hint`}>
+          Looks up the empty names, states and identifiers of airports in the OurAirports list.
+        </span>
+      </div>
+      {filled && (
+        <section className={`${baseClass}__report ${baseClass}__report--done`} aria-live="polite">
+          <DetailsView details={filled} />
+        </section>
+      )}
+    </div>
+  )
+}
+
+/** What the OurAirports lookup did: its failure, or how many airports it filled and what it skipped. */
+function DetailsView({ details }: { details: DetailsReport }) {
+  return (
+    <div className={`${baseClass}__file-report`} data-file="details">
+      <h3>Airport details</h3>
+      {details.message ? (
+        <p>{details.message}</p>
+      ) : (
+        <p>
+          Filled {details.filled} {details.filled === 1 ? 'airport' : 'airports'}.{' '}
+          {details.missingName} still {details.missingName === 1 ? 'has' : 'have'} no name.
+        </p>
+      )}
+      {details.skipped.length > 0 && (
+        <>
+          <p>Skipped:</p>
+          <ul>
+            {details.skipped.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   )
 }
@@ -143,6 +201,7 @@ function ReportView({ outcome }: { outcome: AdaptationReport }) {
           <FileReportView key={key} name={name} report={report} dryRun={dryRun} />
         ) : null
       })}
+      {outcome.details && <DetailsView details={outcome.details} />}
     </section>
   )
 }
