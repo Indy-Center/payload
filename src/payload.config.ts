@@ -26,6 +26,7 @@ import { Airports } from './collections/routing/Airports'
 import { Routes } from './collections/routing/Routes'
 import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
+import { ADAPTATION_UPLOAD_PATH } from './routing/adaptation/form'
 import { adaptationEndpoints } from './routing/adaptation/upload'
 import { coursewareEndpoints } from './courseware/endpoints'
 import { IMPORT_FRAMEWORKS_PATH } from './courseware/import/form'
@@ -56,6 +57,12 @@ export default buildConfig({
         importFrameworks: {
           Component: '/components/admin/ImportFrameworksView#ImportFrameworksView',
           path: IMPORT_FRAMEWORKS_PATH,
+          exact: true,
+        },
+        // Opened from the Routing group's "Adaptation data", for routing editors.
+        adaptationUpload: {
+          Component: '/components/admin/routing/AdaptationUploadView#AdaptationUploadView',
+          path: ADAPTATION_UPLOAD_PATH,
           exact: true,
         },
       },

@@ -29,12 +29,24 @@ const releaseOf = (key: (typeof RELEASE_KEYS)[number]): Field => ({
 
 /**
  * The adaptation release each file was last uploaded from, and when and by whom (routing decision
- * 0004). Routing editors read it; only an upload writes it, below access.
+ * 0004). Routing editors read it; only an upload writes it, below access. Its entry in the Routing
+ * group opens the upload screen, which shows these values above its form.
  */
 export const AdaptationData: GlobalConfig = {
   slug: 'adaptation-data',
   label: 'Adaptation data',
-  admin: { group: 'Routing' },
+  admin: {
+    group: 'Routing',
+    components: {
+      views: {
+        edit: {
+          root: {
+            Component: '/components/admin/routing/AdaptationUploadView#AdaptationDataRedirect',
+          },
+        },
+      },
+    },
+  },
   access: { read: editorsOnly, update: () => false },
   fields: RELEASE_KEYS.map(releaseOf),
 }

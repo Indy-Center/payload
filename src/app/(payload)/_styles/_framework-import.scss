@@ -1,8 +1,10 @@
 // The import page (src/components/admin/ImportFrameworksView.tsx and ImportFrameworksForm.tsx):
-// the six files, the two edition names, and the report. Theme-neutral: Payload's own elevation,
-// error and success colours flip for dark.
+// the six files, the two edition names, and the report. The adaptation upload screen
+// (src/components/admin/routing/AdaptationUploadView.tsx and AdaptationUploadForm.tsx) shares its
+// layout. Theme-neutral: Payload's own elevation, error and success colours flip for dark.
 
-.framework-import {
+.framework-import,
+.adaptation-upload {
   padding-block: var(--base) calc(var(--base) * 2);
   // Long file names and id lists wrap rather than push the page sideways on a phone.
   overflow-wrap: anywhere;
@@ -131,5 +133,47 @@
 
   &__ids span {
     color: var(--theme-elevation-500);
+  }
+}
+
+// The adaptation upload screen's own parts: the current release above the form, and a file's
+// part of the report.
+.adaptation-upload {
+  &__current {
+    max-width: 48rem;
+    margin-block-end: var(--base);
+
+    h2 {
+      margin: 0 0 calc(var(--base) * 0.5);
+      font-size: 1.25rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      padding: calc(var(--base) * 0.4) calc(var(--base) * 0.5);
+      border-bottom: 1px solid var(--theme-border-color);
+      text-align: start;
+      vertical-align: top;
+    }
+
+    thead th {
+      color: var(--theme-elevation-500);
+      font-weight: 500;
+    }
+  }
+
+  &__file-report {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--base) * 0.3);
+
+    p {
+      margin: 0;
+    }
   }
 }
