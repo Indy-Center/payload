@@ -1,0 +1,54 @@
+<ACCriteria_Records xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"  xsi:noNamespaceSchemaLocation="ACCriteria.xsd">
+ <!-- ******************************************************** -->
+ <!-- Local SITE ID        : ZXX                               -->
+ <!-- Local Release Version: t101a101                          -->
+ <!-- Date                 : 01-15-2027 08:30:00               -->
+ <!-- ******************************************************** -->
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>NATALL</AircraftClassCriteriaID>
+      <OwningFacility>NAT</OwningFacility>
+    </AircraftClassCriteria>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>NATJ</AircraftClassCriteriaID>
+      <OwningFacility>NAT</OwningFacility>
+      <ACCAircraftTypeFilter>
+        <AircraftType>A320</AircraftType>
+        <AircraftType>B738</AircraftType>
+        <AircraftType>E170</AircraftType>
+      </ACCAircraftTypeFilter>
+    </AircraftClassCriteria>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>NATK</AircraftClassCriteriaID>
+      <OwningFacility>NAT</OwningFacility>
+      <ACCAircraftTypeFilter>
+        <AircraftType>BE20</AircraftType>
+        <AircraftType>DH8D</AircraftType>
+      </ACCAircraftTypeFilter>
+    </AircraftClassCriteria>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>NATNONE</AircraftClassCriteriaID>
+      <OwningFacility>NAT</OwningFacility>
+    </AircraftClassCriteria>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>NATP</AircraftClassCriteriaID>
+      <OwningFacility>NAT</OwningFacility>
+      <ACCAircraftTypeFilter>
+        <AircraftType>C172</AircraftType>
+        <AircraftType>PA28</AircraftType>
+      </ACCAircraftTypeFilter>
+    </AircraftClassCriteria>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>NATC</AircraftClassCriteriaID>
+      <OwningFacility>NAT</OwningFacility>
+      <ACCCarrierIdFilter>
+        <CarrierId>XYZ</CarrierId>
+      </ACCCarrierIdFilter>
+    </AircraftClassCriteria>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>XXJETS</AircraftClassCriteriaID>
+      <OwningFacility>ZXX</OwningFacility>
+      <ACCAircraftTypeFilter>
+        <AircraftType>B738</AircraftType>
+      </ACCAircraftTypeFilter>
+    </AircraftClassCriteria>
+</ACCriteria_Records>

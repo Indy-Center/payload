@@ -84,6 +84,12 @@ const ACCOUNTS: SeedAccount[] = [
   },
   { email: 'lead@example.test', cid: '1000002', roles: ['training:lead'], password: PASSWORD },
   { email: 'author@example.test', cid: '1000003', roles: [], password: PASSWORD },
+  {
+    email: 'routing@example.test',
+    cid: '1000004',
+    roles: ['routing:editor'],
+    password: PASSWORD,
+  },
 ]
 const AUTHOR_CID = '1000003'
 
@@ -711,6 +717,96 @@ async function retireDroppedPosition(payload: Payload, positions: MadeIn): Promi
 }
 
 // ---------------------------------------------------------------------------------------------
+// Routing
+
+/** Two made-up airports: one with both identifiers, one with only an FAA identifier. */
+async function seedAirports(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  await make(payload, into, 'airports', 'KXAA', {
+    icao: 'KXAA',
+    faa: 'XAA',
+    iata: 'XAA',
+    name: 'Example Regional',
+    state: 'IN',
+    latitude: 39.5,
+    longitude: -86.25,
+    artcc: 'ZXA',
+  })
+  await make(payload, into, 'airports', 'XB1', {
+    faa: 'XB1',
+    name: 'Example Field',
+    state: 'IN',
+    latitude: 39.75,
+    longitude: -86.5,
+    artcc: 'ZXA',
+  })
+  return into
+}
+
+/** Two made-up classes: a short one, and one with a long list of types to fill the form. */
+async function seedAircraftClasses(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  await make(payload, into, 'aircraft-classes', 'XJET', {
+    code: 'XJET',
+    label: 'Example jets',
+    types: ['B738', 'A320', 'E170'],
+  })
+  // 400 made-up four-character types, enough to see the form with a long list.
+  const many: string[] = []
+  for (let letter = 0; letter < 26 && many.length < 400; letter++)
+    for (let n = 0; n < 16 && many.length < 400; n++)
+      many.push(`${String.fromCharCode(65 + letter)}X${n.toString(36).toUpperCase()}${letter % 10}`)
+  await make(payload, into, 'aircraft-classes', 'XPIS', {
+    code: 'XPIS',
+    label: 'Example pistons',
+    types: many,
+  })
+  return into
+}
+
+/**
+ * Three made-up routes between the seeded airports: a permanent manual one, an event one, and one
+ * that reads as if it came from the ADAR file, to show its note. All values are invented.
+ */
+async function seedRoutes(payload: Payload, airports: MadeIn, classes: MadeIn): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const departures = [airports.KXAA.id]
+  const arrivals = [airports.XB1.id]
+  await make(payload, into, 'routes', 'permanent', {
+    routeString: '..AAAAA..BBBBB.CCCC1.',
+    departures,
+    arrivals,
+    aircraftClasses: [classes.XJET.id],
+    navRequirements: [{ criteria: 'rnav-departure', priority: 1 }],
+    order: 10,
+    adminComment: 'Made-up route for checking the form.',
+  })
+  await make(payload, into, 'routes', 'event', {
+    routeString: '..DDDDD..EEEEE.',
+    departures: arrivals,
+    arrivals: departures,
+    event: {
+      name: 'Example fly-in',
+      start: '2027-06-05T17:00:00.000Z',
+      end: '2027-06-05T21:00:00.000Z',
+    },
+  })
+  await make(payload, into, 'routes', 'adar', {
+    source: 'adar',
+    adarId: 'EXAMPLE-0001',
+    routeString: '..FFFFF.GGGG2.',
+    departures,
+    arrivals,
+    lowerAltitude: 0,
+    upperAltitude: 99900,
+    order: 20,
+    autoRouteLimit: 3,
+    faaComment: 'Made-up FAA comment for checking the form.',
+  })
+  return into
+}
+
+// ---------------------------------------------------------------------------------------------
 
 /**
  * Seeds the database `payload` is connected to. Refuses one that has rows unless `reset`, which
@@ -752,6 +848,9 @@ export async function seedCheck(
   )
   await seedGridLessonPlan(payload, records.tasks, records as Courseware)
   await retireDroppedPosition(payload, records.positions)
+  records.airports = await seedAirports(payload)
+  records['aircraft-classes'] = await seedAircraftClasses(payload)
+  records.routes = await seedRoutes(payload, records.airports, records['aircraft-classes'])
   return { records, accounts: ACCOUNTS }
 }
 

@@ -1,0 +1,353 @@
+import { APIError, ValidationError, type Endpoint, type PayloadRequest } from 'payload'
+import { mayActAs, type RoleHolder } from '@/cms-admin'
+import { inTransaction } from '@/courseware/edition-actions'
+import { ROUTING_EDITOR } from '@/routing/access'
+import { airportCode } from '@/routing/airport'
+import { ADAPTATION_UPLOAD } from '@/routing/edited-since-upload'
+import { readAcCriteria, type AcCriteriaFile } from './accriteria'
+import { readAdar, type AdarFile } from './adar'
+import { refuseAdarFaults, writeRoutes } from './adar-upload'
+import { readAirports, type AirportFile } from './airport'
+import {
+  ADAPTATION_ENDPOINTS,
+  ADAPTATION_FILES,
+  NO_FILE_MESSAGE,
+  NOT_ALLOWED_MESSAGE,
+  TOO_LARGE_MESSAGE,
+  UPLOAD_LIMIT_BYTES,
+  type AdaptationFileKey,
+  type AdaptationReport,
+  type DetailsReport,
+  type RecordReport,
+  type Release,
+} from './form'
+import { fillAirportDetails, fillAirportDetailsAfterUpload } from './ourairports'
+import { NotThatFile, textChunks } from './xml'
+
+/**
+ * The adaptation upload (routing decision 0004). "Check" reads the chosen files and reports what an
+ * upload would do, writing nothing; "Upload" writes it, in one transaction. The files are read in
+ * memory and never stored. Every write carries the `ADAPTATION_UPLOAD` context flag and sets
+ * `editedSinceUpload` false itself, so a record the upload wrote ends unmarked.
+ */
+
+type Parsed = { airport?: AirportFile; accriteria?: AcCriteriaFile; adar?: AdarFile }
+
+/** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
+const context = { [ADAPTATION_UPLOAD]: true }
+
+/** Each chosen file, read; or a refusal naming every file that is not what it was sent as. */
+async function readFiles(form: FormData): Promise<Parsed> {
+  const chosen = ADAPTATION_FILES.flatMap(({ key, name }) => {
+    const entry = form.get(name)
+    return entry instanceof Blob && entry.size > 0 ? [{ key, name, blob: entry }] : []
+  })
+  if (chosen.length === 0) throw new APIError(NO_FILE_MESSAGE, 400)
+  if (chosen.some(({ blob }) => blob.size > UPLOAD_LIMIT_BYTES)) {
+    throw new APIError(TOO_LARGE_MESSAGE, 413)
+  }
+
+  const parsed: Parsed = {}
+  const faults: { path: string; message: string }[] = []
+  for (const { key, name, blob } of chosen) {
+    try {
+      if (key === 'airport') parsed.airport = await readAirports(textChunks(blob))
+      if (key === 'accriteria') parsed.accriteria = await readAcCriteria(textChunks(blob))
+      if (key === 'adar') parsed.adar = await readAdar(textChunks(blob))
+    } catch (error) {
+      if (!(error instanceof NotThatFile)) throw error
+      faults.push({ path: name, message: error.message })
+    }
+  }
+  if (faults.length) throw new ValidationError({ errors: faults })
+  return parsed
+}
+
+const sorted = (types: readonly string[] | null | undefined) => [...(types ?? [])].sort()
+const sameTypes = (a: readonly string[] | null | undefined, b: readonly string[]) =>
+  JSON.stringify(sorted(a)) === JSON.stringify(sorted(b))
+
+/**
+ * The national classes: matched on code, a new one created with an empty label, an existing one's
+ * types replaced and its label kept (0002, 0004). No class is deleted, whether hand-added or
+ * missing from the file. A class whose types are unchanged but which is marked as edited is
+ * written too, to clear the marker.
+ */
+async function writeAircraftClasses(
+  req: PayloadRequest,
+  file: AcCriteriaFile,
+  dryRun: boolean,
+): Promise<RecordReport> {
+  const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
+  const { docs: stored } = await req.payload.find({
+    collection: 'aircraft-classes',
+    where: { code: { in: file.classes.map(({ code }) => code) } },
+    pagination: false,
+    ...as,
+  })
+  const byCode = new Map(stored.map((doc) => [doc.code, doc]))
+  const added: string[] = []
+  const unchanged: string[] = []
+  const report: RecordReport = {
+    added,
+    changed: [],
+    unchanged,
+    editedByHand: [],
+    skipped: file.skipped,
+  }
+
+  for (const { code, types } of file.classes) {
+    const existing = byCode.get(code)
+    if (!existing) {
+      added.push(code)
+      if (!dryRun) {
+        await req.payload.create({
+          collection: 'aircraft-classes',
+          data: { code, label: '', types, editedSinceUpload: false },
+          ...as,
+        })
+      }
+      continue
+    }
+    const same = sameTypes(existing.types, types)
+    if (same) unchanged.push(code)
+    else {
+      report.changed.push(code)
+      if (existing.editedSinceUpload) report.editedByHand.push(code)
+    }
+    if (!dryRun && (!same || existing.editedSinceUpload)) {
+      await req.payload.update({
+        collection: 'aircraft-classes',
+        id: existing.id,
+        data: { types, editedSinceUpload: false },
+        ...as,
+      })
+    }
+  }
+  return report
+}
+
+/** Coordinates are stored to six places; two values within a hair of each other are the same. */
+const sameDegrees = (stored: number | null | undefined, given: number) =>
+  stored != null && Math.abs(stored - given) < 1e-7
+
+/**
+ * The airports (routing decisions 0003, 0004). Kept: the file's records owned by `ZID`, and any
+ * whose identifier is already an airport here (which includes every airport a route points at);
+ * and any the ADAR file sent with it names (`named`, read before filtering); the rest are skipped
+ * and counted. Matched on the identifier against `icao` or `faa`. A new
+ * airport is created; an existing one has its identifier (the one the file gives), coordinates and
+ * owning centre replaced and everything else kept. No airport is deleted. Only the kept records'
+ * identifiers are compared with the stored airports, which are all read at once.
+ */
+async function writeAirports(
+  req: PayloadRequest,
+  file: AirportFile,
+  dryRun: boolean,
+  named: ReadonlySet<string>,
+): Promise<RecordReport> {
+  const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
+  const { docs: stored } = await req.payload.find({
+    collection: 'airports',
+    pagination: false,
+    select: {
+      icao: true,
+      faa: true,
+      latitude: true,
+      longitude: true,
+      artcc: true,
+      editedSinceUpload: true,
+    },
+    ...as,
+  })
+  const byIdentifier = new Map<string, (typeof stored)[number]>()
+  for (const doc of stored) {
+    if (doc.faa) byIdentifier.set(doc.faa, doc)
+    if (doc.icao) byIdentifier.set(doc.icao, doc)
+  }
+
+  const report: RecordReport = { added: 0, changed: [], unchanged: 0, editedByHand: [], skipped: 0 }
+  let added = 0
+  let unchanged = 0
+  for (const record of file.airports) {
+    const existing = byIdentifier.get(record.id)
+    if (!existing && record.artcc !== 'ZID' && !named.has(record.id)) {
+      report.skipped += 1
+      continue
+    }
+    const identifier = record.isIcao ? { icao: record.id } : { faa: record.id }
+    const given = {
+      ...identifier,
+      artcc: record.artcc,
+      // A coordinate the file doesn't give readably is left as it is.
+      ...(record.latitude !== null && { latitude: record.latitude }),
+      ...(record.longitude !== null && { longitude: record.longitude }),
+    }
+
+    if (!existing) {
+      added += 1
+      if (!dryRun) {
+        await req.payload.create({
+          collection: 'airports',
+          data: { ...given, editedSinceUpload: false },
+          ...as,
+        })
+      }
+      continue
+    }
+
+    const same =
+      (record.isIcao ? existing.icao : existing.faa) === record.id &&
+      (existing.artcc ?? null) === record.artcc &&
+      (record.latitude === null || sameDegrees(existing.latitude, record.latitude)) &&
+      (record.longitude === null || sameDegrees(existing.longitude, record.longitude))
+    if (same) unchanged += 1
+    else {
+      report.changed.push(airportCode(existing))
+      if (existing.editedSinceUpload) report.editedByHand.push(airportCode(existing))
+    }
+    if (!dryRun && (!same || existing.editedSinceUpload)) {
+      await req.payload.update({
+        collection: 'airports',
+        id: existing.id,
+        data: { ...given, editedSinceUpload: false },
+        ...as,
+      })
+    }
+  }
+  report.added = added
+  report.unchanged = unchanged
+  return report
+}
+
+/** Records in the `adaptation-data` Global the release a file was uploaded from. */
+async function recordRelease(req: PayloadRequest, key: AdaptationFileKey, release: Release) {
+  await req.payload.updateGlobal({
+    slug: 'adaptation-data',
+    data: {
+      [key]: {
+        releaseVersion: release.version,
+        releaseDate: release.date,
+        uploadedAt: new Date().toISOString(),
+        uploadedBy: req.user?.id ?? null,
+      },
+    },
+    depth: 0,
+    req,
+    // Only an upload writes it: nobody may through the API.
+    overrideAccess: true,
+    context,
+  })
+}
+
+function requireEditor(req: PayloadRequest) {
+  if (!mayActAs(req.user as RoleHolder, ROUTING_EDITOR)) {
+    throw new APIError(NOT_ALLOWED_MESSAGE, 403)
+  }
+}
+
+/**
+ * Checks or runs an upload of the form, as the signed-in person. Only a routing editor (or the CMS
+ * admin) may; anyone else is refused before the form is read. Files are processed in the order of
+ * `ADAPTATION_FILES` (0004).
+ */
+export async function adaptationUpload(
+  req: PayloadRequest,
+  { dryRun }: { dryRun: boolean },
+): Promise<AdaptationReport> {
+  requireEditor(req)
+  // The limit is ours: Payload sets none for a custom endpoint. A request that names its size is
+  // refused before it is read; one that doesn't is refused by the size of each file.
+  if (Number(req.headers.get('content-length')) > UPLOAD_LIMIT_BYTES) {
+    throw new APIError(TOO_LARGE_MESSAGE, 413)
+  }
+  const form = await req.formData?.().catch(() => null)
+  if (!form) throw new APIError(NO_FILE_MESSAGE, 400)
+
+  const parsed = await readFiles(form)
+  // The airports the ADAR file names are read before the airports are filtered, because the
+  // airports upload keeps any airport a route names (routing 0003); its faults are all found
+  // before anything is written.
+  const named = parsed.adar?.airportIds ?? new Set<string>()
+  if (parsed.adar) {
+    await refuseAdarFaults(req, parsed.adar, new Set(parsed.accriteria?.classes.map((c) => c.code)))
+  }
+  const result: AdaptationReport = { dryRun, files: {} }
+  if (parsed.airport) {
+    result.files.airport = {
+      release: parsed.airport.release,
+      records: await writeAirports(req, parsed.airport, dryRun, named),
+    }
+    if (!dryRun) await recordRelease(req, 'airport', parsed.airport.release)
+  }
+  if (parsed.accriteria) {
+    result.files.accriteria = {
+      release: parsed.accriteria.release,
+      records: await writeAircraftClasses(req, parsed.accriteria, dryRun),
+    }
+    if (!dryRun) await recordRelease(req, 'accriteria', parsed.accriteria.release)
+  }
+  if (parsed.adar) {
+    const fromFile = new Set(
+      parsed.airport?.airports
+        .filter(({ artcc, id }) => artcc === 'ZID' || named.has(id))
+        .map(({ id }) => id),
+    )
+    const { records, airportsCreated } = await writeRoutes(req, parsed.adar, dryRun, fromFile)
+    result.files.adar = { release: parsed.adar.release, records, airportsCreated }
+    if (!dryRun) await recordRelease(req, 'adar', parsed.adar.release)
+  }
+  return result
+}
+
+/** A refusal as the screen reads it, `{ errors: [{ message }] }`, or null if it isn't one. */
+function refusalOf(error: unknown): Response | null {
+  if (error instanceof ValidationError) {
+    const errors = error.data.errors.map(({ message }) => ({ message }))
+    return Response.json({ errors }, { status: 400 })
+  }
+  if (error instanceof APIError) {
+    return Response.json({ errors: [{ message: error.message }] }, { status: error.status })
+  }
+  return null
+}
+
+async function answer(work: () => Promise<AdaptationReport | DetailsReport>) {
+  try {
+    return Response.json(await work())
+  } catch (error) {
+    const refusal = refusalOf(error)
+    if (refusal) return refusal
+    throw error
+  }
+}
+
+export const adaptationEndpoints: Endpoint[] = [
+  {
+    path: ADAPTATION_ENDPOINTS.check,
+    method: 'post',
+    handler: (req) => answer(() => adaptationUpload(req, { dryRun: true })),
+  },
+  {
+    // One transaction: a failure part-way writes nothing. Two uploads at once are not refused:
+    // there is no stale check, and the last to commit wins. The OurAirports lookup follows the
+    // commit, outside it: whatever it meets, the upload stands (routing 0004).
+    path: ADAPTATION_ENDPOINTS.upload,
+    method: 'post',
+    handler: (req) =>
+      answer(async () => {
+        const report = await inTransaction(req, () => adaptationUpload(req, { dryRun: false }))
+        if (report.files.airport) report.details = await fillAirportDetailsAfterUpload(req)
+        return report
+      }),
+  },
+  {
+    path: ADAPTATION_ENDPOINTS.fillDetails,
+    method: 'post',
+    handler: (req) =>
+      answer(async () => {
+        requireEditor(req)
+        return fillAirportDetails(req)
+      }),
+  },
+]

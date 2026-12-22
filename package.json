@@ -33,6 +33,7 @@
     "payload": "3.90.2",
     "react": "19.2.6",
     "react-dom": "19.2.6",
+    "saxes": "^6.0.0",
     "sharp": "0.35.4"
   },
   "devDependencies": {

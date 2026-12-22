@@ -1,7 +1,9 @@
 import type { Endpoint } from 'payload'
+import { aircraftClassesDocument } from './aircraft-classes'
 import { credentialsDocument } from './credentials'
 import { positionsDocument } from './positions'
 import { publicRead } from './read'
+import { routesDocument } from './routes'
 
 /**
  * The public reads under `/api/public/v1/`, each one `publicRead(name, build, { maxAge })` from
@@ -10,4 +12,6 @@ import { publicRead } from './read'
 export const publicEndpoints: Endpoint[] = [
   publicRead('credentials', credentialsDocument, { maxAge: 300 }),
   publicRead('positions', positionsDocument, { maxAge: 300 }),
+  publicRead('routes', routesDocument, { maxAge: 300 }),
+  publicRead('aircraft-classes', aircraftClassesDocument, { maxAge: 300 }),
 ]

@@ -1,0 +1,129 @@
+// The layout a page of files to choose, check and upload shares: the frameworks import page
+// (_framework-import) and the adaptation upload screen (_adaptation-upload) each `@include` it on
+// their own block class. A mixin only: this file writes no CSS of its own. Theme-neutral: Payload's
+// own elevation, error and success colours flip for dark.
+
+@mixin layout {
+  padding-block: var(--base) calc(var(--base) * 2);
+  // Long file names and id lists wrap rather than push the page sideways on a phone.
+  overflow-wrap: anywhere;
+
+  h1 {
+    margin-block: calc(var(--base) * 0.5) var(--base);
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--base);
+    max-width: 48rem;
+  }
+
+  &__intro {
+    margin: 0;
+    color: var(--theme-elevation-650);
+  }
+
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--base) * 0.6);
+    margin: 0;
+    padding: calc(var(--base) * 0.8);
+    border: 1px solid var(--theme-border-color);
+    border-radius: var(--style-radius-m);
+
+    legend {
+      padding-inline: calc(var(--base) * 0.3);
+      font-weight: 600;
+    }
+  }
+
+  &__file {
+    @include side-by-side;
+  }
+
+  &__label {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 14rem;
+  }
+
+  &__hint {
+    color: var(--theme-elevation-500);
+    font-size: 0.85em;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: calc(var(--base) * 0.5);
+  }
+
+  &__errors {
+    padding: calc(var(--base) * 0.8);
+    border: 1px solid var(--theme-error-500);
+    border-inline-start-width: 4px;
+    border-radius: var(--style-radius-m);
+    background: var(--theme-error-50);
+
+    p,
+    ul {
+      margin: 0;
+    }
+  }
+
+  &__report {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--base) * 0.6);
+    padding: calc(var(--base) * 0.8);
+    border: 1px solid var(--theme-border-color);
+    border-inline-start-width: 4px;
+    border-radius: var(--style-radius-m);
+    background: var(--theme-elevation-50);
+
+    &--check {
+      border-inline-start-color: var(--theme-elevation-500);
+    }
+
+    &--done {
+      border-inline-start-color: var(--theme-success-500);
+    }
+
+    h2,
+    h3,
+    p,
+    ul {
+      margin: 0;
+    }
+
+    h2 {
+      font-size: 1.25rem;
+    }
+
+    h3 {
+      font-size: 1rem;
+    }
+  }
+
+  &__ids span {
+    color: var(--theme-elevation-500);
+  }
+}
+
+// A label and its input side by side where there is room, stacked on a phone.
+@mixin side-by-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--base) * 0.3) var(--base);
+
+  input {
+    flex: 1 1 14rem;
+    min-width: 0;
+    max-width: 22rem;
+  }
+}

@@ -1,0 +1,47 @@
+// The adaptation upload screen (src/components/admin/routing/AdaptationUploadView.tsx and
+// AdaptationUploadForm.tsx): the current release above the form, the files, and the report.
+// Theme-neutral: Payload's own elevation and border colours flip for dark.
+@use 'upload-page';
+
+.adaptation-upload {
+  @include upload-page.layout;
+
+  &__current {
+    max-width: 48rem;
+    margin-block-end: var(--base);
+
+    h2 {
+      margin: 0 0 calc(var(--base) * 0.5);
+      font-size: 1.25rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      padding: calc(var(--base) * 0.4) calc(var(--base) * 0.5);
+      border-bottom: 1px solid var(--theme-border-color);
+      text-align: start;
+      vertical-align: top;
+    }
+
+    thead th {
+      color: var(--theme-elevation-500);
+      font-weight: 500;
+    }
+  }
+
+  // A file's part of the report.
+  &__file-report {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--base) * 0.3);
+
+    p {
+      margin: 0;
+    }
+  }
+}

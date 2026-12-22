@@ -21,7 +21,13 @@ import { Scenarios } from './collections/courseware/Scenarios'
 import { Positions } from './collections/courseware/Positions'
 import { PartnerCategories } from './collections/partners/PartnerCategories'
 import { Partners } from './collections/partners/Partners'
+import { AircraftClasses } from './collections/routing/AircraftClasses'
+import { Airports } from './collections/routing/Airports'
+import { Routes } from './collections/routing/Routes'
+import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
+import { ADAPTATION_UPLOAD_PATH } from './routing/adaptation/form'
+import { adaptationEndpoints } from './routing/adaptation/upload'
 import { coursewareEndpoints } from './courseware/endpoints'
 import { IMPORT_FRAMEWORKS_PATH } from './courseware/import/form'
 import { partnersEndpoints } from './partners/endpoints'
@@ -53,6 +59,12 @@ export default buildConfig({
           path: IMPORT_FRAMEWORKS_PATH,
           exact: true,
         },
+        // Opened from the Routing group's "Adaptation data", for routing editors.
+        adaptationUpload: {
+          Component: '/components/admin/routing/AdaptationUploadView#AdaptationUploadView',
+          path: ADAPTATION_UPLOAD_PATH,
+          exact: true,
+        },
       },
     },
   },
@@ -73,9 +85,13 @@ export default buildConfig({
     Positions,
     PartnerCategories,
     Partners,
+    Airports,
+    AircraftClasses,
+    Routes,
   ],
-  globals: [TeacherResources],
+  globals: [TeacherResources, AdaptationData],
   endpoints: [
+    ...adaptationEndpoints,
     ...coursewareEndpoints,
     ...partnersEndpoints,
     ...positionsEndpoints,

@@ -1,0 +1,248 @@
+// @vitest-environment jsdom
+import React, { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ClientConfig } from 'payload'
+import { ConfigProvider } from '@payloadcms/ui'
+import {
+  AppRouterContext,
+  type AppRouterInstance,
+} from 'next/dist/shared/lib/app-router-context.shared-runtime'
+import { AdaptationUploadForm } from '@/components/admin/routing/AdaptationUploadForm'
+import type { AdaptationReport } from '@/routing/adaptation/form'
+
+/**
+ * The adaptation upload form in the browser: Upload waits for a Check of the same files, the
+ * check's report is the confirmation, and the endpoints' refusals show as they are.
+ */
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const config = {
+  collections: [],
+  globals: [],
+  serverURL: '',
+  routes: { admin: '/admin', api: '/api' },
+} as unknown as ClientConfig
+
+const nowhere = () => {}
+const router: AppRouterInstance = {
+  back: nowhere,
+  forward: nowhere,
+  refresh: vi.fn(),
+  push: nowhere,
+  replace: nowhere,
+  prefetch: nowhere,
+  bfcacheId: 'test',
+}
+
+/** Each request: where it went, and the file names its form carried. */
+let sent: { url: string; files: string[] }[] = []
+let answer: (url: string) => Response
+let root: Root | null = null
+
+const report = (dryRun: boolean): AdaptationReport => ({
+  dryRun,
+  files: {
+    accriteria: {
+      release: { version: 't101a101', date: '2027-01-15' },
+      records: {
+        added: ['NATP'],
+        changed: ['NATJ', 'NATK'],
+        unchanged: [],
+        editedByHand: ['NATJ'],
+        skipped: 4,
+      },
+    },
+  },
+})
+
+beforeEach(() => {
+  sent = []
+  answer = (url) => Response.json(report(url.endsWith('/check')))
+  vi.mocked(router.refresh).mockClear()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const form = init?.body as FormData
+      sent.push({ url, files: [...form.keys()] })
+      return answer(url)
+    }),
+  )
+  const container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+  const WithConfig = ConfigProvider as React.FC<{
+    config: ClientConfig
+    children?: React.ReactNode
+  }>
+  act(() =>
+    root!.render(
+      React.createElement(
+        AppRouterContext,
+        { value: router },
+        React.createElement(WithConfig, { config }, React.createElement(AdaptationUploadForm)),
+      ),
+    ),
+  )
+})
+
+afterEach(() => {
+  act(() => root?.unmount())
+  root = null
+  document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+})
+
+function button(name: string) {
+  const found = [...document.querySelectorAll('button')].find(
+    (each) => each.textContent?.trim() === name,
+  )
+  if (!found) throw new Error(`No button "${name}"`)
+  return found
+}
+const press = async (name: string) => act(async () => button(name).click())
+
+function choose(name: string, text = '<ACCriteria_Records/>') {
+  const input = document.querySelector<HTMLInputElement>(`input[type="file"][name="${name}"]`)
+  if (!input) throw new Error(`No input for ${name}`)
+  Object.defineProperty(input, 'files', {
+    configurable: true,
+    value: [new File([text], name, { type: 'text/xml' })],
+  })
+  act(() => {
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
+
+const reportText = () => document.querySelector('.adaptation-upload__report')?.textContent ?? ''
+const lines = () =>
+  [...document.querySelectorAll('.adaptation-upload__file-report p')].map((p) => p.textContent)
+
+describe('the adaptation upload form', () => {
+  it('has one optional file input for each file, airports first', () => {
+    const inputs = [...document.querySelectorAll<HTMLInputElement>('input[type="file"]')]
+    expect(inputs.map((input) => [input.name, input.required])).toEqual([
+      ['Airport.xml', false],
+      ['ACCriteria.xml', false],
+      ['ADAR.xml', false],
+    ])
+  })
+
+  it('reports airports by count, with codes only for those changed', async () => {
+    answer = () =>
+      Response.json({
+        dryRun: true,
+        files: {
+          airport: {
+            release: { version: 'a1', date: '2027-01-15' },
+            records: { added: 12, changed: ['KCMH'], unchanged: 30, editedByHand: [], skipped: 7 },
+          },
+        },
+      })
+    choose('Airport.xml', '<Airport_Records/>')
+    await press('Check')
+
+    expect(lines()).toEqual([
+      'Release a1, 2027-01-15',
+      'Added: 12',
+      'Changed: 1 (KCMH)',
+      'Unchanged: 30',
+      'Skipped: 7',
+    ])
+  })
+
+  it('offers Upload only after a Check, and shows the check’s report as the confirmation', async () => {
+    expect(button('Upload').disabled).toBe(true)
+    choose('ACCriteria.xml')
+    expect(button('Upload').disabled).toBe(true)
+
+    await press('Check')
+
+    expect(sent).toEqual([
+      { url: '/api/routing/adaptation-upload/check', files: ['ACCriteria.xml'] },
+    ])
+    expect(button('Upload').disabled).toBe(false)
+    expect(reportText()).toContain('Check: nothing written yet')
+    expect(lines()).toEqual([
+      'Release t101a101, 2027-01-15',
+      'Added: 1 (NATP)',
+      'Changed: 2 (NATJ, NATK)',
+      'Unchanged: 0',
+      'Edited by hand, will be overwritten: 1 (NATJ)',
+      'Skipped: 4',
+    ])
+
+    await press('Upload')
+
+    expect(sent[1]).toEqual({ url: '/api/routing/adaptation-upload', files: ['ACCriteria.xml'] })
+    expect(reportText()).toContain('Uploaded')
+    expect(router.refresh).toHaveBeenCalledOnce()
+    // A new upload needs a new check.
+    expect(button('Upload').disabled).toBe(true)
+  })
+
+  it('drops the check when the file changes, so Upload waits for another', async () => {
+    choose('ACCriteria.xml')
+    await press('Check')
+    expect(button('Upload').disabled).toBe(false)
+
+    choose('ACCriteria.xml', '<ACCriteria_Records><other/></ACCriteria_Records>')
+
+    expect(button('Upload').disabled).toBe(true)
+    expect(reportText()).toBe('')
+  })
+
+  it('says the release is unknown when the file gives none', async () => {
+    answer = () =>
+      Response.json({
+        dryRun: true,
+        files: {
+          accriteria: {
+            release: { version: null, date: null },
+            records: { added: [], changed: [], unchanged: [], editedByHand: [], skipped: 0 },
+          },
+        },
+      })
+    choose('ACCriteria.xml')
+    await press('Check')
+
+    expect(lines()).toEqual([
+      'Release unknown',
+      'Added: 0',
+      'Changed: 0',
+      'Unchanged: 0',
+      'Skipped: 0',
+    ])
+  })
+
+  it('shows a refusal as the endpoint words it, and keeps Upload off', async () => {
+    answer = () =>
+      Response.json(
+        {
+          errors: [
+            { message: "That isn't an ACCriteria file: its root element is <Airport_Records>." },
+          ],
+        },
+        { status: 400 },
+      )
+    choose('ACCriteria.xml')
+    await press('Check')
+
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+      "Nothing was written:That isn't an ACCriteria file: its root element is <Airport_Records>.",
+    )
+    expect(button('Upload').disabled).toBe(true)
+  })
+
+  it('sends no file when none is chosen, and shows the refusal', async () => {
+    answer = () =>
+      Response.json({ errors: [{ message: 'Choose at least one file.' }] }, { status: 400 })
+
+    await press('Check')
+
+    expect(sent).toEqual([{ url: '/api/routing/adaptation-upload/check', files: [] }])
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+      'Choose at least one file.',
+    )
+  })
+})

@@ -1,0 +1,28 @@
+<ACCriteria_Records xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"  xsi:noNamespaceSchemaLocation="ACCriteria.xsd">
+ <!-- ******************************************************** -->
+ <!-- Local SITE ID        : ZXX                               -->
+ <!-- Local Release Version: t102a102                          -->
+ <!-- Date                 : 02-12-2027 09:45:00               -->
+ <!-- ******************************************************** -->
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>NATALL</AircraftClassCriteriaID>
+      <OwningFacility>NAT</OwningFacility>
+    </AircraftClassCriteria>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>NATJ</AircraftClassCriteriaID>
+      <OwningFacility>NAT</OwningFacility>
+      <ACCAircraftTypeFilter>
+        <AircraftType>A320</AircraftType>
+        <AircraftType>B738</AircraftType>
+        <AircraftType>B39M</AircraftType>
+      </ACCAircraftTypeFilter>
+    </AircraftClassCriteria>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>NATK</AircraftClassCriteriaID>
+      <OwningFacility>NAT</OwningFacility>
+      <ACCAircraftTypeFilter>
+        <AircraftType>BE20</AircraftType>
+        <AircraftType>DH8D</AircraftType>
+      </ACCAircraftTypeFilter>
+    </AircraftClassCriteria>
+</ACCriteria_Records>

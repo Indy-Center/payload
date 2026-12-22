@@ -83,6 +83,9 @@ export interface Config {
     positions: Position;
     'partner-categories': PartnerCategory;
     partners: Partner;
+    airports: Airport;
+    'aircraft-classes': AircraftClass;
+    routes: Route;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -111,6 +114,9 @@ export interface Config {
     positions: PositionsSelect<false> | PositionsSelect<true>;
     'partner-categories': PartnerCategoriesSelect<false> | PartnerCategoriesSelect<true>;
     partners: PartnersSelect<false> | PartnersSelect<true>;
+    airports: AirportsSelect<false> | AirportsSelect<true>;
+    'aircraft-classes': AircraftClassesSelect<false> | AircraftClassesSelect<true>;
+    routes: RoutesSelect<false> | RoutesSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -123,10 +129,12 @@ export interface Config {
   fallbackLocale: null;
   globals: {
     'teacher-resources': TeacherResource;
+    'adaptation-data': AdaptationDatum;
     'payload-jobs-stats': PayloadJobsStat;
   };
   globalsSelect: {
     'teacher-resources': TeacherResourcesSelect<false> | TeacherResourcesSelect<true>;
+    'adaptation-data': AdaptationDataSelect<false> | AdaptationDataSelect<true>;
     'payload-jobs-stats': PayloadJobsStatsSelect<false> | PayloadJobsStatsSelect<true>;
   };
   locale: null;
@@ -174,9 +182,9 @@ export interface User {
    */
   cid?: string | null;
   /**
-   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners.
+   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports.
    */
-  roles?: ('cms:admin' | 'training:admin' | 'training:lead' | 'partners:editor')[] | null;
+  roles?: ('cms:admin' | 'training:admin' | 'training:lead' | 'partners:editor' | 'routing:editor')[] | null;
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -888,6 +896,125 @@ export interface Partner {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airports".
+ */
+export interface Airport {
+  id: string;
+  code?: string | null;
+  /**
+   * Upper-case. An airport needs an ICAO or an FAA identifier.
+   */
+  icao?: string | null;
+  /**
+   * Upper-case.
+   */
+  faa?: string | null;
+  /**
+   * Upper-case. Optional.
+   */
+  iata?: string | null;
+  name?: string | null;
+  /**
+   * Two letters, for US airports.
+   */
+  state?: string | null;
+  /**
+   * Decimal degrees.
+   */
+  latitude?: number | null;
+  /**
+   * Decimal degrees.
+   */
+  longitude?: number | null;
+  artcc?: string | null;
+  logo?: (string | null) | Media;
+  editedSinceUpload?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "aircraft-classes".
+ */
+export interface AircraftClass {
+  id: string;
+  /**
+   * Upper-case letters and digits, such as NATJ.
+   */
+  code: string;
+  /**
+   * A plain name, such as Jets.
+   */
+  label?: string | null;
+  /**
+   * ICAO aircraft types, two to four letters or digits, such as B738.
+   */
+  types?: string[] | null;
+  editedSinceUpload?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "routes".
+ */
+export interface Route {
+  id: string;
+  source: 'adar' | 'rmt' | 'manual';
+  /**
+   * Empty on a manual route.
+   */
+  adarId?: string | null;
+  publicId?: string | null;
+  /**
+   * In ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5.
+   */
+  routeString: string;
+  departures: (string | Airport)[];
+  arrivals: (string | Airport)[];
+  /**
+   * Whole feet, 0 to 99,900.
+   */
+  lowerAltitude: number;
+  /**
+   * Whole feet, 0 to 99,900.
+   */
+  upperAltitude: number;
+  /**
+   * Leave empty for any aircraft.
+   */
+  aircraftClasses?: (string | AircraftClass)[] | null;
+  navRequirements?:
+    | {
+        criteria: 'rnav-departure' | 'rnav-arrival' | 'point-to-point';
+        priority?: number | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Lower is preferred. Required unless the route is for an event.
+   */
+  order?: number | null;
+  /**
+   * ADAR's AutoRouteLimit. Not published.
+   */
+  autoRouteLimit?: number | null;
+  faaComment?: string | null;
+  adminComment?: string | null;
+  /**
+   * Start routing 30–45 minutes before the event begins.
+   */
+  event?: {
+    name?: string | null;
+    start?: string | null;
+    end?: string | null;
+  };
+  editedSinceUpload?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1074,6 +1201,18 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'partners';
         value: string | Partner;
+      } | null)
+    | ({
+        relationTo: 'airports';
+        value: string | Airport;
+      } | null)
+    | ({
+        relationTo: 'aircraft-classes';
+        value: string | AircraftClass;
+      } | null)
+    | ({
+        relationTo: 'routes';
+        value: string | Route;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -1569,6 +1708,73 @@ export interface PartnersSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airports_select".
+ */
+export interface AirportsSelect<T extends boolean = true> {
+  code?: T;
+  icao?: T;
+  faa?: T;
+  iata?: T;
+  name?: T;
+  state?: T;
+  latitude?: T;
+  longitude?: T;
+  artcc?: T;
+  logo?: T;
+  editedSinceUpload?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "aircraft-classes_select".
+ */
+export interface AircraftClassesSelect<T extends boolean = true> {
+  code?: T;
+  label?: T;
+  types?: T;
+  editedSinceUpload?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "routes_select".
+ */
+export interface RoutesSelect<T extends boolean = true> {
+  source?: T;
+  adarId?: T;
+  publicId?: T;
+  routeString?: T;
+  departures?: T;
+  arrivals?: T;
+  lowerAltitude?: T;
+  upperAltitude?: T;
+  aircraftClasses?: T;
+  navRequirements?:
+    | T
+    | {
+        criteria?: T;
+        priority?: T;
+        id?: T;
+      };
+  order?: T;
+  autoRouteLimit?: T;
+  faaComment?: T;
+  adminComment?: T;
+  event?:
+    | T
+    | {
+        name?: T;
+        start?: T;
+        end?: T;
+      };
+  editedSinceUpload?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv_select".
  */
 export interface PayloadKvSelect<T extends boolean = true> {
@@ -1678,6 +1884,51 @@ export interface TeacherResource {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "adaptation-data".
+ */
+export interface AdaptationDatum {
+  id: string;
+  accriteria?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  airport?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  adar?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-jobs-stats".
  */
 export interface PayloadJobsStat {
@@ -1708,6 +1959,39 @@ export interface TeacherResourcesSelect<T extends boolean = true> {
         newTab?: T;
         icon?: T;
         id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "adaptation-data_select".
+ */
+export interface AdaptationDataSelect<T extends boolean = true> {
+  accriteria?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  airport?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  adar?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
       };
   updatedAt?: T;
   createdAt?: T;

@@ -1,0 +1,106 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { Payload } from 'payload'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { User } from '@/payload-types'
+import { openAdaptationUpload } from '@/routing/adaptation/screen'
+import { callEndpoint, resetDatabase, testPayload } from '../courseware/helpers'
+
+/**
+ * Opening the adaptation upload screen at /admin/adaptation-upload: who may, where everyone else
+ * is sent, and the current release it shows above the form.
+ */
+
+let payload: Payload
+
+const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
+
+beforeAll(async () => {
+  payload = await testPayload()
+})
+
+beforeEach(async () => {
+  await resetDatabase(payload)
+})
+
+async function account(email: string, roles: User['roles'] = []): Promise<User> {
+  return payload.create({
+    collection: 'users',
+    data: { email, password: 'example-password', roles },
+  })
+}
+
+describe('who may open the screen', () => {
+  it('sends someone not signed in to sign in, and back', async () => {
+    expect(await openAdaptationUpload(payload, null)).toEqual({
+      redirect: `/admin/login?redirect=${encodeURIComponent('/admin/adaptation-upload')}`,
+    })
+  })
+
+  it('sends anyone else signed in to the admin’s “not allowed” page', async () => {
+    const others: User['roles'][] = [[], ['training:admin'], ['partners:editor']]
+    for (const [index, roles] of others.entries()) {
+      const user = await account(`other-${index}@example.com`, roles)
+      expect(await openAdaptationUpload(payload, user)).toEqual({
+        redirect: '/admin/unauthorized',
+      })
+    }
+  })
+
+  it('opens for a routing editor and the CMS admin', async () => {
+    const allowed: User['roles'][] = [['routing:editor'], ['cms:admin']]
+    for (const [index, roles] of allowed.entries()) {
+      const user = await account(`allowed-${index}@example.com`, roles)
+      expect(await openAdaptationUpload(payload, user)).toHaveProperty('releases')
+    }
+  })
+})
+
+const never = { version: null, date: null, uploadedAt: null, uploadedBy: null }
+
+describe('the current release', () => {
+  it('says a file was never uploaded', async () => {
+    const editor = await account('editor@example.com', ['routing:editor'])
+
+    expect(await openAdaptationUpload(payload, editor)).toEqual({
+      releases: [
+        { key: 'airport', name: 'Airport.xml', ...never },
+        { key: 'accriteria', name: 'ACCriteria.xml', ...never },
+        { key: 'adar', name: 'ADAR.xml', ...never },
+      ],
+    })
+  })
+
+  it('shows the release last uploaded, when and by whom, to another editor too', async () => {
+    const uploader = await account('uploader@example.com', ['routing:editor'])
+    const other = await account('other-editor@example.com', ['routing:editor'])
+    const formData = new FormData()
+    const text = await readFile(path.join(fixtures, 'accriteria-first.xml'), 'utf8')
+    formData.append('ACCriteria.xml', new File([text], 'ACCriteria.xml', { type: 'text/xml' }))
+    const response = await callEndpoint(payload, '/routing/adaptation-upload', {
+      method: 'post',
+      token: null,
+      user: uploader,
+      formData,
+    })
+    expect(response.status).toBe(200)
+
+    const opening = await openAdaptationUpload(payload, other)
+
+    expect(opening).toMatchObject({
+      releases: [
+        { key: 'airport', version: null },
+        {
+          key: 'accriteria',
+          version: 't101a101',
+          date: '2027-01-15',
+          uploadedBy: 'uploader@example.com',
+        },
+        { key: 'adar', version: null },
+      ],
+    })
+    if (!('releases' in opening)) throw new Error('refused')
+    expect(Date.parse(opening.releases[1].uploadedAt!)).not.toBeNaN()
+  })
+})

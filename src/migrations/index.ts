@@ -37,6 +37,10 @@ import * as migration_20261122_203431_resource_note from './20261122_203431_reso
 import * as migration_20261128_213009_lesson_outline from './20261128_213009_lesson_outline';
 import * as migration_20261203_015520_scale_point_numbers from './20261203_015520_scale_point_numbers';
 import * as migration_20261203_025031_lesson_plan_locations from './20261203_025031_lesson_plan_locations';
+import * as migration_20261221_230416_airports from './20261221_230416_airports';
+import * as migration_20261221_234714_aircraft_classes from './20261221_234714_aircraft_classes';
+import * as migration_20261222_002544_routes from './20261222_002544_routes';
+import * as migration_20261222_015200_adaptation_data from './20261222_015200_adaptation_data';
 
 export const migrations = [
   {
@@ -232,6 +236,26 @@ export const migrations = [
   {
     up: migration_20261203_025031_lesson_plan_locations.up,
     down: migration_20261203_025031_lesson_plan_locations.down,
-    name: '20261203_025031_lesson_plan_locations'
+    name: '20261203_025031_lesson_plan_locations',
+  },
+  {
+    up: migration_20261221_230416_airports.up,
+    down: migration_20261221_230416_airports.down,
+    name: '20261221_230416_airports',
+  },
+  {
+    up: migration_20261221_234714_aircraft_classes.up,
+    down: migration_20261221_234714_aircraft_classes.down,
+    name: '20261221_234714_aircraft_classes',
+  },
+  {
+    up: migration_20261222_002544_routes.up,
+    down: migration_20261222_002544_routes.down,
+    name: '20261222_002544_routes',
+  },
+  {
+    up: migration_20261222_015200_adaptation_data.up,
+    down: migration_20261222_015200_adaptation_data.down,
+    name: '20261222_015200_adaptation_data'
   },
 ];

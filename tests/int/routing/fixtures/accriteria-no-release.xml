@@ -1,0 +1,10 @@
+<ACCriteria_Records>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>NATL</AircraftClassCriteriaID>
+      <OwningFacility>NAT</OwningFacility>
+      <ACCAircraftTypeFilter>
+        <AircraftType>R44</AircraftType>
+        <AircraftType>EC35</AircraftType>
+      </ACCAircraftTypeFilter>
+    </AircraftClassCriteria>
+</ACCriteria_Records>
