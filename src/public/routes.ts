@@ -1,0 +1,157 @@
+import type { PayloadRequest, Where } from 'payload'
+import { airportCode, type AirportIdentifiers } from '@/routing/airport'
+
+/** Which way a navigation requirement is met (routing decision 0005). */
+export type PublicNavCriteria = 'rnav-departure' | 'rnav-arrival' | 'point-to-point'
+
+/**
+ * What `GET /api/public/v1/routes` serves: the routes, with the ADAR release they came from. A
+ * contract with apps we don't deploy: it is written here, not taken from `payload-types`
+ * (payload decision 0005, routing decision 0008).
+ */
+export type PublicRoutes = {
+  /** The ADAR file the ADAR routes came from, as the last upload recorded it. */
+  release: {
+    /** Null before any ADAR upload, or when the file did not state one. */
+    version: string | null
+    /** `YYYY-MM-DD` as the file states it; null before any ADAR upload, or when not stated. */
+    date: string | null
+  }
+  routes: PublicRoute[]
+}
+
+/** One route. An event route that has ended is not served; one not yet started is. */
+export type PublicRoute = {
+  /** Stable: the ADAR id for an ADAR route, else an id of ours (never Payload's row id). */
+  id: string
+  source: 'adar' | 'rmt' | 'manual'
+  routeString: string
+  /** Airport codes: the ICAO identifier, else the FAA one. */
+  departures: string[]
+  arrivals: string[]
+  /** Feet, inclusive. */
+  lowerAltitude: number
+  /** Feet, inclusive. */
+  upperAltitude: number
+  /** Aircraft class codes; empty means any aircraft. */
+  aircraftClasses: string[]
+  navRequirements: { criteria: PublicNavCriteria; priority: number | null }[]
+  /** Lower is preferred; null only on an event route. */
+  order: number | null
+  /** The window of an event route, ISO 8601 in UTC; null on every other route. */
+  event: { name: string; start: string; end: string } | null
+}
+
+const upper = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() ? value.trim().toUpperCase() : null
+
+/**
+ * The ids of the airports whose ICAO or FAA identifier is `code`; an empty list when none has it,
+ * which leaves no route to serve.
+ */
+async function airportIds(req: PayloadRequest, code: string): Promise<string[]> {
+  const { docs } = await req.payload.find({
+    collection: 'airports',
+    where: { or: [{ icao: { equals: code } }, { faa: { equals: code } }] },
+    pagination: false,
+    depth: 0,
+    select: {},
+    req,
+  })
+  return docs.map((airport) => airport.id)
+}
+
+const ended = (end: string, now: Date) => new Date(end).getTime() < now.getTime()
+
+/**
+ * Every route but an event route whose end has passed (routing 0007), narrowed by `departure` and
+ * `arrival` when given (routing 0008). Airports and classes are populated in the one read, never
+ * one query per route.
+ */
+export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes> {
+  const departure = upper(req.query?.departure)
+  const arrival = upper(req.query?.arrival)
+
+  const adar = await req.payload.findGlobal({
+    slug: 'adaptation-data',
+    depth: 0,
+    select: { adar: { releaseVersion: true, releaseDate: true } },
+    req,
+  })
+  const release = {
+    version: adar.adar?.releaseVersion || null,
+    date: adar.adar?.releaseDate || null,
+  }
+
+  const now = new Date()
+  const and: Where[] = [
+    { or: [{ 'event.end': { exists: false } }, { 'event.end': { greater_than_equal: now } }] },
+  ]
+  for (const [field, code] of [
+    ['departures', departure],
+    ['arrivals', arrival],
+  ] as const) {
+    if (!code) continue
+    const ids = await airportIds(req, code)
+    if (ids.length === 0) return { release, routes: [] }
+    and.push({ [field]: { in: ids } })
+  }
+
+  const { docs } = await req.payload.find({
+    collection: 'routes',
+    where: { and },
+    pagination: false,
+    sort: 'id',
+    depth: 1,
+    select: {
+      adarId: true,
+      publicId: true,
+      source: true,
+      routeString: true,
+      departures: true,
+      arrivals: true,
+      lowerAltitude: true,
+      upperAltitude: true,
+      aircraftClasses: true,
+      navRequirements: true,
+      order: true,
+      event: true,
+    },
+    populate: { airports: { icao: true, faa: true }, 'aircraft-classes': { code: true } },
+    req,
+  })
+
+  const codes = (airports: unknown): string[] =>
+    ((airports ?? []) as (string | AirportIdentifiers)[])
+      .filter((airport) => typeof airport === 'object')
+      .map((airport) => airportCode(airport as AirportIdentifiers))
+
+  const routes = docs
+    .filter((route) => !route.event?.end || !ended(route.event.end, now))
+    .map((route): PublicRoute => ({
+      id: route.adarId || route.publicId || '',
+      source: route.source,
+      routeString: route.routeString,
+      departures: codes(route.departures),
+      arrivals: codes(route.arrivals),
+      lowerAltitude: route.lowerAltitude,
+      upperAltitude: route.upperAltitude,
+      aircraftClasses: ((route.aircraftClasses ?? []) as { code?: string }[])
+        .filter((aircraftClass) => typeof aircraftClass === 'object')
+        .map((aircraftClass) => aircraftClass.code ?? ''),
+      navRequirements: (route.navRequirements ?? []).map((requirement) => ({
+        criteria: requirement.criteria,
+        priority: requirement.priority ?? null,
+      })),
+      order: route.order ?? null,
+      event:
+        route.event?.name && route.event.start && route.event.end
+          ? {
+              name: route.event.name,
+              start: new Date(route.event.start).toISOString(),
+              end: new Date(route.event.end).toISOString(),
+            }
+          : null,
+    }))
+  return { release, routes }
+}
