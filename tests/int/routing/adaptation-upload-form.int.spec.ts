@@ -119,9 +119,35 @@ const lines = () =>
   [...document.querySelectorAll('.adaptation-upload__file-report p')].map((p) => p.textContent)
 
 describe('the adaptation upload form', () => {
-  it('has one optional file input, for ACCriteria.xml', () => {
+  it('has one optional file input for each file, airports first', () => {
     const inputs = [...document.querySelectorAll<HTMLInputElement>('input[type="file"]')]
-    expect(inputs.map((input) => [input.name, input.required])).toEqual([['ACCriteria.xml', false]])
+    expect(inputs.map((input) => [input.name, input.required])).toEqual([
+      ['Airport.xml', false],
+      ['ACCriteria.xml', false],
+    ])
+  })
+
+  it('reports airports by count, with codes only for those changed', async () => {
+    answer = () =>
+      Response.json({
+        dryRun: true,
+        files: {
+          airport: {
+            release: { version: 'a1', date: '2027-01-15' },
+            records: { added: 12, changed: ['KCMH'], unchanged: 30, editedByHand: [], skipped: 7 },
+          },
+        },
+      })
+    choose('Airport.xml', '<Airport_Records/>')
+    await press('Check')
+
+    expect(lines()).toEqual([
+      'Release a1, 2027-01-15',
+      'Added: 12',
+      'Changed: 1 (KCMH)',
+      'Unchanged: 30',
+      'Skipped: 7',
+    ])
   })
 
   it('offers Upload only after a Check, and shows the check’s report as the confirmation', async () => {

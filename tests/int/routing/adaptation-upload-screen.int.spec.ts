@@ -57,20 +57,16 @@ describe('who may open the screen', () => {
   })
 })
 
+const never = { version: null, date: null, uploadedAt: null, uploadedBy: null }
+
 describe('the current release', () => {
   it('says a file was never uploaded', async () => {
     const editor = await account('editor@example.com', ['routing:editor'])
 
     expect(await openAdaptationUpload(payload, editor)).toEqual({
       releases: [
-        {
-          key: 'accriteria',
-          name: 'ACCriteria.xml',
-          version: null,
-          date: null,
-          uploadedAt: null,
-          uploadedBy: null,
-        },
+        { key: 'airport', name: 'Airport.xml', ...never },
+        { key: 'accriteria', name: 'ACCriteria.xml', ...never },
       ],
     })
   })
@@ -93,6 +89,7 @@ describe('the current release', () => {
 
     expect(opening).toMatchObject({
       releases: [
+        { key: 'airport', version: null },
         {
           key: 'accriteria',
           version: 't101a101',
@@ -102,6 +99,6 @@ describe('the current release', () => {
       ],
     })
     if (!('releases' in opening)) throw new Error('refused')
-    expect(Date.parse(opening.releases[0].uploadedAt!)).not.toBeNaN()
+    expect(Date.parse(opening.releases[1].uploadedAt!)).not.toBeNaN()
   })
 })

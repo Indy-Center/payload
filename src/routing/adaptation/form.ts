@@ -18,7 +18,14 @@ export const ADAPTATION_ENDPOINTS = {
  * (0004). Each is a form field of its file name, and a group of the `adaptation-data` Global
  * under its key.
  */
-export const ADAPTATION_FILES = [{ key: 'accriteria', name: 'ACCriteria.xml' }] as const
+export const ADAPTATION_FILES = [
+  { key: 'airport', name: 'Airport.xml' },
+  { key: 'accriteria', name: 'ACCriteria.xml' },
+] as const
+
+/** The most one upload request may carry (the airports file alone is about 24 MB). */
+export const UPLOAD_LIMIT_BYTES = 40 * 1024 * 1024
+export const TOO_LARGE_MESSAGE = 'That upload is larger than 40 MB.'
 
 export type AdaptationFileKey = (typeof ADAPTATION_FILES)[number]['key']
 
@@ -33,12 +40,12 @@ export type Release = { version: string | null; date: string | null }
 
 /** What an upload did, or a check would do, to the records one file supplies. */
 export type RecordReport = {
-  /** Codes of records the file adds. */
-  added: string[]
+  /** Codes of records the file adds; for a file with many records, only how many. */
+  added: string[] | number
   /** Codes of records whose stored values the file replaces. */
   changed: string[]
-  /** Codes of records the file leaves as they are. */
-  unchanged: string[]
+  /** Codes of records the file leaves as they are; for a file with many records, how many. */
+  unchanged: string[] | number
   /** Of `changed`, the codes of records edited by hand since the last upload. */
   editedByHand: string[]
   /** How many of the file's records are not kept. */

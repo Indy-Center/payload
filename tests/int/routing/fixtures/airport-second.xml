@@ -1,0 +1,23 @@
+<Airport_Records xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"  xsi:noNamespaceSchemaLocation="Airport.xsd">
+ <!-- ******************************************************** -->
+ <!-- Local SITE ID        : ZXX                               -->
+ <!-- Local Release Version: t202a202                          -->
+ <!-- Date                 : 02-12-2027 08:30:00               -->
+ <!-- ******************************************************** -->
+    <AirportData>
+      <AirportId>KCMH</AirportId>
+      <IcaoCode>KCMH</IcaoCode>
+      <ArtccId>ZID</ArtccId>
+      <Latitude>39595000N</Latitude>
+      <Longitude>082533177W</Longitude>
+      <IsIcaoAirport>true</IsIcaoAirport>
+    </AirportData>
+    <AirportData>
+      <AirportId>I69</AirportId>
+      <IcaoCode>K1</IcaoCode>
+      <ArtccId>ZID</ArtccId>
+      <Latitude>39041500N</Latitude>
+      <Longitude>084130000W</Longitude>
+      <IsIcaoAirport>false</IsIcaoAirport>
+    </AirportData>
+</Airport_Records>

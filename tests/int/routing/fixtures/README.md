@@ -6,3 +6,5 @@ These files are invented. They follow the layout of ERAM's adaptation files so t
 - `accriteria-second.xml`: release `t102a102` of 2027-02-12. NATJ's types changed, NATK's the same, NATP left out.
 - `accriteria-no-release.xml`: one class (NATL) and no header, so its release is unknown.
 - `not-accriteria.xml`: an airports file, refused as an ACCriteria file.
+- `airport-first.xml`: release `t201a201` of 2027-01-15. Three ZID airports (KCMH and KIND with ICAO identifiers, I69 with an FAA one), and three of other centres (KORD, KDAY, S12, the last in the southern and eastern hemispheres). The coordinates are made up.
+- `airport-second.xml`: release `t202a202` of 2027-02-12. KCMH's latitude moved, I69 the same.

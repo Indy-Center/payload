@@ -1,0 +1,55 @@
+<Airport_Records xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"  xsi:noNamespaceSchemaLocation="Airport.xsd">
+ <!-- ******************************************************** -->
+ <!-- Local SITE ID        : ZXX                               -->
+ <!-- Local Release Version: t201a201                          -->
+ <!-- Date                 : 01-15-2027 08:30:00               -->
+ <!-- ******************************************************** -->
+    <AirportData>
+      <AirportId>KCMH</AirportId>
+      <IcaoCode>KCMH</IcaoCode>
+      <ArtccId>ZID</ArtccId>
+      <Latitude>39594901N</Latitude>
+      <Longitude>082533177W</Longitude>
+      <IsIcaoAirport>true</IsIcaoAirport>
+    </AirportData>
+    <AirportData>
+      <AirportId>I69</AirportId>
+      <IcaoCode>K1</IcaoCode>
+      <ArtccId>ZID</ArtccId>
+      <Latitude>39041500N</Latitude>
+      <Longitude>084130000W</Longitude>
+      <IsIcaoAirport>false</IsIcaoAirport>
+    </AirportData>
+    <AirportData>
+      <AirportId>KIND</AirportId>
+      <IcaoCode>KIND</IcaoCode>
+      <ArtccId>ZID</ArtccId>
+      <Latitude>39430000N</Latitude>
+      <Longitude>086170000W</Longitude>
+      <IsIcaoAirport>true</IsIcaoAirport>
+    </AirportData>
+    <AirportData>
+      <AirportId>KORD</AirportId>
+      <IcaoCode>KORD</IcaoCode>
+      <ArtccId>ZAU</ArtccId>
+      <Latitude>41590000N</Latitude>
+      <Longitude>087540000W</Longitude>
+      <IsIcaoAirport>true</IsIcaoAirport>
+    </AirportData>
+    <AirportData>
+      <AirportId>KDAY</AirportId>
+      <IcaoCode>KDAY</IcaoCode>
+      <ArtccId>ZOB</ArtccId>
+      <Latitude>39540000N</Latitude>
+      <Longitude>084130000W</Longitude>
+      <IsIcaoAirport>true</IsIcaoAirport>
+    </AirportData>
+    <AirportData>
+      <AirportId>S12</AirportId>
+      <IcaoCode>K2</IcaoCode>
+      <ArtccId>ZSE</ArtccId>
+      <Latitude>33000000S</Latitude>
+      <Longitude>151000000E</Longitude>
+      <IsIcaoAirport>false</IsIcaoAirport>
+    </AirportData>
+</Airport_Records>

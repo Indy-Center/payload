@@ -179,13 +179,14 @@ function FileReportView({
 }
 
 /** A count with the codes it counts. */
-function Codes({ label, codes }: { label: string; codes: string[] }) {
+function Codes({ label, codes }: { label: string; codes: string[] | number }) {
+  const count = typeof codes === 'number' ? codes : codes.length
   return (
     <p className={`${baseClass}__ids`}>
       <span>
-        {label}: {codes.length}
+        {label}: {count}
       </span>
-      {codes.length > 0 && ` (${codes.join(', ')})`}
+      {typeof codes !== 'number' && codes.length > 0 && ` (${codes.join(', ')})`}
     </p>
   )
 }

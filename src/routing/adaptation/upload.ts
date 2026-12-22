@@ -2,13 +2,17 @@ import { APIError, ValidationError, type Endpoint, type PayloadRequest } from 'p
 import { mayActAs, type RoleHolder } from '@/cms-admin'
 import { inTransaction } from '@/courseware/edition-actions'
 import { ROUTING_EDITOR } from '@/routing/access'
+import { airportCode } from '@/routing/airport'
 import { ADAPTATION_UPLOAD } from '@/routing/edited-since-upload'
 import { readAcCriteria, type AcCriteriaFile } from './accriteria'
+import { readAirports, type AirportFile } from './airport'
 import {
   ADAPTATION_ENDPOINTS,
   ADAPTATION_FILES,
   NO_FILE_MESSAGE,
   NOT_ALLOWED_MESSAGE,
+  TOO_LARGE_MESSAGE,
+  UPLOAD_LIMIT_BYTES,
   type AdaptationFileKey,
   type AdaptationReport,
   type RecordReport,
@@ -23,7 +27,7 @@ import { NotThatFile, textChunks } from './xml'
  * `editedSinceUpload` false itself, so a record the upload wrote ends unmarked.
  */
 
-type Parsed = { accriteria?: AcCriteriaFile }
+type Parsed = { airport?: AirportFile; accriteria?: AcCriteriaFile }
 
 /** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
 const context = { [ADAPTATION_UPLOAD]: true }
@@ -35,11 +39,15 @@ async function readFiles(form: FormData): Promise<Parsed> {
     return entry instanceof Blob && entry.size > 0 ? [{ key, name, blob: entry }] : []
   })
   if (chosen.length === 0) throw new APIError(NO_FILE_MESSAGE, 400)
+  if (chosen.some(({ blob }) => blob.size > UPLOAD_LIMIT_BYTES)) {
+    throw new APIError(TOO_LARGE_MESSAGE, 413)
+  }
 
   const parsed: Parsed = {}
   const faults: { path: string; message: string }[] = []
   for (const { key, name, blob } of chosen) {
     try {
+      if (key === 'airport') parsed.airport = await readAirports(textChunks(blob))
       if (key === 'accriteria') parsed.accriteria = await readAcCriteria(textChunks(blob))
     } catch (error) {
       if (!(error instanceof NotThatFile)) throw error
@@ -73,10 +81,12 @@ async function writeAircraftClasses(
     ...as,
   })
   const byCode = new Map(stored.map((doc) => [doc.code, doc]))
+  const added: string[] = []
+  const unchanged: string[] = []
   const report: RecordReport = {
-    added: [],
+    added,
     changed: [],
-    unchanged: [],
+    unchanged,
     editedByHand: [],
     skipped: file.skipped,
   }
@@ -84,7 +94,7 @@ async function writeAircraftClasses(
   for (const { code, types } of file.classes) {
     const existing = byCode.get(code)
     if (!existing) {
-      report.added.push(code)
+      added.push(code)
       if (!dryRun) {
         await req.payload.create({
           collection: 'aircraft-classes',
@@ -95,7 +105,7 @@ async function writeAircraftClasses(
       continue
     }
     const same = sameTypes(existing.types, types)
-    if (same) report.unchanged.push(code)
+    if (same) unchanged.push(code)
     else {
       report.changed.push(code)
       if (existing.editedSinceUpload) report.editedByHand.push(code)
@@ -109,6 +119,97 @@ async function writeAircraftClasses(
       })
     }
   }
+  return report
+}
+
+/** Coordinates are stored to six places; two values within a hair of each other are the same. */
+const sameDegrees = (stored: number | null | undefined, given: number) =>
+  stored != null && Math.abs(stored - given) < 1e-7
+
+/**
+ * The airports (routing decisions 0003, 0004). Kept: the file's records owned by `ZID`, and any
+ * whose identifier is already an airport here (which includes every airport a route points at);
+ * the rest are skipped and counted. Matched on the identifier against `icao` or `faa`. A new
+ * airport is created; an existing one has its identifier (the one the file gives), coordinates and
+ * owning centre replaced and everything else kept. No airport is deleted. Only the kept records'
+ * identifiers are compared with the stored airports, which are all read at once.
+ */
+async function writeAirports(
+  req: PayloadRequest,
+  file: AirportFile,
+  dryRun: boolean,
+): Promise<RecordReport> {
+  const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
+  const { docs: stored } = await req.payload.find({
+    collection: 'airports',
+    pagination: false,
+    select: {
+      icao: true,
+      faa: true,
+      latitude: true,
+      longitude: true,
+      artcc: true,
+      editedSinceUpload: true,
+    },
+    ...as,
+  })
+  const byIdentifier = new Map<string, (typeof stored)[number]>()
+  for (const doc of stored) {
+    if (doc.faa) byIdentifier.set(doc.faa, doc)
+    if (doc.icao) byIdentifier.set(doc.icao, doc)
+  }
+
+  const report: RecordReport = { added: 0, changed: [], unchanged: 0, editedByHand: [], skipped: 0 }
+  let added = 0
+  let unchanged = 0
+  for (const record of file.airports) {
+    const existing = byIdentifier.get(record.id)
+    if (!existing && record.artcc !== 'ZID') {
+      report.skipped += 1
+      continue
+    }
+    const identifier = record.isIcao ? { icao: record.id } : { faa: record.id }
+    const given = {
+      ...identifier,
+      artcc: record.artcc,
+      // A coordinate the file doesn't give readably is left as it is.
+      ...(record.latitude !== null && { latitude: record.latitude }),
+      ...(record.longitude !== null && { longitude: record.longitude }),
+    }
+
+    if (!existing) {
+      added += 1
+      if (!dryRun) {
+        await req.payload.create({
+          collection: 'airports',
+          data: { ...given, editedSinceUpload: false },
+          ...as,
+        })
+      }
+      continue
+    }
+
+    const same =
+      (record.isIcao ? existing.icao : existing.faa) === record.id &&
+      (existing.artcc ?? null) === record.artcc &&
+      (record.latitude === null || sameDegrees(existing.latitude, record.latitude)) &&
+      (record.longitude === null || sameDegrees(existing.longitude, record.longitude))
+    if (same) unchanged += 1
+    else {
+      report.changed.push(airportCode(existing))
+      if (existing.editedSinceUpload) report.editedByHand.push(airportCode(existing))
+    }
+    if (!dryRun && (!same || existing.editedSinceUpload)) {
+      await req.payload.update({
+        collection: 'airports',
+        id: existing.id,
+        data: { ...given, editedSinceUpload: false },
+        ...as,
+      })
+    }
+  }
+  report.added = added
+  report.unchanged = unchanged
   return report
 }
 
@@ -144,11 +245,23 @@ export async function adaptationUpload(
   if (!mayActAs(req.user as RoleHolder, ROUTING_EDITOR)) {
     throw new APIError(NOT_ALLOWED_MESSAGE, 403)
   }
+  // The limit is ours: Payload sets none for a custom endpoint. A request that names its size is
+  // refused before it is read; one that doesn't is refused by the size of each file.
+  if (Number(req.headers.get('content-length')) > UPLOAD_LIMIT_BYTES) {
+    throw new APIError(TOO_LARGE_MESSAGE, 413)
+  }
   const form = await req.formData?.().catch(() => null)
   if (!form) throw new APIError(NO_FILE_MESSAGE, 400)
 
   const parsed = await readFiles(form)
   const result: AdaptationReport = { dryRun, files: {} }
+  if (parsed.airport) {
+    result.files.airport = {
+      release: parsed.airport.release,
+      records: await writeAirports(req, parsed.airport, dryRun),
+    }
+    if (!dryRun) await recordRelease(req, 'airport', parsed.airport.release)
+  }
   if (parsed.accriteria) {
     result.files.accriteria = {
       release: parsed.accriteria.release,
