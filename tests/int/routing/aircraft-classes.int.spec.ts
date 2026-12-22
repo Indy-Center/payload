@@ -21,6 +21,18 @@ async function account(email: string, roles: User['roles'] = []): Promise<User> 
 
 const as = (user: User) => ({ user, overrideAccess: false })
 
+const NOT_ALLOWED = 'You are not allowed to perform this action.'
+
+async function forbidden(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise
+  } catch (error) {
+    if (error instanceof Forbidden) return error.message
+    throw error
+  }
+  throw new Error('Expected the request to be refused')
+}
+
 beforeEach(async () => {
   await resetDatabase(payload)
   editor = await account('editor@example.com', ['routing:editor'])
@@ -48,7 +60,7 @@ describe('who may use aircraft classes', () => {
   it('refuses a user with no role each of them', async () => {
     const made = await create({ code: 'XJET' })
     const refused = async (promise: Promise<unknown>) => {
-      await expect(promise).rejects.toBeInstanceOf(Forbidden)
+      expect(await forbidden(promise)).toBe(NOT_ALLOWED)
     }
     await refused(create({ code: 'XTWO' }, noRole))
     await refused(payload.findByID({ collection: 'aircraft-classes', id: made.id, ...as(noRole) }))
@@ -64,9 +76,9 @@ describe('who may use aircraft classes', () => {
   })
 
   it('refuses a visitor who is not signed in', async () => {
-    await expect(
-      payload.find({ collection: 'aircraft-classes', overrideAccess: false }),
-    ).rejects.toBeInstanceOf(Forbidden)
+    expect(
+      await forbidden(payload.find({ collection: 'aircraft-classes', overrideAccess: false })),
+    ).toBe(NOT_ALLOWED)
   })
 })
 
@@ -95,7 +107,7 @@ describe('an aircraft class code', () => {
 
   it('is not shared by two classes, whatever the case', async () => {
     await create({ code: 'XJET' })
-    await expect(create({ code: 'xjet' })).rejects.toThrow()
+    expect(await invalid(create({ code: 'xjet' }))).toEqual(['Value must be unique'])
   })
 })
 

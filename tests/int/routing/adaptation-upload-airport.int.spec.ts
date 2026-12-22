@@ -233,6 +233,9 @@ describe('uploading Airport.xml', () => {
     const refused = await upload({ airport: 'airport-first.xml' }, noRole)
 
     expect(refused.status).toBe(403)
+    expect(refused.body).toEqual({
+      errors: [{ message: 'Only a routing editor may upload adaptation data.' }],
+    })
     expect(await airports()).toEqual([])
   })
 })

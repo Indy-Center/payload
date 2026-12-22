@@ -24,6 +24,18 @@ async function account(email: string, roles: User['roles'] = []): Promise<User> 
 
 const as = (user: User) => ({ user, overrideAccess: false })
 
+const NOT_ALLOWED = 'You are not allowed to perform this action.'
+
+async function forbidden(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise
+  } catch (error) {
+    if (error instanceof Forbidden) return error.message
+    throw error
+  }
+  throw new Error('Expected the request to be refused')
+}
+
 beforeEach(async () => {
   await resetDatabase(payload)
   editor = await account('editor@example.com', ['routing:editor'])
@@ -48,7 +60,7 @@ describe('who may use routes', () => {
   it('refuses a user with no role each of them', async () => {
     const made = await create()
     const refused = async (promise: Promise<unknown>) => {
-      await expect(promise).rejects.toBeInstanceOf(Forbidden)
+      expect(await forbidden(promise)).toBe(NOT_ALLOWED)
     }
     await refused(create({}, noRole))
     await refused(payload.findByID({ collection: 'routes', id: made.id, ...as(noRole) }))
@@ -60,9 +72,9 @@ describe('who may use routes', () => {
   })
 
   it('refuses a visitor who is not signed in', async () => {
-    await expect(
-      payload.find({ collection: 'routes', overrideAccess: false }),
-    ).rejects.toBeInstanceOf(Forbidden)
+    expect(await forbidden(payload.find({ collection: 'routes', overrideAccess: false }))).toBe(
+      NOT_ALLOWED,
+    )
   })
 
   it('lets a routing editor edit and delete one', async () => {
@@ -219,7 +231,9 @@ describe('the refusals', () => {
   })
 
   it('refuses a navigation criteria that is not one of the three', async () => {
-    await expect(create({ navRequirements: [{ criteria: 'other' }] })).rejects.toThrow()
+    expect(await invalid(create({ navRequirements: [{ criteria: 'other' }] }))).toEqual([
+      'This field has an invalid selection.',
+    ])
   })
 
   it('refuses a permanent route with no order', async () => {
@@ -238,13 +252,15 @@ describe('the refusals', () => {
       data: route({ source: 'adar', adarId: 'X-1' }) as never,
       overrideAccess: true,
     })
-    await expect(
-      payload.create({
-        collection: 'routes',
-        data: route({ source: 'adar', adarId: 'X-1' }) as never,
-        overrideAccess: true,
-      }),
-    ).rejects.toThrow()
+    expect(
+      await invalid(
+        payload.create({
+          collection: 'routes',
+          data: route({ source: 'adar', adarId: 'X-1' }) as never,
+          overrideAccess: true,
+        }),
+      ),
+    ).toEqual(['Value must be unique'])
   })
 })
 

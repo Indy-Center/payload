@@ -195,7 +195,9 @@ describe('checking and uploading ACCriteria.xml', () => {
   })
 
   it('skips other facilities’ classes, NATALL, NATNONE and a class with only a carrier filter', async () => {
-    await upload('accriteria-first.xml')
+    const uploaded = await upload('accriteria-first.xml')
+    expect(uploaded.status).toBe(200)
+    expect(uploaded.body.files.accriteria.records.skipped).toBe(4)
     const codes = (await classes()).map(({ code }) => code)
     for (const skipped of ['NATALL', 'NATNONE', 'NATC', 'XXJETS']) {
       expect(codes).not.toContain(skipped)
