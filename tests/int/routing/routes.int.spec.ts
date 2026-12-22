@@ -166,7 +166,7 @@ describe('a manual route', () => {
 
 describe('the refusals', () => {
   const routeStringMessage =
-    'A route string is written in ADAR’s dotted form, such as ..OWEBO..NUSMM.ANTHM5., using letters, digits, dots, / and +.'
+    "A route string is written in ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5., using letters, digits, dots, / and +."
 
   it.each(['', 'AB CD', 'AB-CD', 'AB_CD', 'A'.repeat(98)])(
     'refuses the route string %j',

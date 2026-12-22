@@ -133,7 +133,7 @@ export const Routes: CollectionConfig = {
       required: true,
       hooks: { beforeValidate: [({ value }) => routeStringValue(value)] },
       validate: (value: string | null | undefined) => routeStringProblem(value),
-      admin: { description: 'In ADAR’s dotted form, such as ..OWEBO..NUSMM.ANTHM5.' },
+      admin: { description: "In ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5." },
     },
     {
       name: 'departures',

@@ -6,7 +6,7 @@ export const ROUTE_STRING_PATTERN = /^[A-Z0-9./+]{1,97}$/
 export const MAX_ALTITUDE = 99900
 
 export const ROUTE_STRING_MESSAGE =
-  'A route string is written in ADAR’s dotted form, such as ..OWEBO..NUSMM.ANTHM5., using letters, digits, dots, / and +.'
+  "A route string is written in ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5., using letters, digits, dots, / and +."
 export const DEPARTURE_MESSAGE = 'Give the route at least one departure airport.'
 export const ARRIVAL_MESSAGE = 'Give the route at least one arrival airport.'
 export const ALTITUDE_MESSAGE = 'Altitudes are between 0 and 99,900 feet.'

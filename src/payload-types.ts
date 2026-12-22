@@ -965,7 +965,7 @@ export interface Route {
   adarId?: string | null;
   publicId?: string | null;
   /**
-   * In ADAR’s dotted form, such as ..OWEBO..NUSMM.ANTHM5.
+   * In ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5.
    */
   routeString: string;
   departures: (string | Airport)[];
