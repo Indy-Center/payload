@@ -201,6 +201,55 @@ describe('the lookup after an upload', () => {
   })
 })
 
+describe('a lookup that fails after the upload has committed', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const failures = [
+    [
+      'reading the airports',
+      () => {
+        const find = payload.find.bind(payload)
+        // The lookup is the one read that selects `iata`; the upload's own reads don't.
+        vi.spyOn(payload, 'find').mockImplementation(((args: { select?: { iata?: boolean } }) => {
+          if (args.select?.iata) throw new Error('The database went away.')
+          return find(args as never)
+        }) as never)
+      },
+    ],
+    [
+      'writing an airport',
+      () => {
+        vi.spyOn(payload, 'update').mockRejectedValue(new Error('The database went away.'))
+      },
+    ],
+  ] as const
+
+  it.each(failures)(
+    'is logged and reported as a failed fetch, not an error, when %s',
+    async (_, breakLookup) => {
+      stubList(listOf([{ ident: 'KCMH', name: 'Made-Up Columbus', icao: 'KCMH' }]))
+      breakLookup()
+      const logged = vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+
+      const answer = await upload()
+
+      expect(answer.status).toBe(200)
+      expect(answer.body.details).toMatchObject({
+        fetched: false,
+        message: FETCH_FAILED_MESSAGE,
+        filled: 0,
+        skipped: [],
+      })
+      expect(answer.body.files.airport.records.added).toBe(3)
+      expect(logged).toHaveBeenCalledTimes(1)
+      vi.restoreAllMocks()
+      expect(await allAirports()).toHaveLength(3)
+    },
+  )
+})
+
 describe('the lookup leaves the edited mark as it was', () => {
   it.each([true, false])('when it is %s', async (edited) => {
     stubList(listOf([]))

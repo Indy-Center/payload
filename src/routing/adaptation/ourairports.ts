@@ -126,6 +126,26 @@ function candidateFill(airport: Partial<Record<Field, string | null>>, row: Row)
 }
 
 /**
+ * The lookup that follows a committed upload: whatever goes wrong in it is logged and reported as a
+ * list that couldn't be fetched, so the upload's own answer stands (routing 0004). The count of
+ * airports without a name isn't known then, and the screen doesn't show it beside the message.
+ */
+export async function fillAirportDetailsAfterUpload(req: PayloadRequest): Promise<DetailsReport> {
+  try {
+    return await fillAirportDetails(req)
+  } catch (error) {
+    req.payload.logger.error({ err: error }, 'The OurAirports lookup after an upload failed.')
+    return {
+      fetched: false,
+      message: FETCH_FAILED_MESSAGE,
+      filled: 0,
+      missingName: 0,
+      skipped: [],
+    }
+  }
+}
+
+/**
  * Fills the airports' empty details from OurAirports and reports how many airports were filled and
  * how many still lack a name. The writes go through Payload with hooks, so an airport's stored code
  * follows a new identifier, and carry the upload's context flag with no `editedSinceUpload` in

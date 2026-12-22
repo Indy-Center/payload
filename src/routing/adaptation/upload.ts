@@ -21,7 +21,7 @@ import {
   type RecordReport,
   type Release,
 } from './form'
-import { fillAirportDetails } from './ourairports'
+import { fillAirportDetails, fillAirportDetailsAfterUpload } from './ourairports'
 import { NotThatFile, textChunks } from './xml'
 
 /**
@@ -337,7 +337,7 @@ export const adaptationEndpoints: Endpoint[] = [
     handler: (req) =>
       answer(async () => {
         const report = await inTransaction(req, () => adaptationUpload(req, { dryRun: false }))
-        if (report.files.airport) report.details = await fillAirportDetails(req)
+        if (report.files.airport) report.details = await fillAirportDetailsAfterUpload(req)
         return report
       }),
   },
