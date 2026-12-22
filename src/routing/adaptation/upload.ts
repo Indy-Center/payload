@@ -265,8 +265,9 @@ export async function adaptationUpload(
   if (!form) throw new APIError(NO_FILE_MESSAGE, 400)
 
   const parsed = await readFiles(form)
-  // The airports the ADAR file names are read before the airports are filtered (spec, "Reading
-  // the files"); its faults are all found before anything is written.
+  // The airports the ADAR file names are read before the airports are filtered, because the
+  // airports upload keeps any airport a route names (routing 0003); its faults are all found
+  // before anything is written.
   const named = parsed.adar?.airportIds ?? new Set<string>()
   if (parsed.adar) {
     await refuseAdarFaults(req, parsed.adar, new Set(parsed.accriteria?.classes.map((c) => c.code)))

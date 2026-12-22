@@ -53,7 +53,10 @@ export type AdarFile = {
   records: AdarRecord[]
   /** Every fault the file shows on its own; the upload is refused if there is one. */
   faults: AdarFault[]
-  /** Every airport the file names, read before any filtering (spec, "Reading the files"). */
+  /**
+   * Every airport the file names, read before any filtering: the airports upload keeps any airport
+   * a route names (routing 0003).
+   */
   airportIds: Set<string>
 }
 

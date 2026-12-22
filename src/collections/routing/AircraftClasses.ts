@@ -6,7 +6,7 @@ import { codeProblem, normaliseTypes, typesProblem, upperCase } from '@/routing/
 
 /**
  * A group of aircraft types a route is valid for (routing decision 0002), edited by hand or filled
- * from an upload. Nothing serves classes yet.
+ * from an upload. The public aircraft-classes read serves each one's code, label and types.
  */
 export const AircraftClasses: CollectionConfig = {
   slug: 'aircraft-classes',
