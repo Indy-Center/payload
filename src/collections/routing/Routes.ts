@@ -7,6 +7,7 @@ import type {
   TextFieldSingleValidation,
 } from 'payload'
 import { routingAccess } from '@/routing/access'
+import { markEdited } from '@/routing/edited-since-upload'
 import {
   ARRIVAL_MESSAGE,
   DEPARTURE_MESSAGE,
@@ -23,6 +24,9 @@ import {
   routeStringValue,
   type EventParts,
 } from '@/routing/route'
+
+const NOT_AN_EDIT = ['adminComment', 'editedSinceUpload', 'id', 'createdAt', 'updatedAt']
+const countsAsEdit = (field: string) => !NOT_AN_EDIT.includes(field)
 
 type Sibling = { lowerAltitude?: number | null; upperAltitude?: number | null; event?: EventParts }
 
@@ -57,6 +61,15 @@ export const Routes: CollectionConfig = {
     group: 'Routing',
   },
   access: routingAccess,
+  hooks: {
+    // Only an `adar` route is overwritten by the next upload; the admin comment survives it.
+    beforeChange: [
+      ({ data, originalDoc, operation, context }) =>
+        originalDoc?.source === 'adar'
+          ? markEdited({ data, originalDoc, operation, context, counts: countsAsEdit })
+          : data,
+    ],
+  },
   fields: [
     {
       name: 'adarNote',

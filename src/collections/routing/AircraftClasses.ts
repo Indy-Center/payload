@@ -1,5 +1,7 @@
+import { APIError } from 'payload'
 import type { CollectionConfig } from 'payload'
 import { routingAccess } from '@/routing/access'
+import { markEdited, routesUsing, usedMessage } from '@/routing/edited-since-upload'
 import { codeProblem, normaliseTypes, typesProblem, upperCase } from '@/routing/aircraft-class'
 
 /**
@@ -14,6 +16,25 @@ export const AircraftClasses: CollectionConfig = {
     group: 'Routing',
   },
   access: routingAccess,
+  hooks: {
+    beforeChange: [
+      ({ data, originalDoc, operation, context }) =>
+        markEdited({ data, originalDoc, operation, context, counts: ['types'] }),
+    ],
+    beforeDelete: [
+      async ({ id, req }) => {
+        const found = await req.payload.findByID({
+          collection: 'aircraft-classes',
+          id,
+          depth: 0,
+          req,
+          overrideAccess: true,
+        })
+        const used = await routesUsing(req, { aircraftClasses: { equals: id } })
+        if (used > 0) throw new APIError(usedMessage(found.code, used), 400, undefined, true)
+      },
+    ],
+  },
   fields: [
     {
       name: 'code',

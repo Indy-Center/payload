@@ -1,6 +1,11 @@
+import { APIError } from 'payload'
 import type { CollectionConfig, TextField, TextFieldSingleValidation } from 'payload'
 import { airportCode } from '@/routing/airport'
 import { routingAccess } from '@/routing/access'
+import { markEdited, routesUsing, usedMessage } from '@/routing/edited-since-upload'
+
+/** The fields an upload fills in; editing one marks the airport (routing decision 0004). */
+const UPLOADED_FIELDS = ['icao', 'faa', 'latitude', 'longitude', 'artcc']
 
 const NEEDS_A_CODE = 'Give the airport an ICAO or an FAA identifier.'
 
@@ -42,6 +47,28 @@ export const Airports: CollectionConfig = {
     group: 'Routing',
   },
   access: routingAccess,
+  hooks: {
+    beforeChange: [
+      ({ data, originalDoc, operation, context }) =>
+        markEdited({ data, originalDoc, operation, context, counts: UPLOADED_FIELDS }),
+    ],
+    beforeDelete: [
+      async ({ id, req }) => {
+        const airport = await req.payload.findByID({
+          collection: 'airports',
+          id,
+          depth: 0,
+          req,
+          overrideAccess: true,
+        })
+        const used = await routesUsing(req, {
+          or: [{ departures: { equals: id } }, { arrivals: { equals: id } }],
+        })
+        if (used > 0)
+          throw new APIError(usedMessage(airportCode(airport), used), 400, undefined, true)
+      },
+    ],
+  },
   fields: [
     // The airport's title in the admin, kept in step with its identifiers on every save.
     {
