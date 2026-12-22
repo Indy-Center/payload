@@ -225,6 +225,7 @@ export const Routes: CollectionConfig = {
     },
     {
       name: 'editedSinceUpload',
+      label: 'Edited since upload',
       type: 'checkbox',
       defaultValue: false,
       admin: { readOnly: true },

@@ -15,6 +15,7 @@ const identifier = (
   extra: Pick<TextField, 'admin'> & { validate?: TextFieldSingleValidation } = {},
 ): TextField => ({
   name,
+  label: name.toUpperCase(),
   type: 'text',
   unique: true,
   index: true,
@@ -117,6 +118,7 @@ export const Airports: CollectionConfig = {
     { name: 'logo', type: 'upload', relationTo: 'media' },
     {
       name: 'editedSinceUpload',
+      label: 'Edited since upload',
       type: 'checkbox',
       defaultValue: false,
       admin: { readOnly: true },
