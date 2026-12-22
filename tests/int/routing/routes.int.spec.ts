@@ -109,6 +109,41 @@ describe('a manual route', () => {
     expect(updated.publicId).toBe(made.publicId)
   })
 
+  it('ignores a public id sent on create', async () => {
+    const made = await create({ publicId: 'chosen-by-the-editor' })
+    expect(made.publicId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(made.publicId).not.toBe('chosen-by-the-editor')
+  })
+
+  it('keeps its public id when an edit sends another', async () => {
+    const made = await create()
+    const updated = await payload.update({
+      collection: 'routes',
+      id: made.id,
+      data: { publicId: 'chosen-by-the-editor' } as never,
+      ...as(editor),
+    })
+    expect(updated.publicId).toBe(made.publicId)
+    const stored = await payload.findByID({ collection: 'routes', id: made.id, ...as(editor) })
+    expect(stored.publicId).toBe(made.publicId)
+  })
+
+  it('does not mark an ADAR route edited for a public id sent alone', async () => {
+    const made = await payload.create({
+      collection: 'routes',
+      data: route({ source: 'adar', adarId: 'X-3' }) as never,
+      overrideAccess: true,
+    })
+    const updated = await payload.update({
+      collection: 'routes',
+      id: made.id,
+      data: { publicId: 'chosen-by-the-editor' } as never,
+      ...as(editor),
+    })
+    expect(updated.publicId).toBe(made.publicId)
+    expect(updated.editedSinceUpload).toBe(false)
+  })
+
   it('saves the route string in upper-case', async () => {
     expect((await create({ routeString: ' ..owebo..nusmm.anthm5. ' })).routeString).toBe(
       '..OWEBO..NUSMM.ANTHM5.',

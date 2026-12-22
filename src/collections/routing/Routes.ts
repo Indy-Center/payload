@@ -25,7 +25,14 @@ import {
   type EventParts,
 } from '@/routing/route'
 
-const NOT_AN_EDIT = ['adminComment', 'editedSinceUpload', 'id', 'createdAt', 'updatedAt']
+const NOT_AN_EDIT = [
+  'adminComment',
+  'editedSinceUpload',
+  'publicId',
+  'id',
+  'createdAt',
+  'updatedAt',
+]
 const countsAsEdit = (field: string) => !NOT_AN_EDIT.includes(field)
 
 type Sibling = { lowerAltitude?: number | null; upperAltitude?: number | null; event?: EventParts }
@@ -114,7 +121,9 @@ export const Routes: CollectionConfig = {
       admin: { hidden: true },
       hooks: {
         beforeChange: [
-          ({ value, operation }) => (operation === 'create' && !value ? randomUUID() : value),
+          // Made on create whatever was sent, and never changed after (routing 0008).
+          ({ value, previousValue, operation }) =>
+            operation === 'create' ? randomUUID() : (previousValue ?? value),
         ],
       },
     },
