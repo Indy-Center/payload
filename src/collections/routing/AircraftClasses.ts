@@ -2,11 +2,18 @@ import { APIError } from 'payload'
 import type { CollectionConfig } from 'payload'
 import { routingAccess } from '@/routing/access'
 import { markEdited, routesUsing, usedMessage } from '@/routing/edited-since-upload'
-import { codeProblem, normaliseTypes, typesProblem, upperCase } from '@/routing/aircraft-class'
+import {
+  carriersProblem,
+  codeProblem,
+  normaliseTypes,
+  typesProblem,
+  upperCase,
+} from '@/routing/aircraft-class'
 
 /**
- * A group of aircraft types a route is valid for (routing decision 0002), edited by hand or filled
- * from an upload. The public aircraft-classes read serves each one's code, label and types.
+ * A group of aircraft types, or of carriers, a route is valid for (routing decisions 0002, 0009),
+ * edited by hand or filled from an upload. The public aircraft-classes read serves each one's code,
+ * label, types and carriers.
  */
 export const AircraftClasses: CollectionConfig = {
   slug: 'aircraft-classes',
@@ -19,7 +26,7 @@ export const AircraftClasses: CollectionConfig = {
   hooks: {
     beforeChange: [
       ({ data, originalDoc, operation, context }) =>
-        markEdited({ data, originalDoc, operation, context, counts: ['types'] }),
+        markEdited({ data, originalDoc, operation, context, counts: ['types', 'carriers'] }),
     ],
     beforeDelete: [
       async ({ id, req }) => {
@@ -60,6 +67,17 @@ export const AircraftClasses: CollectionConfig = {
       validate: (value: unknown) => typesProblem(value as string[] | null | undefined),
       admin: {
         description: 'ICAO aircraft types, two to four letters or digits, such as B738.',
+      },
+    },
+    {
+      name: 'carriers',
+      type: 'text',
+      hasMany: true,
+      hooks: { beforeValidate: [({ value }) => normaliseTypes(value)] },
+      validate: (value: unknown) => carriersProblem(value as string[] | null | undefined),
+      admin: {
+        description:
+          'Three-letter airline codes, such as DAL. A flight fits the class by its type or by its carrier.',
       },
     },
     {

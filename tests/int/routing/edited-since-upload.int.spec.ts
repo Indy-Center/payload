@@ -161,6 +161,16 @@ describe('an aircraft class edited since an upload', () => {
     expect(await edited('aircraft-classes', jets)).toBe(true)
   })
 
+  it('is marked by a change to its carriers', async () => {
+    await payload.update({
+      collection: 'aircraft-classes',
+      id: jets,
+      data: { carriers: ['QQA'] },
+      ...as(),
+    })
+    expect(await edited('aircraft-classes', jets)).toBe(true)
+  })
+
   it('is not marked by a change to its label, or one with the upload flag', async () => {
     await payload.update({
       collection: 'aircraft-classes',

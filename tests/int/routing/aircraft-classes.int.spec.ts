@@ -130,6 +130,17 @@ describe('an aircraft class types', () => {
     )
   })
 
+  it('sit beside carriers, upper-cased and de-duplicated the same way', async () => {
+    const made = await create({ code: 'XLINE', types: ['B738'], carriers: ['qqa', 'QQB', ' QQA '] })
+    expect(made).toMatchObject({ types: ['B738'], carriers: ['QQA', 'QQB'] })
+  })
+
+  it.each([['QQ'], ['QQAB'], ['Q1A'], ['']])('refuse a carrier %j', async (carrier) => {
+    expect(await invalid(create({ code: 'XLINE', carriers: ['QQA', carrier] }))).toContain(
+      'Carriers are three-letter airline codes, such as DAL.',
+    )
+  })
+
   it('accept a class with no types', async () => {
     expect((await create({ code: 'XJET' })).types ?? []).toEqual([])
   })

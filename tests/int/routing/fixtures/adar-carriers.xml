@@ -1,0 +1,26 @@
+<ADAR_Records xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"  xsi:noNamespaceSchemaLocation="ADAR.xsd">
+ <!-- ******************************************************** -->
+ <!-- Local SITE ID        : ZXX                               -->
+ <!-- Local Release Version: t304a304                          -->
+ <!-- Date                 : 03-12-2027 08:30:00               -->
+ <!-- ******************************************************** -->
+    <ADARRecord>
+      <ADAR_ID>TSTE</ADAR_ID>
+      <UpperAltitude>99900</UpperAltitude>
+      <LowerAltitude>0</LowerAltitude>
+      <Order>5</Order>
+      <ADARAutoRouteAlphas><RouteString>..ZZAAA..ZZBBB.</RouteString></ADARAutoRouteAlphas>
+      <ADARArrivalList><AirportID>KORD</AirportID></ADARArrivalList>
+      <ADARDepartureList><AirportID>KCMH</AirportID></ADARDepartureList>
+      <ADARACClassCriteriaList>
+        <AircraftClassCriteriaID>NATJ</AircraftClassCriteriaID>
+        <AircraftClassCriteriaFac>NAT</AircraftClassCriteriaFac>
+        <IsExcluded>false</IsExcluded>
+      </ADARACClassCriteriaList>
+      <ADARACClassCriteriaList>
+        <AircraftClassCriteriaID>XXLINES</AircraftClassCriteriaID>
+        <AircraftClassCriteriaFac>ZXX</AircraftClassCriteriaFac>
+        <IsExcluded>false</IsExcluded>
+      </ADARACClassCriteriaList>
+    </ADARRecord>
+</ADAR_Records>

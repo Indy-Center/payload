@@ -950,6 +950,10 @@ export interface AircraftClass {
    * ICAO aircraft types, two to four letters or digits, such as B738.
    */
   types?: string[] | null;
+  /**
+   * Three-letter airline codes, such as DAL. A flight fits the class by its type or by its carrier.
+   */
+  carriers?: string[] | null;
   editedSinceUpload?: boolean | null;
   updatedAt: string;
   createdAt: string;
@@ -1733,6 +1737,7 @@ export interface AircraftClassesSelect<T extends boolean = true> {
   code?: T;
   label?: T;
   types?: T;
+  carriers?: T;
   editedSinceUpload?: T;
   updatedAt?: T;
   createdAt?: T;

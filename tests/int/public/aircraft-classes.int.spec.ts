@@ -21,14 +21,19 @@ describe('GET /api/public/v1/aircraft-classes', () => {
       collection: 'aircraft-classes',
       data: { code: 'XJET', label: 'Example jets', types: ['B738', 'A320'] },
     })
+    await payload.create({
+      collection: 'aircraft-classes',
+      data: { code: 'XLINE', carriers: ['QQB', 'QQA'] },
+    })
     await payload.create({ collection: 'aircraft-classes', data: { code: 'XNONE' } })
 
     const { status, body } = await read()
 
     expect(status).toBe(200)
     expect(body).toEqual([
-      { code: 'XJET', label: 'Example jets', types: ['B738', 'A320'] },
-      { code: 'XNONE', label: '', types: [] },
+      { code: 'XJET', label: 'Example jets', types: ['B738', 'A320'], carriers: [] },
+      { code: 'XLINE', label: '', types: [], carriers: ['QQB', 'QQA'] },
+      { code: 'XNONE', label: '', types: [], carriers: [] },
     ])
   })
 

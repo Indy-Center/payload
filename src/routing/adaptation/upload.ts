@@ -4,7 +4,7 @@ import { inTransaction } from '@/courseware/edition-actions'
 import { ROUTING_EDITOR } from '@/routing/access'
 import { airportCode } from '@/routing/airport'
 import { ADAPTATION_UPLOAD } from '@/routing/edited-since-upload'
-import { readAcCriteria, type AcCriteriaFile } from './accriteria'
+import { keptClasses, readAcCriteria, type AcCriteriaFile, type KeptClasses } from './accriteria'
 import { readAdar, type AdarFile } from './adar'
 import { refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAirports, type AirportFile } from './airport'
@@ -63,19 +63,39 @@ async function readFiles(form: FormData): Promise<Parsed> {
   return parsed
 }
 
-const sorted = (types: readonly string[] | null | undefined) => [...(types ?? [])].sort()
-const sameTypes = (a: readonly string[] | null | undefined, b: readonly string[]) =>
+const sorted = (list: readonly string[] | null | undefined) => [...(list ?? [])].sort()
+const sameList = (a: readonly string[] | null | undefined, b: readonly string[]) =>
   JSON.stringify(sorted(a)) === JSON.stringify(sorted(b))
 
 /**
- * The national classes: matched on code, a new one created with an empty label, an existing one's
- * types replaced and its label kept (0002, 0004). No class is deleted, whether hand-added or
- * missing from the file. A class whose types are unchanged but which is marked as edited is
- * written too, to clear the marker.
+ * The classes of the file an upload keeps (routing 0009): the national ones, and any class an ADAR
+ * record of this upload names (`named`) or whose code is already a class in the CMS.
+ */
+async function classesToKeep(
+  req: PayloadRequest,
+  file: AcCriteriaFile,
+  named: readonly string[],
+): Promise<KeptClasses> {
+  const { docs } = await req.payload.find({
+    collection: 'aircraft-classes',
+    pagination: false,
+    depth: 0,
+    select: { code: true },
+    req,
+    overrideAccess: true,
+  })
+  return keptClasses(file, new Set([...named, ...docs.map((doc) => doc.code)]))
+}
+
+/**
+ * The kept classes: matched on code, a new one created with an empty label, an existing one's
+ * types and carriers replaced and its label kept (routing 0002, 0004, 0009). No class is deleted,
+ * whether hand-added or missing from the file. A class whose lists are unchanged but which is
+ * marked as edited is written too, to clear the marker.
  */
 async function writeAircraftClasses(
   req: PayloadRequest,
-  file: AcCriteriaFile,
+  file: KeptClasses,
   dryRun: boolean,
 ): Promise<RecordReport> {
   const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
@@ -96,20 +116,20 @@ async function writeAircraftClasses(
     skipped: file.skipped,
   }
 
-  for (const { code, types } of file.classes) {
+  for (const { code, types, carriers } of file.classes) {
     const existing = byCode.get(code)
     if (!existing) {
       added.push(code)
       if (!dryRun) {
         await req.payload.create({
           collection: 'aircraft-classes',
-          data: { code, label: '', types, editedSinceUpload: false },
+          data: { code, label: '', types, carriers, editedSinceUpload: false },
           ...as,
         })
       }
       continue
     }
-    const same = sameTypes(existing.types, types)
+    const same = sameList(existing.types, types) && sameList(existing.carriers, carriers)
     if (same) unchanged.push(code)
     else {
       report.changed.push(code)
@@ -119,7 +139,7 @@ async function writeAircraftClasses(
       await req.payload.update({
         collection: 'aircraft-classes',
         id: existing.id,
-        data: { types, editedSinceUpload: false },
+        data: { types, carriers, editedSinceUpload: false },
         ...as,
       })
     }
@@ -269,8 +289,18 @@ export async function adaptationUpload(
   // airports upload keeps any airport a route names (routing 0003); its faults are all found
   // before anything is written.
   const named = parsed.adar?.airportIds ?? new Set<string>()
+  const namedClasses = parsed.adar?.records.flatMap((record) => record.aircraftClasses) ?? []
+  const classes = parsed.accriteria && (await classesToKeep(req, parsed.accriteria, namedClasses))
   if (parsed.adar) {
-    await refuseAdarFaults(req, parsed.adar, new Set(parsed.accriteria?.classes.map((c) => c.code)))
+    await refuseAdarFaults(
+      req,
+      parsed.adar,
+      parsed.accriteria &&
+        classes && {
+          kept: new Set(classes.classes.map(({ code }) => code)),
+          defined: new Set(parsed.accriteria.defined.keys()),
+        },
+    )
   }
   const result: AdaptationReport = { dryRun, files: {} }
   if (parsed.airport) {
@@ -280,10 +310,10 @@ export async function adaptationUpload(
     }
     if (!dryRun) await recordRelease(req, 'airport', parsed.airport.release)
   }
-  if (parsed.accriteria) {
+  if (parsed.accriteria && classes) {
     result.files.accriteria = {
       release: parsed.accriteria.release,
-      records: await writeAircraftClasses(req, parsed.accriteria, dryRun),
+      records: await writeAircraftClasses(req, classes, dryRun),
     }
     if (!dryRun) await recordRelease(req, 'accriteria', parsed.accriteria.release)
   }

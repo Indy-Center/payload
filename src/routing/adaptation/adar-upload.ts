@@ -1,7 +1,14 @@
 import { ValidationError, type PayloadRequest } from 'payload'
 import type { Route } from '@/payload-types'
 import { ADAPTATION_UPLOAD, sameValue } from '@/routing/edited-since-upload'
-import { NO_ROUTES_MESSAGE, missingClassMessage, type AdarFile, type AdarRecord } from './adar'
+import {
+  NO_ROUTES_MESSAGE,
+  missingClassMessage,
+  undefinedClassMessage,
+  unsupportedClassMessage,
+  type AdarFile,
+  type AdarRecord,
+} from './adar'
 import type { RecordReport } from './form'
 
 /**
@@ -27,11 +34,17 @@ const ids = (list: readonly unknown[] | null | undefined): string[] =>
     )
     .sort()
 
-/** Every fault the file shows, with the classes the CMS lacks, or throws a refusal listing them. */
+/** The classes of the `ACCriteria.xml` sent with an ADAR file: those it defines, those kept. */
+export type ClassesInUpload = { kept: ReadonlySet<string>; defined: ReadonlySet<string> }
+
+/**
+ * Every fault the file shows, with the classes the CMS lacks, or throws a refusal listing them. A
+ * class is there if the CMS has it or the upload's `ACCriteria.xml` brings it (routing 0009).
+ */
 export async function refuseAdarFaults(
   req: PayloadRequest,
   file: AdarFile,
-  classesInUpload: ReadonlySet<string>,
+  classesInUpload: ClassesInUpload | undefined,
 ) {
   // A file with no records would remove every `adar` route, which no one sends it to do. Where it
   // has records that were only faulty, their faults say more than this does.
@@ -48,12 +61,20 @@ export async function refuseAdarFaults(
     req,
     overrideAccess: true,
   })
-  const have = new Set([...docs.map((doc) => doc.code), ...classesInUpload])
+  const have = new Set([...docs.map((doc) => doc.code), ...(classesInUpload?.kept ?? [])])
+  // A class the records name is asked for, so one the file defines and doesn't keep is one the
+  // CMS can't hold.
+  const lacking = !classesInUpload
+    ? missingClassMessage
+    : (id: string, code: string) =>
+        classesInUpload.defined.has(code)
+          ? unsupportedClassMessage(id, code)
+          : undefinedClassMessage(id, code)
   const faults = [...file.faults]
   for (const record of file.records) {
     for (const code of record.aircraftClasses) {
       if (!have.has(code)) {
-        faults.push({ index: record.index, message: missingClassMessage(record.adarId, code) })
+        faults.push({ index: record.index, message: lacking(record.adarId, code) })
       }
     }
   }
