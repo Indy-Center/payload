@@ -72,7 +72,11 @@ const ANY_AIRCRAFT = 'NATALL'
 
 export const missingRecordIdMessage = (index: number) => `Record ${index + 1} has no ADAR_ID.`
 export const missingClassMessage = (id: string, code: string) =>
-  `Record ${id} names aircraft class ${code}, which the CMS doesn't have. Upload ACCriteria.xml first, or with it.`
+  `Record ${id} names aircraft class ${code}, which the CMS doesn't have. Upload ACCriteria.xml in the same upload as ADAR.xml.`
+export const undefinedClassMessage = (id: string, code: string) =>
+  `Record ${id} names aircraft class ${code}, which the CMS doesn't have and that ACCriteria.xml doesn't define.`
+export const unsupportedClassMessage = (id: string, code: string) =>
+  `Record ${id} names aircraft class ${code}, which isn't a list of aircraft types or a list of carriers. Classes like that aren't supported yet.`
 export const excludedClassMessage = (id: string, code: string) =>
   `Record ${id} excludes aircraft class ${code}. Excluded classes aren't supported yet.`
 export const unknownCriteriaMessage = (id: string, criteria: string) =>

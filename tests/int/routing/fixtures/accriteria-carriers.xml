@@ -1,0 +1,48 @@
+<ACCriteria_Records xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"  xsi:noNamespaceSchemaLocation="ACCriteria.xsd">
+ <!-- ******************************************************** -->
+ <!-- Local SITE ID        : ZXX                               -->
+ <!-- Local Release Version: t103a103                          -->
+ <!-- Date                 : 03-12-2027 09:45:00               -->
+ <!-- ******************************************************** -->
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>NATJ</AircraftClassCriteriaID>
+      <OwningFacility>NAT</OwningFacility>
+      <ACCAircraftTypeFilter>
+        <AircraftType>A320</AircraftType>
+        <AircraftType>B738</AircraftType>
+      </ACCAircraftTypeFilter>
+    </AircraftClassCriteria>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>XXLINES</AircraftClassCriteriaID>
+      <OwningFacility>ZXX</OwningFacility>
+      <ACCCarrierIdFilter>
+        <CarrierId>QQA</CarrierId>
+        <CarrierId>QQB</CarrierId>
+        <CarrierId>QQA</CarrierId>
+      </ACCCarrierIdFilter>
+    </AircraftClassCriteria>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>XXPROPS</AircraftClassCriteriaID>
+      <OwningFacility>ZXX</OwningFacility>
+      <ACCAircraftTypeFilter>
+        <AircraftType>C172</AircraftType>
+      </ACCAircraftTypeFilter>
+    </AircraftClassCriteria>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>XXMIXED</AircraftClassCriteriaID>
+      <OwningFacility>ZXX</OwningFacility>
+      <ACCAircraftTypeFilter>
+        <AircraftType>B738</AircraftType>
+      </ACCAircraftTypeFilter>
+      <ACCCarrierIdFilter>
+        <CarrierId>QQA</CarrierId>
+      </ACCCarrierIdFilter>
+    </AircraftClassCriteria>
+    <AircraftClassCriteria>
+      <AircraftClassCriteriaID>XXENGINE</AircraftClassCriteriaID>
+      <OwningFacility>ZXX</OwningFacility>
+      <ACCEngineTypeFilter>
+        <EngineType>J</EngineType>
+      </ACCEngineTypeFilter>
+    </AircraftClassCriteria>
+</ACCriteria_Records>

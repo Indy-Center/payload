@@ -11,6 +11,11 @@ export type PublicAircraftClass = {
   label: string
   /** The ICAO aircraft types in the class. */
   types: string[]
+  /**
+   * The three-letter airline designators in the class (routing decision 0009). A flight fits the
+   * class if its type is in `types` or its airline is in `carriers`.
+   */
+  carriers: string[]
 }
 
 /** Every class. */
@@ -26,5 +31,6 @@ export async function aircraftClassesDocument(req: PayloadRequest): Promise<Publ
     code: aircraftClass.code,
     label: aircraftClass.label ?? '',
     types: aircraftClass.types ?? [],
+    carriers: aircraftClass.carriers ?? [],
   }))
 }
