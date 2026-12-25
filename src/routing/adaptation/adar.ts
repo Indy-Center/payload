@@ -61,14 +61,14 @@ export type AdarFile = {
 }
 
 /** The IERR criteria the file may name, as the Routes collection spells them (0005). */
-const IERR_CRITERIA: Record<string, (typeof NAV_CRITERIA)[number]> = {
+export const IERR_CRITERIA: Record<string, (typeof NAV_CRITERIA)[number]> = {
   'RNAV-DEPARTURE': 'rnav-departure',
   'RNAV-ARRIVAL': 'rnav-arrival',
   'POINT-TO-POINT': 'point-to-point',
 }
 
 /** Any class that means "any aircraft": it adds no class to a route (0002). */
-const ANY_AIRCRAFT = 'NATALL'
+export const ANY_AIRCRAFT = 'NATALL'
 
 export const missingRecordIdMessage = (index: number) => `Record ${index + 1} has no ADAR_ID.`
 export const missingClassMessage = (id: string, code: string) =>
@@ -85,10 +85,10 @@ export const NO_ROUTES_MESSAGE = 'That ADAR.xml has no routes in it. Nothing was
 export const repeatedIdMessage = (id: string) => `ADAR_ID ${id} appears twice.`
 
 /** A number from an element's text; NaN where it isn't one, null where there is none. */
-const numberOf = (text: string | null) => (text === null ? null : Number(text))
+export const numberOf = (text: string | null) => (text === null ? null : Number(text))
 
 /** The texts of every `AirportID` in every list of this name, upper-case and once each. */
-const airportsOf = (record: XmlElement, list: string) => [
+export const airportsOf = (record: XmlElement, list: string) => [
   ...new Set(
     record.children
       .filter((child) => child.name === list)

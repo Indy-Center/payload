@@ -1,6 +1,6 @@
 # Adaptation file fixtures
 
-These files follow the layout of ERAM's adaptation files so the upload can be tested. Airport codes, the positions of the real airports (some rounded; S12's is made up) and the example route string in the route-string message are public aeronautical data. Everything else in them (the `ADAR_ID`s, comments, releases, class contents, criteria ids and equipment groups) is invented, and none of it comes from real adaptation data, which is not published here. ICAO aircraft types are real names used as examples.
+These files follow the layout of ERAM's adaptation files so the upload can be tested. Airport codes, the positions of the real airports (some rounded; S12's is made up) and the example route string in the route-string message are public aeronautical data. Everything else in them (the `ADAR_ID`s and `ADR_ID`s, fixes, crossing lines, comments, releases, class contents, criteria ids and equipment groups) is invented, and none of it comes from real adaptation data, which is not published here. ICAO aircraft types are real names used as examples.
 
 - `accriteria-first.xml`: release `t101a101` of 2027-01-15. Three national classes with types (NATJ, NATK, NATP), and four skipped: `NATALL`, `NATNONE`, a national class with only a carrier filter (NATC), and another facility's class.
 - `accriteria-second.xml`: release `t102a102` of 2027-02-12. NATJ's types changed, NATK's the same, NATP left out.
@@ -13,4 +13,5 @@ These files follow the layout of ERAM's adaptation files so the upload can be te
 - `airport-second.xml`: release `t202a202` of 2027-02-12. KCMH's latitude moved, I69 the same.
 - `adar-first.xml`: release `t301a301` of 2027-01-15. Three routes among the airports and classes above: TSTA (class NATJ, RNAV-DEPARTURE, a comment), TSTB (`NATALL`, POINT-TO-POINT, arrives at KDAY) and TSTC (NATJ and NATK, no comment). The route strings are made up.
 - `adar-second.xml`: release `t302a302` of 2027-02-12, after the first. TSTA changed (route string, requirement, comment), TSTB left out, TSTC the same with its classes listed in another order, and TSTD added, leaving from XYZ, which no other fixture has.
+- `adr-first.xml`: release `t501a501` of 2027-01-15. Two ADRs with invented ids, fixes, regions, lines and coordinates: MADEUP1 (classes NATJ and NATK, RNAV-DEPARTURE, each kind of transition fix, a line with a route list and one without; the first line names KDAY and class XXONLYLINE, which no record does), and MADEUP2, which is silent (`NATALL`, no lines).
 - `adar-faults.xml`: one record for each way a file is refused: a class the CMS lacks (NATZ), an excluded class, an unknown IERR criteria, an `ADAR_ID` twice, and altitudes and a route string the Routes rules refuse.
