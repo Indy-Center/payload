@@ -1,9 +1,10 @@
 import { ValidationError, type PayloadRequest } from 'payload'
 import type { Adr } from '@/payload-types'
-import { ADAPTATION_UPLOAD, sameValue } from '@/routing/edited-since-upload'
+import { sameValue } from '@/routing/edited-since-upload'
 import {
   airportsNamed,
   classesNamed,
+  context,
   ids,
   lackingClassFaults,
   type ClassesInUpload,
@@ -18,8 +19,6 @@ import type { RecordReport } from './form'
  * Nothing points at an ADR. The collection refuses every write through access, so these are made
  * below it.
  */
-
-const context = { [ADAPTATION_UPLOAD]: true }
 
 const missingClassMessage = (id: string, code: string) =>
   `Record ${id} names aircraft class ${code}, which the CMS doesn't have. Upload ACCriteria.xml in the same upload as ADR.xml.`

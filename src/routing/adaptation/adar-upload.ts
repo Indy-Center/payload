@@ -20,7 +20,7 @@ import type { RecordReport } from './form'
  * `editedSinceUpload` false.
  */
 
-const context = { [ADAPTATION_UPLOAD]: true }
+export const context = { [ADAPTATION_UPLOAD]: true }
 
 export type Identifiers = Map<string, string>
 
