@@ -11,6 +11,7 @@ const LABELS: Record<(typeof RELEASE_KEYS)[number], string> = {
   adar: 'ADAR.xml',
   ierrcriteria: 'IERRCriteria.xml',
   adr: 'ADR.xml',
+  cdrs: 'codedswap_db.csv',
 }
 
 const releaseOf = (key: (typeof RELEASE_KEYS)[number]): Field => ({
