@@ -86,6 +86,7 @@ export interface Config {
     airports: Airport;
     'aircraft-classes': AircraftClass;
     routes: Route;
+    'nav-criteria': NavCriterion;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -117,6 +118,7 @@ export interface Config {
     airports: AirportsSelect<false> | AirportsSelect<true>;
     'aircraft-classes': AircraftClassesSelect<false> | AircraftClassesSelect<true>;
     routes: RoutesSelect<false> | RoutesSelect<true>;
+    'nav-criteria': NavCriteriaSelect<false> | NavCriteriaSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -1019,6 +1021,39 @@ export interface Route {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "nav-criteria".
+ */
+export interface NavCriterion {
+  id: string;
+  eramId: string;
+  group?: string | null;
+  /**
+   * Item 10a letters.
+   */
+  equipmentAnyOf?: string[] | null;
+  /**
+   * Item 10a letters.
+   */
+  equipmentAllOf?: string[] | null;
+  /**
+   * Item 10b codes, as the file writes them.
+   */
+  surveillanceAnyOf?: string[] | null;
+  qualificationJoin?: ('all' | 'any') | null;
+  qualifications?:
+    | {
+        navClass?: string | null;
+        phase?: string | null;
+        level?: number | null;
+        method?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1217,6 +1252,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'routes';
         value: string | Route;
+      } | null)
+    | ({
+        relationTo: 'nav-criteria';
+        value: string | NavCriterion;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -1780,6 +1819,29 @@ export interface RoutesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "nav-criteria_select".
+ */
+export interface NavCriteriaSelect<T extends boolean = true> {
+  eramId?: T;
+  group?: T;
+  equipmentAnyOf?: T;
+  equipmentAllOf?: T;
+  surveillanceAnyOf?: T;
+  qualificationJoin?: T;
+  qualifications?:
+    | T
+    | {
+        navClass?: T;
+        phase?: T;
+        level?: T;
+        method?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv_select".
  */
 export interface PayloadKvSelect<T extends boolean = true> {
@@ -1929,6 +1991,18 @@ export interface AdaptationDatum {
     uploadedAt?: string | null;
     uploadedBy?: (string | null) | User;
   };
+  ierrcriteria?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -1991,6 +2065,14 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         uploadedBy?: T;
       };
   adar?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  ierrcriteria?:
     | T
     | {
         releaseVersion?: T;

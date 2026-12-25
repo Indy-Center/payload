@@ -23,6 +23,7 @@ import { PartnerCategories } from './collections/partners/PartnerCategories'
 import { Partners } from './collections/partners/Partners'
 import { AircraftClasses } from './collections/routing/AircraftClasses'
 import { Airports } from './collections/routing/Airports'
+import { NavCriteria } from './collections/routing/NavCriteria'
 import { Routes } from './collections/routing/Routes'
 import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
@@ -88,6 +89,7 @@ export default buildConfig({
     Airports,
     AircraftClasses,
     Routes,
+    NavCriteria,
   ],
   globals: [TeacherResources, AdaptationData],
   endpoints: [
