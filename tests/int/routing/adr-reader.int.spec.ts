@@ -298,6 +298,11 @@ describe('what is refused in ADR.xml', () => {
       { lines: line({ distance: 'far' }) },
       [`Record FAKE1: ${WHOLE_NUMBER_MESSAGE}`],
     ],
+    [
+      'a line with no distance',
+      { lines: line().replace('<TransitionLineDistance>50</TransitionLineDistance>', '') },
+      [`Record FAKE1: ${WHOLE_NUMBER_MESSAGE}`],
+    ],
   ])('refuses %s', async (_, changes, messages) => {
     expect(await faultsOf(record(changes))).toEqual(messages)
   })

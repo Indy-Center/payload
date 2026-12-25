@@ -61,8 +61,12 @@ export type PublicAdr = {
 
 /**
  * Every ADR, narrowed by `departure` when given. A record whose altitudes no flight can be in is
- * served like any other (ict 0018). The upload, the only writer, always sets what the collection
- * leaves optional and the contract doesn't.
+ * served like any other (ict 0018).
+ *
+ * The collection leaves optional some fields the contract doesn't. The upload, the only writer,
+ * refuses a file that lacks a transition fix's kind or a line's distance, altitudes, applicability
+ * or point coordinates. A fix's name, a line's id and transition fix, and a listed route's type and
+ * id are not checked: they are served as stored, `''` where the file lacks one.
  */
 export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
   const departure = upper(req.query?.departure)
