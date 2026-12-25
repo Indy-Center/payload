@@ -54,15 +54,15 @@
     </IERRCriteriaRec>
     <IERRGroups>
       <GroupID>Q1</GroupID>
-      <OwningFacility>ZXX</OwningFacility>
-      <ICAOCommNavList>YZ</ICAOCommNavList>
-    </IERRGroups>
-    <IERRGroups>
-      <GroupID>Q1</GroupID>
       <OwningFacility>ZID</OwningFacility>
       <ICAOCommNavList>GIR</ICAOCommNavList>
       <CorequisiteICAOCommNavList>DF</CorequisiteICAOCommNavList>
       <ICAOSurvList>SBL</ICAOSurvList>
+    </IERRGroups>
+    <IERRGroups>
+      <GroupID>Q1</GroupID>
+      <OwningFacility>ZXX</OwningFacility>
+      <ICAOCommNavList>YZ</ICAOCommNavList>
     </IERRGroups>
     <IERRGroups>
       <GroupID>Q2</GroupID>

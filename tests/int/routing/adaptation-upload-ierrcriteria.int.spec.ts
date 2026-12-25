@@ -107,6 +107,9 @@ describe('checking and uploading IERRCriteria.xml', () => {
       },
     })
     expect(await stored()).toEqual([])
+    const before = await payload.findGlobal({ slug: 'adaptation-data' })
+    expect(before.ierrcriteria?.uploadedAt ?? null).toBeNull()
+    expect(before.ierrcriteria?.releaseVersion ?? null).toBeNull()
 
     const uploaded = await upload(fixture)
 
