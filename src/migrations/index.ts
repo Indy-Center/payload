@@ -42,6 +42,7 @@ import * as migration_20261221_234714_aircraft_classes from './20261221_234714_a
 import * as migration_20261222_002544_routes from './20261222_002544_routes';
 import * as migration_20261222_015200_adaptation_data from './20261222_015200_adaptation_data';
 import * as migration_20261225_203409_nav_criteria from './20261225_203409_nav_criteria';
+import * as migration_20261225_215127_adrs from './20261225_215127_adrs';
 
 export const migrations = [
   {
@@ -262,6 +263,11 @@ export const migrations = [
   {
     up: migration_20261225_203409_nav_criteria.up,
     down: migration_20261225_203409_nav_criteria.down,
-    name: '20261225_203409_nav_criteria'
+    name: '20261225_203409_nav_criteria',
+  },
+  {
+    up: migration_20261225_215127_adrs.up,
+    down: migration_20261225_215127_adrs.down,
+    name: '20261225_215127_adrs'
   },
 ];

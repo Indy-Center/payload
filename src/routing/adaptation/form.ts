@@ -36,7 +36,7 @@ export const TOO_LARGE_MESSAGE = 'That upload is larger than 40 MB.'
 export type AdaptationFileKey = (typeof ADAPTATION_FILES)[number]['key']
 
 /** The keys of every file the `adaptation-data` Global records a release for. */
-export const RELEASE_KEYS = ['accriteria', 'airport', 'adar', 'ierrcriteria'] as const
+export const RELEASE_KEYS = ['accriteria', 'airport', 'adar', 'ierrcriteria', 'adr'] as const
 
 export const NOT_ALLOWED_MESSAGE = 'Only a routing editor may upload adaptation data.'
 export const NO_FILE_MESSAGE = 'Choose at least one file.'

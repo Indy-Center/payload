@@ -21,6 +21,7 @@ import { Scenarios } from './collections/courseware/Scenarios'
 import { Positions } from './collections/courseware/Positions'
 import { PartnerCategories } from './collections/partners/PartnerCategories'
 import { Partners } from './collections/partners/Partners'
+import { Adrs } from './collections/routing/Adrs'
 import { AircraftClasses } from './collections/routing/AircraftClasses'
 import { Airports } from './collections/routing/Airports'
 import { NavCriteria } from './collections/routing/NavCriteria'
@@ -90,6 +91,7 @@ export default buildConfig({
     AircraftClasses,
     Routes,
     NavCriteria,
+    Adrs,
   ],
   globals: [TeacherResources, AdaptationData],
   endpoints: [
