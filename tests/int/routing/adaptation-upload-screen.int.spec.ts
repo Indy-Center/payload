@@ -69,6 +69,7 @@ describe('the current release', () => {
         { key: 'accriteria', name: 'ACCriteria.xml', ...never },
         { key: 'ierrcriteria', name: 'IERRCriteria.xml', ...never },
         { key: 'adar', name: 'ADAR.xml', ...never },
+        { key: 'adr', name: 'ADR.xml', ...never },
       ],
     })
   })
@@ -100,6 +101,7 @@ describe('the current release', () => {
         },
         { key: 'ierrcriteria', version: null },
         { key: 'adar', version: null },
+        { key: 'adr', version: null },
       ],
     })
     if (!('releases' in opening)) throw new Error('refused')

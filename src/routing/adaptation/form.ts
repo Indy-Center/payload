@@ -27,6 +27,7 @@ export const ADAPTATION_FILES = [
   { key: 'accriteria', name: 'ACCriteria.xml' },
   { key: 'ierrcriteria', name: 'IERRCriteria.xml' },
   { key: 'adar', name: 'ADAR.xml' },
+  { key: 'adr', name: 'ADR.xml' },
 ] as const
 
 /** The most one upload request may carry (the airports file alone is about 24 MB). */
@@ -63,8 +64,10 @@ export type RecordReport = {
 export type FileReport = {
   release: Release
   records: RecordReport
-  /** Airports ADAR.xml names that the CMS lacked, created with no details. */
+  /** Airports ADAR.xml or ADR.xml names that the CMS lacked, created with no details. */
   airportsCreated?: string[]
+  /** What the file holds that the reader should know of, a line each; absent where nothing. */
+  notes?: string[]
 }
 
 /** What the OurAirports lookup did, for an upload of Airport.xml and for Fill missing details. */

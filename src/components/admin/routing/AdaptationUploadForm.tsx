@@ -236,8 +236,15 @@ function FileReportView({
       {report.airportsCreated && report.airportsCreated.length > 0 && (
         <Codes label="Airports created with no details" codes={report.airportsCreated} />
       )}
-      {/* Every record of ADAR.xml is kept, so it has no count of skipped ones. */}
-      {name !== 'ADAR.xml' && <p>Skipped: {records.skipped}</p>}
+      {/* Every record of these two is kept, so they have no count of skipped ones. */}
+      {name !== 'ADAR.xml' && name !== 'ADR.xml' && <p>Skipped: {records.skipped}</p>}
+      {report.notes && report.notes.length > 0 && (
+        <ul>
+          {report.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

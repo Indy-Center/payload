@@ -8,6 +8,8 @@ import { ADAPTATION_UPLOAD } from '@/routing/edited-since-upload'
 import { keptClasses, readAcCriteria, type AcCriteriaFile, type KeptClasses } from './accriteria'
 import { readAdar, type AdarFile } from './adar'
 import { refuseAdarFaults, writeRoutes } from './adar-upload'
+import { readAdr, type AdrFile } from './adr'
+import { airportsOfRecords, refuseAdrFaults, writeAdrs } from './adr-upload'
 import { readAirports, type AirportFile } from './airport'
 import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
 import {
@@ -38,6 +40,7 @@ type Parsed = {
   accriteria?: AcCriteriaFile
   ierrcriteria?: IerrCriteriaFile
   adar?: AdarFile
+  adr?: AdrFile
 }
 
 /** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
@@ -62,6 +65,7 @@ async function readFiles(form: FormData): Promise<Parsed> {
       if (key === 'accriteria') parsed.accriteria = await readAcCriteria(textChunks(blob))
       if (key === 'ierrcriteria') parsed.ierrcriteria = await readIerrCriteria(textChunks(blob))
       if (key === 'adar') parsed.adar = await readAdar(textChunks(blob))
+      if (key === 'adr') parsed.adr = await readAdr(textChunks(blob))
     } catch (error) {
       if (!(error instanceof NotThatFile)) throw error
       faults.push({ path: name, message: error.message })
@@ -77,7 +81,7 @@ const sameList = (a: readonly string[] | null | undefined, b: readonly string[])
 
 /**
  * The classes of the file an upload keeps (routing 0009): the national ones, and any class an ADAR
- * record of this upload names (`named`) or whose code is already a class in the CMS.
+ * or ADR record of this upload names (`named`) or whose code is already a class in the CMS.
  */
 async function classesToKeep(
   req: PayloadRequest,
@@ -162,8 +166,8 @@ const sameDegrees = (stored: number | null | undefined, given: number) =>
 /**
  * The airports (routing decisions 0003, 0004). Kept: the file's records owned by `ZID`, and any
  * whose identifier is already an airport here (which includes every airport a route points at);
- * and any the ADAR file sent with it names (`named`, read before filtering); the rest are skipped
- * and counted. Matched on the identifier against `icao` or `faa`. A new
+ * and any the ADAR and ADR files sent with it name (`named`, read before filtering); the rest are
+ * skipped and counted. Matched on the identifier against `icao` or `faa`. A new
  * airport is created; an existing one has its identifier (the one the file gives), coordinates and
  * owning centre replaced and everything else kept. No airport is deleted. Only the kept records'
  * identifiers are compared with the stored airports, which are all read at once.
@@ -378,23 +382,24 @@ export async function adaptationUpload(
       errors: parsed.ierrcriteria.faults.map((message) => ({ path: 'IERRCriteria.xml', message })),
     })
   }
-  // The airports the ADAR file names are read before the airports are filtered, because the
-  // airports upload keeps any airport a route names (routing 0003); its faults are all found
+  // The airports the ADAR and ADR files name are read before the airports are filtered, because the
+  // airports upload keeps any airport a route names (routing 0003); their faults are all found
   // before anything is written.
-  const named = parsed.adar?.airportIds ?? new Set<string>()
-  const namedClasses = parsed.adar?.records.flatMap((record) => record.aircraftClasses) ?? []
+  const named = new Set([
+    ...(parsed.adar?.airportIds ?? []),
+    ...(parsed.adr ? airportsOfRecords(parsed.adr) : []),
+  ])
+  const namedClasses = [...(parsed.adar?.records ?? []), ...(parsed.adr?.records ?? [])].flatMap(
+    (record) => record.aircraftClasses,
+  )
   const classes = parsed.accriteria && (await classesToKeep(req, parsed.accriteria, namedClasses))
-  if (parsed.adar) {
-    await refuseAdarFaults(
-      req,
-      parsed.adar,
-      parsed.accriteria &&
-        classes && {
-          kept: new Set(classes.classes.map(({ code }) => code)),
-          defined: new Set(parsed.accriteria.defined.keys()),
-        },
-    )
-  }
+  const classesInUpload = parsed.accriteria &&
+    classes && {
+      kept: new Set(classes.classes.map(({ code }) => code)),
+      defined: new Set(parsed.accriteria.defined.keys()),
+    }
+  if (parsed.adar) await refuseAdarFaults(req, parsed.adar, classesInUpload)
+  if (parsed.adr) await refuseAdrFaults(req, parsed.adr, classesInUpload)
   const result: AdaptationReport = { dryRun, files: {} }
   if (parsed.airport) {
     result.files.airport = {
@@ -417,15 +422,23 @@ export async function adaptationUpload(
     }
     if (!dryRun) await recordRelease(req, 'ierrcriteria', parsed.ierrcriteria.release)
   }
+  // The airports this upload adds, which in a check are not there to be found.
+  const airportsAdded = new Set(
+    parsed.airport?.airports
+      .filter(({ artcc, id }) => artcc === 'ZID' || named.has(id))
+      .map(({ id }) => id),
+  )
   if (parsed.adar) {
-    const fromFile = new Set(
-      parsed.airport?.airports
-        .filter(({ artcc, id }) => artcc === 'ZID' || named.has(id))
-        .map(({ id }) => id),
-    )
-    const { records, airportsCreated } = await writeRoutes(req, parsed.adar, dryRun, fromFile)
+    const { records, airportsCreated } = await writeRoutes(req, parsed.adar, dryRun, airportsAdded)
+    for (const code of airportsCreated) airportsAdded.add(code)
     result.files.adar = { release: parsed.adar.release, records, airportsCreated }
     if (!dryRun) await recordRelease(req, 'adar', parsed.adar.release)
+  }
+  if (parsed.adr) {
+    const { release, notes } = parsed.adr
+    const { records, airportsCreated } = await writeAdrs(req, parsed.adr, dryRun, airportsAdded)
+    result.files.adr = { release, records, airportsCreated, ...(notes.length > 0 && { notes }) }
+    if (!dryRun) await recordRelease(req, 'adr', release)
   }
   return result
 }

@@ -126,7 +126,40 @@ describe('the adaptation upload form', () => {
       ['ACCriteria.xml', false],
       ['IERRCriteria.xml', false],
       ['ADAR.xml', false],
+      ['ADR.xml', false],
     ])
+  })
+
+  it('lists a file’s notes under its counts, and nothing where there are none', async () => {
+    const records = {
+      added: ['FAKE1', 'FAKE2'],
+      changed: [],
+      unchanged: [],
+      editedByHand: [],
+      removed: [],
+      skipped: 0,
+    }
+    const release = { version: null, date: null }
+    const notes = ['The first made-up note.', 'The second made-up note.']
+    answer = () =>
+      Response.json({
+        dryRun: true,
+        files: { adar: { release, records }, adr: { release, records, notes } },
+      })
+    choose('ADR.xml', '<ADR_Records/>')
+    await press('Check')
+
+    const part = document.querySelector('[data-file="ADR.xml"]')!
+    expect([...part.querySelectorAll('li')].map((item) => item.textContent)).toEqual(notes)
+    expect(part.lastElementChild?.tagName).toBe('UL')
+    expect([...part.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'Release unknown',
+      'Added: 2 (FAKE1, FAKE2)',
+      'Changed: 0',
+      'Unchanged: 0',
+      'Removed: 0',
+    ])
+    expect(document.querySelector('[data-file="ADAR.xml"] ul')).toBeNull()
   })
 
   it('reports airports by count, with codes only for those changed', async () => {
