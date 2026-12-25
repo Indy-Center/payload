@@ -236,7 +236,8 @@ function FileReportView({
       {report.airportsCreated && report.airportsCreated.length > 0 && (
         <Codes label="Airports created with no details" codes={report.airportsCreated} />
       )}
-      {!records.removed && <p>Skipped: {records.skipped}</p>}
+      {/* Every record of ADAR.xml is kept, so it has no count of skipped ones. */}
+      {name !== 'ADAR.xml' && <p>Skipped: {records.skipped}</p>}
     </div>
   )
 }

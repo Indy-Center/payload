@@ -67,6 +67,7 @@ describe('the current release', () => {
       releases: [
         { key: 'airport', name: 'Airport.xml', ...never },
         { key: 'accriteria', name: 'ACCriteria.xml', ...never },
+        { key: 'ierrcriteria', name: 'IERRCriteria.xml', ...never },
         { key: 'adar', name: 'ADAR.xml', ...never },
       ],
     })
@@ -97,6 +98,7 @@ describe('the current release', () => {
           date: '2027-01-15',
           uploadedBy: 'uploader@example.com',
         },
+        { key: 'ierrcriteria', version: null },
         { key: 'adar', version: null },
       ],
     })

@@ -1,0 +1,77 @@
+<IERRCriteria_Records>
+ <!-- ******************************************************** -->
+ <!-- Local SITE ID        : ZXX                               -->
+ <!-- Local Release Version: t401a401                          -->
+ <!-- Date                 : 01-15-2027 08:30:00               -->
+ <!-- ******************************************************** -->
+    <IERRCriteriaRec>
+      <IERRCriteriaID>TST-DEPART</IERRCriteriaID>
+      <OwningFacility>ZID</OwningFacility>
+      <GroupID>Q1</GroupID>
+      <GroupFacility>ZID</GroupFacility>
+      <NavQualification>
+        <Conjunction>AND</Conjunction>
+        <NavQualifyData>
+          <RouteNavMethod>GNSS</RouteNavMethod>
+          <RouteNavClass>RNV</RouteNavClass>
+          <RouteNavPhase>D</RouteNavPhase>
+          <RouteNavLevel>1.0</RouteNavLevel>
+        </NavQualifyData>
+        <NavQualifyData>
+          <RouteNavMethod>DME_DME_IRU</RouteNavMethod>
+          <RouteNavClass>RNP</RouteNavClass>
+          <RouteNavPhase>E</RouteNavPhase>
+          <RouteNavLevel>2</RouteNavLevel>
+        </NavQualifyData>
+      </NavQualification>
+    </IERRCriteriaRec>
+    <IERRCriteriaRec>
+      <IERRCriteriaID>TST-ARRIVE</IERRCriteriaID>
+      <OwningFacility>ZID</OwningFacility>
+      <GroupID>Q2</GroupID>
+      <GroupFacility>ZXX</GroupFacility>
+      <NavQualification>
+        <Conjunction>OR</Conjunction>
+        <NavQualifyData>
+          <RouteNavMethod>Unspecified</RouteNavMethod>
+          <RouteNavClass>RNV</RouteNavClass>
+          <RouteNavPhase>A</RouteNavPhase>
+          <RouteNavLevel>1</RouteNavLevel>
+        </NavQualifyData>
+      </NavQualification>
+    </IERRCriteriaRec>
+    <IERRCriteriaRec>
+      <IERRCriteriaID>TST-PLAIN</IERRCriteriaID>
+      <OwningFacility>ZID</OwningFacility>
+      <GroupID>Q3</GroupID>
+      <GroupFacility>ZID</GroupFacility>
+    </IERRCriteriaRec>
+    <IERRCriteriaRec>
+      <IERRCriteriaID>TST-ELSEWHERE</IERRCriteriaID>
+      <OwningFacility>ZXX</OwningFacility>
+      <GroupID>Q1</GroupID>
+      <GroupFacility>ZXX</GroupFacility>
+    </IERRCriteriaRec>
+    <IERRGroups>
+      <GroupID>Q1</GroupID>
+      <OwningFacility>ZXX</OwningFacility>
+      <ICAOCommNavList>YZ</ICAOCommNavList>
+    </IERRGroups>
+    <IERRGroups>
+      <GroupID>Q1</GroupID>
+      <OwningFacility>ZID</OwningFacility>
+      <ICAOCommNavList>GIR</ICAOCommNavList>
+      <CorequisiteICAOCommNavList>DF</CorequisiteICAOCommNavList>
+      <ICAOSurvList>SBL</ICAOSurvList>
+    </IERRGroups>
+    <IERRGroups>
+      <GroupID>Q2</GroupID>
+      <OwningFacility>ZXX</OwningFacility>
+      <ICAOCommNavList>W</ICAOCommNavList>
+    </IERRGroups>
+    <IERRGroups>
+      <GroupID>Q3</GroupID>
+      <OwningFacility>ZID</OwningFacility>
+      <CorequisiteICAOCommNavList>SG</CorequisiteICAOCommNavList>
+    </IERRGroups>
+</IERRCriteria_Records>

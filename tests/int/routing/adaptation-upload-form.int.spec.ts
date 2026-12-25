@@ -124,6 +124,7 @@ describe('the adaptation upload form', () => {
     expect(inputs.map((input) => [input.name, input.required])).toEqual([
       ['Airport.xml', false],
       ['ACCriteria.xml', false],
+      ['IERRCriteria.xml', false],
       ['ADAR.xml', false],
     ])
   })

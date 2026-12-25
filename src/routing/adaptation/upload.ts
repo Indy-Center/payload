@@ -1,6 +1,7 @@
 import { APIError, ValidationError, type Endpoint, type PayloadRequest } from 'payload'
 import { mayActAs, type RoleHolder } from '@/cms-admin'
 import { inTransaction } from '@/courseware/edition-actions'
+import type { NavCriterion } from '@/payload-types'
 import { ROUTING_EDITOR } from '@/routing/access'
 import { airportCode } from '@/routing/airport'
 import { ADAPTATION_UPLOAD } from '@/routing/edited-since-upload'
@@ -8,6 +9,7 @@ import { keptClasses, readAcCriteria, type AcCriteriaFile, type KeptClasses } fr
 import { readAdar, type AdarFile } from './adar'
 import { refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAirports, type AirportFile } from './airport'
+import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
 import {
   ADAPTATION_ENDPOINTS,
   ADAPTATION_FILES,
@@ -31,7 +33,12 @@ import { NotThatFile, textChunks } from './xml'
  * `editedSinceUpload` false itself, so a record the upload wrote ends unmarked.
  */
 
-type Parsed = { airport?: AirportFile; accriteria?: AcCriteriaFile; adar?: AdarFile }
+type Parsed = {
+  airport?: AirportFile
+  accriteria?: AcCriteriaFile
+  ierrcriteria?: IerrCriteriaFile
+  adar?: AdarFile
+}
 
 /** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
 const context = { [ADAPTATION_UPLOAD]: true }
@@ -53,6 +60,7 @@ async function readFiles(form: FormData): Promise<Parsed> {
     try {
       if (key === 'airport') parsed.airport = await readAirports(textChunks(blob))
       if (key === 'accriteria') parsed.accriteria = await readAcCriteria(textChunks(blob))
+      if (key === 'ierrcriteria') parsed.ierrcriteria = await readIerrCriteria(textChunks(blob))
       if (key === 'adar') parsed.adar = await readAdar(textChunks(blob))
     } catch (error) {
       if (!(error instanceof NotThatFile)) throw error
@@ -240,6 +248,86 @@ async function writeAirports(
   return report
 }
 
+/** Whether two lists of qualification rows say the same, in the same order. */
+const sameQualifications = (
+  stored: NavCriterion['qualifications'],
+  given: IerrCriteriaFile['criteria'][number]['qualifications'],
+) =>
+  JSON.stringify(
+    (stored ?? []).map(({ navClass, phase, level, method }) => [
+      navClass ?? '',
+      phase ?? '',
+      level,
+      method ?? '',
+    ]),
+  ) ===
+  JSON.stringify(
+    given.map(({ navClass, phase, level, method }) => [navClass, phase, level, method]),
+  )
+
+/**
+ * The navigation criteria (ict 0017): matched on `eramId`, a new one created, a stored one's every
+ * field replaced, and one the file no longer has deleted. Nothing points at one by relationship.
+ * The collection refuses every write through access, so these are made below it.
+ */
+async function writeNavCriteria(
+  req: PayloadRequest,
+  file: IerrCriteriaFile,
+  dryRun: boolean,
+): Promise<RecordReport> {
+  const as = { req, user: req.user, overrideAccess: true, depth: 0, context } as const
+  const { docs: stored } = await req.payload.find({
+    collection: 'nav-criteria',
+    pagination: false,
+    sort: 'eramId',
+    ...as,
+  })
+  const byId = new Map(stored.map((doc) => [doc.eramId, doc]))
+  const added: string[] = []
+  const unchanged: string[] = []
+  const removed: string[] = []
+  const report: RecordReport = {
+    added,
+    changed: [],
+    unchanged,
+    editedByHand: [],
+    removed,
+    skipped: file.skipped,
+  }
+
+  for (const record of file.criteria) {
+    const existing = byId.get(record.eramId)
+    byId.delete(record.eramId)
+    if (!existing) {
+      added.push(record.eramId)
+      if (!dryRun) await req.payload.create({ collection: 'nav-criteria', data: record, ...as })
+      continue
+    }
+    const same =
+      existing.group === record.group &&
+      sameList(existing.equipmentAnyOf, record.equipmentAnyOf) &&
+      sameList(existing.equipmentAllOf, record.equipmentAllOf) &&
+      sameList(existing.surveillanceAnyOf, record.surveillanceAnyOf) &&
+      existing.qualificationJoin === record.qualificationJoin &&
+      sameQualifications(existing.qualifications, record.qualifications)
+    if (same) {
+      unchanged.push(record.eramId)
+      continue
+    }
+    report.changed.push(record.eramId)
+    if (!dryRun) {
+      await req.payload.update({ collection: 'nav-criteria', id: existing.id, data: record, ...as })
+    }
+  }
+
+  // What is left was not in the file.
+  for (const [eramId, doc] of byId) {
+    removed.push(eramId)
+    if (!dryRun) await req.payload.delete({ collection: 'nav-criteria', id: doc.id, ...as })
+  }
+  return report
+}
+
 /** Records in the `adaptation-data` Global the release a file was uploaded from. */
 async function recordRelease(req: PayloadRequest, key: AdaptationFileKey, release: Release) {
   await req.payload.updateGlobal({
@@ -285,6 +373,11 @@ export async function adaptationUpload(
   if (!form) throw new APIError(NO_FILE_MESSAGE, 400)
 
   const parsed = await readFiles(form)
+  if (parsed.ierrcriteria?.faults.length) {
+    throw new ValidationError({
+      errors: parsed.ierrcriteria.faults.map((message) => ({ path: 'IERRCriteria.xml', message })),
+    })
+  }
   // The airports the ADAR file names are read before the airports are filtered, because the
   // airports upload keeps any airport a route names (routing 0003); its faults are all found
   // before anything is written.
@@ -316,6 +409,13 @@ export async function adaptationUpload(
       records: await writeAircraftClasses(req, classes, dryRun),
     }
     if (!dryRun) await recordRelease(req, 'accriteria', parsed.accriteria.release)
+  }
+  if (parsed.ierrcriteria) {
+    result.files.ierrcriteria = {
+      release: parsed.ierrcriteria.release,
+      records: await writeNavCriteria(req, parsed.ierrcriteria, dryRun),
+    }
+    if (!dryRun) await recordRelease(req, 'ierrcriteria', parsed.ierrcriteria.release)
   }
   if (parsed.adar) {
     const fromFile = new Set(

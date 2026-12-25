@@ -25,6 +25,7 @@ export const FETCH_FAILED_MESSAGE =
 export const ADAPTATION_FILES = [
   { key: 'airport', name: 'Airport.xml' },
   { key: 'accriteria', name: 'ACCriteria.xml' },
+  { key: 'ierrcriteria', name: 'IERRCriteria.xml' },
   { key: 'adar', name: 'ADAR.xml' },
 ] as const
 
@@ -53,7 +54,7 @@ export type RecordReport = {
   unchanged: string[] | number
   /** Of `changed`, the codes of records edited by hand since the last upload. */
   editedByHand: string[]
-  /** Codes of records the file no longer has, which an upload deletes (ADAR.xml only). */
+  /** Codes of records the file no longer has, which an upload deletes; absent where none are. */
   removed?: string[]
   /** How many of the file's records are not kept. */
   skipped: number
