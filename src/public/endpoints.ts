@@ -1,6 +1,7 @@
 import type { Endpoint } from 'payload'
 import { aircraftClassesDocument } from './aircraft-classes'
 import { credentialsDocument } from './credentials'
+import { navCriteriaDocument } from './nav-criteria'
 import { positionsDocument } from './positions'
 import { publicRead } from './read'
 import { routesDocument } from './routes'
@@ -14,4 +15,5 @@ export const publicEndpoints: Endpoint[] = [
   publicRead('positions', positionsDocument, { maxAge: 300 }),
   publicRead('routes', routesDocument, { maxAge: 300 }),
   publicRead('aircraft-classes', aircraftClassesDocument, { maxAge: 300 }),
+  publicRead('nav-criteria', navCriteriaDocument, { maxAge: 300 }),
 ]
