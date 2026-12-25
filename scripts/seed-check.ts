@@ -765,6 +765,33 @@ async function seedAircraftClasses(payload: Payload): Promise<MadeIn> {
 }
 
 /**
+ * Two made-up navigation criteria: one with every list filled, under an id the upload fixture also
+ * has, and one the fixture leaves out.
+ */
+async function seedNavCriteria(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  await make(payload, into, 'nav-criteria', 'full', {
+    eramId: 'TST-DEPART',
+    group: 'Q9',
+    equipmentAnyOf: ['G', 'I'],
+    equipmentAllOf: ['D', 'F'],
+    surveillanceAnyOf: ['SBL'],
+    qualificationJoin: 'any',
+    qualifications: [
+      { navClass: 'RNV', phase: 'D', level: 1, method: 'GNSS' },
+      { navClass: 'RNP', phase: 'E', level: 2, method: 'DME_DME' },
+    ],
+  })
+  await make(payload, into, 'nav-criteria', 'leftOut', {
+    eramId: 'TST-RETIRED',
+    group: 'Q8',
+    equipmentAllOf: ['W'],
+    qualificationJoin: 'all',
+  })
+  return into
+}
+
+/**
  * Three made-up routes between the seeded airports: a permanent manual one, an event one, and one
  * that reads as if it came from the ADAR file, to show its note. All values are invented.
  */
@@ -851,6 +878,7 @@ export async function seedCheck(
   records.airports = await seedAirports(payload)
   records['aircraft-classes'] = await seedAircraftClasses(payload)
   records.routes = await seedRoutes(payload, records.airports, records['aircraft-classes'])
+  records['nav-criteria'] = await seedNavCriteria(payload)
   return { records, accounts: ACCOUNTS }
 }
 
