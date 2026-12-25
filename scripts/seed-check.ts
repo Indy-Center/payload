@@ -873,7 +873,7 @@ async function seedAdrs(payload: Payload, airports: MadeIn, classes: MadeIn): Pr
         prefersLine: true,
         routeListKind: 'prohibited',
         routeList: [
-          { type: 'Airway', routeId: 'X999' },
+          { type: 'AIRWAY', routeId: 'X999' },
           { type: 'DP', routeId: 'HHHH3' },
         ],
         points: [

@@ -2,6 +2,7 @@ import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Adr, User } from '@/payload-types'
 import { resetDatabase, testPayload } from '../courseware/helpers'
+import { invalid } from '../partners/helpers'
 
 /**
  * Adapted departure routes: routing editors read them, and nobody writes them through the CMS's
@@ -40,7 +41,7 @@ const line = {
   prefersLine: true,
   routeListKind: 'prohibited' as const,
   routeList: [
-    { type: 'Airway', routeId: 'J999' },
+    { type: 'AIRWAY', routeId: 'J999' },
     { type: 'DP', routeId: 'QQDEP1' },
   ],
   points: [
@@ -119,8 +120,8 @@ describe('adapted departure routes', () => {
 
   it('never share an ADR id', async () => {
     const airports = (made.airports as { id: string }[]).map(({ id }) => id)
-    await expect(
-      payload.create({ collection: 'adrs', data: { ...record, airports } }),
-    ).rejects.toThrow('adrId')
+    expect(
+      await invalid(payload.create({ collection: 'adrs', data: { ...record, airports } })),
+    ).toEqual(['Value must be unique'])
   })
 })
