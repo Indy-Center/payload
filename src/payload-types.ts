@@ -86,6 +86,7 @@ export interface Config {
     airports: Airport;
     'aircraft-classes': AircraftClass;
     routes: Route;
+    cdrs: Cdr;
     'nav-criteria': NavCriterion;
     adrs: Adr;
     'payload-kv': PayloadKv;
@@ -119,6 +120,7 @@ export interface Config {
     airports: AirportsSelect<false> | AirportsSelect<true>;
     'aircraft-classes': AircraftClassesSelect<false> | AircraftClassesSelect<true>;
     routes: RoutesSelect<false> | RoutesSelect<true>;
+    cdrs: CdrsSelect<false> | CdrsSelect<true>;
     'nav-criteria': NavCriteriaSelect<false> | NavCriteriaSelect<true>;
     adrs: AdrsSelect<false> | AdrsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -1023,6 +1025,29 @@ export interface Route {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "cdrs".
+ */
+export interface Cdr {
+  id: string;
+  code: string;
+  origin: string;
+  destination: string;
+  departureFix?: string | null;
+  routeString: string;
+  departureCenter?: string | null;
+  arrivalCenter?: string | null;
+  traversedCenters?: string | null;
+  coordinationRequired: boolean;
+  play?: string | null;
+  /**
+   * 1 basic navigation, 2 RNAV departure or arrival procedures, 3 Q-routes or pitch and catch points.
+   */
+  navEquipment?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "nav-criteria".
  */
 export interface NavCriterion {
@@ -1360,6 +1385,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'routes';
         value: string | Route;
+      } | null)
+    | ({
+        relationTo: 'cdrs';
+        value: string | Cdr;
       } | null)
     | ({
         relationTo: 'nav-criteria';
@@ -1926,6 +1955,25 @@ export interface RoutesSelect<T extends boolean = true> {
         end?: T;
       };
   editedSinceUpload?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "cdrs_select".
+ */
+export interface CdrsSelect<T extends boolean = true> {
+  code?: T;
+  origin?: T;
+  destination?: T;
+  departureFix?: T;
+  routeString?: T;
+  departureCenter?: T;
+  arrivalCenter?: T;
+  traversedCenters?: T;
+  coordinationRequired?: T;
+  play?: T;
+  navEquipment?: T;
   updatedAt?: T;
   createdAt?: T;
 }

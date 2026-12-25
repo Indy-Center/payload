@@ -24,6 +24,7 @@ import { Partners } from './collections/partners/Partners'
 import { Adrs } from './collections/routing/Adrs'
 import { AircraftClasses } from './collections/routing/AircraftClasses'
 import { Airports } from './collections/routing/Airports'
+import { Cdrs } from './collections/routing/Cdrs'
 import { NavCriteria } from './collections/routing/NavCriteria'
 import { Routes } from './collections/routing/Routes'
 import { AdaptationData } from './globals/AdaptationData'
@@ -90,6 +91,7 @@ export default buildConfig({
     Airports,
     AircraftClasses,
     Routes,
+    Cdrs,
     NavCriteria,
     Adrs,
   ],
