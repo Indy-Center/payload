@@ -833,6 +833,93 @@ async function seedRoutes(payload: Payload, airports: MadeIn, classes: MadeIn): 
   return into
 }
 
+/**
+ * Three made-up adapted departure routes from the seeded airports: one with every field filled (each
+ * kind of transition fix, a crossing line with a route list and one without), one with only what a
+ * record must have, and a silent one.
+ */
+async function seedAdrs(payload: Payload, airports: MadeIn, classes: MadeIn): Promise<MadeIn> {
+  const into: MadeIn = {}
+  await make(payload, into, 'adrs', 'full', {
+    adrId: 'EXAMPLE-ADR-1',
+    airports: [airports.KXAA.id, airports.XB1.id],
+    lowerAltitude: 0,
+    upperAltitude: 99900,
+    order: 10,
+    autoRouteLimit: 90,
+    aircraftClasses: [classes.XJET.id],
+    navRequirements: [{ criteria: 'rnav-departure', priority: 1 }],
+    routeString: '.HHHH3.IIIII..',
+    procedure: 'HHHH3',
+    protectedAreaOverwrite: 'Prohibit',
+    contentCriteria: ['..IIIII..JJJJJ..'],
+    faaComment: 'Made-up FAA comment for checking the form.',
+    transitionFixes: [
+      { fix: 'IIIII', region: 'X1', kind: 'explicit', index: 2 },
+      { fix: 'JJJJJ', region: 'X1', kind: 'implicit', procedure: 'HHHH3' },
+      { fix: 'KKKKK', region: 'X1', kind: 'append' },
+    ],
+    crossingLines: [
+      {
+        lineId: 'EXAMPLE-LINE-1',
+        transitionFix: 'IIIII',
+        region: 'X1',
+        distance: 80,
+        lowerAltitude: 0,
+        upperAltitude: 23000,
+        airports: ['KXAA', 'XB1'],
+        aircraftClasses: ['XJET'],
+        applicability: 'direct-or-adapted',
+        prefersLine: true,
+        routeListKind: 'prohibited',
+        routeList: [
+          { type: 'Airway', routeId: 'X999' },
+          { type: 'DP', routeId: 'HHHH3' },
+        ],
+        points: [
+          { latitude: 39.25, longitude: -85.5 },
+          { latitude: 39.625, longitude: -85.375 },
+          { latitude: 40, longitude: -85.5 },
+        ],
+      },
+      {
+        lineId: 'EXAMPLE-LINE-2',
+        transitionFix: 'KKKKK',
+        region: 'X1',
+        distance: 60,
+        lowerAltitude: 0,
+        upperAltitude: 99900,
+        airports: ['KXAA'],
+        applicability: 'direct',
+        prefersLine: false,
+        points: [
+          { latitude: 39, longitude: -87 },
+          { latitude: 40, longitude: -87 },
+        ],
+      },
+    ],
+  })
+  await make(payload, into, 'adrs', 'plain', {
+    adrId: 'EXAMPLE-ADR-2',
+    airports: [airports.KXAA.id],
+    lowerAltitude: 0,
+    upperAltitude: 23000,
+    order: 20,
+    routeString: '..LLLLL..',
+    transitionFixes: [{ fix: 'LLLLL', region: 'X1', kind: 'explicit', index: 2 }],
+  })
+  await make(payload, into, 'adrs', 'silent', {
+    adrId: 'EXAMPLE-ADR-3',
+    airports: [airports.XB1.id],
+    lowerAltitude: 0,
+    upperAltitude: 99900,
+    order: 30,
+    silentRouteString: '..MMMMM010020..NNNNN..',
+    transitionFixes: [{ fix: 'NNNNN', region: 'X1', kind: 'explicit', index: 4 }],
+  })
+  return into
+}
+
 // ---------------------------------------------------------------------------------------------
 
 /**
@@ -879,6 +966,7 @@ export async function seedCheck(
   records['aircraft-classes'] = await seedAircraftClasses(payload)
   records.routes = await seedRoutes(payload, records.airports, records['aircraft-classes'])
   records['nav-criteria'] = await seedNavCriteria(payload)
+  records.adrs = await seedAdrs(payload, records.airports, records['aircraft-classes'])
   return { records, accounts: ACCOUNTS }
 }
 
