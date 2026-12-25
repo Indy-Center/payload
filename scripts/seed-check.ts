@@ -920,6 +920,35 @@ async function seedAdrs(payload: Payload, airports: MadeIn, classes: MadeIn): Pr
   return into
 }
 
+/**
+ * Two made-up coded departure routes: one with every field filled, and one with only what a record
+ * must have.
+ */
+async function seedCdrs(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  await make(payload, into, 'cdrs', 'full', {
+    code: 'XAAXBBQ1',
+    origin: 'KXAA',
+    destination: 'KXBB',
+    departureFix: 'IIIII',
+    routeString: 'KXAA IIIII Q999 JJJJJ KXBB',
+    departureCenter: 'ZXA',
+    arrivalCenter: 'ZXB',
+    traversedCenters: 'ZXA ZXB',
+    coordinationRequired: true,
+    play: 'EXAMPLE PLAY',
+    navEquipment: 3,
+  })
+  await make(payload, into, 'cdrs', 'plain', {
+    code: 'XAAXBBQ2',
+    origin: 'KXAA',
+    destination: 'KXBB',
+    routeString: 'KXAA KKKKK KXBB',
+    coordinationRequired: false,
+  })
+  return into
+}
+
 // ---------------------------------------------------------------------------------------------
 
 /**
@@ -967,6 +996,7 @@ export async function seedCheck(
   records.routes = await seedRoutes(payload, records.airports, records['aircraft-classes'])
   records['nav-criteria'] = await seedNavCriteria(payload)
   records.adrs = await seedAdrs(payload, records.airports, records['aircraft-classes'])
+  records.cdrs = await seedCdrs(payload)
   return { records, accounts: ACCOUNTS }
 }
 
