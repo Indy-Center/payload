@@ -28,6 +28,8 @@ export const ADAPTATION_FILES = [
   { key: 'ierrcriteria', name: 'IERRCriteria.xml' },
   { key: 'adar', name: 'ADAR.xml' },
   { key: 'adr', name: 'ADR.xml' },
+  { key: 'dp', name: 'DP.xml' },
+  { key: 'airway', name: 'Airway.xml' },
   { key: 'cdrs', name: 'codedswap_db.csv' },
 ] as const
 

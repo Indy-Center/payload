@@ -17,7 +17,7 @@ import {
 } from './adar'
 import { parseCoordinate } from './airport'
 import type { Release } from './form'
-import { childOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
+import { childOf, childrenOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
 
 /**
  * `ADR.xml`, read for adapted departure routes (ict 0018, 0019). Each `ADRRecord` becomes the
@@ -109,9 +109,6 @@ const ROUTE_LIST_KINDS: Record<string, NonNullable<AdrCrossingLine['routeListKin
 }
 
 const NO_ADRS_MESSAGE = 'That ADR.xml has no routes in it. Nothing was changed.'
-
-const childrenOf = (element: XmlElement, name: string) =>
-  element.children.filter((child) => child.name === name)
 
 const isTrue = (element: XmlElement, name: string) =>
   textOf(element, name)?.toLowerCase() === 'true'

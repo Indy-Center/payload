@@ -1,0 +1,62 @@
+<Airway_Records xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"  xsi:noNamespaceSchemaLocation="Airway.xsd">
+ <!-- ******************************************************** -->
+ <!-- Local SITE ID        : ZXX                               -->
+ <!-- Local Release Version: t701a701                          -->
+ <!-- Date                 : 01-15-2027 08:30:00               -->
+ <!-- ******************************************************** -->
+    <AIRWAY_RECORD>
+      <RouteId>WX901</RouteId>
+      <IsNational>true</IsNational>
+      <LowerAltLimit>01200</LowerAltLimit>
+      <UpperAltLimit>17900</UpperAltLimit>
+      <AIRWAY_FIX_RECORD>
+        <FixId>WXFFC</FixId>
+        <IcaoCode>X2</IcaoCode>
+        <RouteFixType>MAIN_ROUTE_FIX</RouteFixType>
+      </AIRWAY_FIX_RECORD>
+      <AIRWAY_FIX_RECORD>
+        <FixId>WXFFA</FixId>
+        <IcaoCode>X1</IcaoCode>
+        <RouteFixType>MAIN_ROUTE_FIX</RouteFixType>
+      </AIRWAY_FIX_RECORD>
+      <AIRWAY_FIX_RECORD>
+        <FixId>WXFFB</FixId>
+        <IcaoCode>X1</IcaoCode>
+        <RouteFixType>MAIN_END</RouteFixType>
+      </AIRWAY_FIX_RECORD>
+      <AIRWAY_MAP>
+        <StartXSpherical>0.1</StartXSpherical>
+        <EndXSpherical>0.2</EndXSpherical>
+      </AIRWAY_MAP>
+    </AIRWAY_RECORD>
+    <AIRWAY_RECORD>
+      <RouteId>WX902</RouteId>
+      <IsNational>false</IsNational>
+      <AIRWAY_FIX_RECORD>
+        <FixId>WXFFB</FixId>
+        <IcaoCode>X1</IcaoCode>
+        <RouteFixType>MAIN_ROUTE_FIX</RouteFixType>
+      </AIRWAY_FIX_RECORD>
+      <AIRWAY_FIX_RECORD>
+        <FixId>WXFFE</FixId>
+        <IcaoCode>X2</IcaoCode>
+        <RouteFixType>MAIN_END</RouteFixType>
+      </AIRWAY_FIX_RECORD>
+    </AIRWAY_RECORD>
+    <AIRWAY_RECORD>
+      <RouteId>WX903</RouteId>
+      <IsNational>true</IsNational>
+      <LowerAltLimit>18000</LowerAltLimit>
+      <UpperAltLimit>45000</UpperAltLimit>
+      <AIRWAY_FIX_RECORD>
+        <FixId>WXFFA</FixId>
+        <IcaoCode>X2</IcaoCode>
+        <RouteFixType>MAIN_ROUTE_FIX</RouteFixType>
+      </AIRWAY_FIX_RECORD>
+      <AIRWAY_FIX_RECORD>
+        <FixId>WXFFD</FixId>
+        <IcaoCode>X1</IcaoCode>
+        <RouteFixType>MAIN_END</RouteFixType>
+      </AIRWAY_FIX_RECORD>
+    </AIRWAY_RECORD>
+</Airway_Records>

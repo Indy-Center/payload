@@ -11,8 +11,10 @@ import { refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAdr, type AdrFile } from './adr'
 import { airportsOfRecords, refuseAdrFaults, writeAdrs } from './adr-upload'
 import { readAirports, type AirportFile } from './airport'
+import { airwaysToKeep, readAirways, type AirwayFile } from './airway'
 import { readCdrs, type CdrFile } from './cdrs'
 import { writeCdrs } from './cdrs-upload'
+import { readDp, type DpFile } from './dp'
 import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
 import {
   ADAPTATION_ENDPOINTS,
@@ -27,6 +29,7 @@ import {
   type RecordReport,
   type Release,
 } from './form'
+import { rnavNotes, storedFixKeys, writeAirways, writeProcedures } from './navigation-upload'
 import { fillAirportDetails, fillAirportDetailsAfterUpload } from './ourairports'
 import { NotThatFile, textChunks } from './xml'
 
@@ -43,6 +46,8 @@ type Parsed = {
   ierrcriteria?: IerrCriteriaFile
   adar?: AdarFile
   adr?: AdrFile
+  dp?: DpFile
+  airway?: AirwayFile
   cdrs?: CdrFile
 }
 
@@ -69,6 +74,8 @@ async function readFiles(form: FormData): Promise<Parsed> {
       if (key === 'ierrcriteria') parsed.ierrcriteria = await readIerrCriteria(textChunks(blob))
       if (key === 'adar') parsed.adar = await readAdar(textChunks(blob))
       if (key === 'adr') parsed.adr = await readAdr(textChunks(blob))
+      if (key === 'dp') parsed.dp = await readDp(textChunks(blob))
+      if (key === 'airway') parsed.airway = await readAirways(textChunks(blob))
       if (key === 'cdrs') parsed.cdrs = readCdrs(await blob.text())
     } catch (error) {
       if (!(error instanceof NotThatFile)) throw error
@@ -404,6 +411,8 @@ export async function adaptationUpload(
     }
   if (parsed.adar) await refuseAdarFaults(req, parsed.adar, classesInUpload)
   if (parsed.adr) await refuseAdrFaults(req, parsed.adr, classesInUpload)
+  const airways = parsed.airway && airwaysToKeep(parsed.airway, await storedFixKeys(req))
+  const disagreements = await rnavNotes(req, parsed.adr, parsed.dp)
   const result: AdaptationReport = { dryRun, files: {} }
   if (parsed.airport) {
     result.files.airport = {
@@ -439,10 +448,26 @@ export async function adaptationUpload(
     if (!dryRun) await recordRelease(req, 'adar', parsed.adar.release)
   }
   if (parsed.adr) {
-    const { release, notes } = parsed.adr
+    const { release } = parsed.adr
+    const notes = [...parsed.adr.notes, ...disagreements]
     const { records, airportsCreated } = await writeAdrs(req, parsed.adr, dryRun, airportsAdded)
     result.files.adr = { release, records, airportsCreated, ...(notes.length > 0 && { notes }) }
     if (!dryRun) await recordRelease(req, 'adr', release)
+  }
+  if (parsed.dp) {
+    const { release } = parsed.dp
+    const records = await writeProcedures(req, parsed.dp, dryRun)
+    result.files.dp = {
+      release,
+      records,
+      ...(disagreements.length > 0 && { notes: disagreements }),
+    }
+    if (!dryRun) await recordRelease(req, 'dp', release)
+  }
+  if (parsed.airway && airways) {
+    const { release } = parsed.airway
+    result.files.airway = { release, records: await writeAirways(req, airways, dryRun) }
+    if (!dryRun) await recordRelease(req, 'airway', release)
   }
   if (parsed.cdrs) {
     // The file names no release, so the Global records only when and by whom.

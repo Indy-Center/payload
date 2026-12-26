@@ -20,6 +20,10 @@ export type XmlSource = string | AsyncIterable<string>
 export const childOf = (element: XmlElement, name: string): XmlElement | undefined =>
   element.children.find((child) => child.name === name)
 
+/** Every child element of this name, in order. */
+export const childrenOf = (element: XmlElement, name: string): XmlElement[] =>
+  element.children.filter((child) => child.name === name)
+
 /** The trimmed text of the first child element of this name, or null. */
 export const textOf = (element: XmlElement, name: string): string | null =>
   childOf(element, name)?.text.trim() || null
