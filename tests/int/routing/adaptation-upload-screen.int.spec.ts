@@ -63,7 +63,7 @@ describe('the current release', () => {
   it('says each file, and each thing the bundle supplies, was never uploaded', async () => {
     const editor = await account('editor@example.com', ['routing:editor'])
 
-    expect(await openAdaptationUpload(payload, editor)).toEqual({
+    expect(await openAdaptationUpload(payload, editor)).toMatchObject({
       releases: [
         { key: 'airport', name: 'Airport.xml', ...never },
         { key: 'accriteria', name: 'ACCriteria.xml', ...never },

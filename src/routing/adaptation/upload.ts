@@ -31,7 +31,8 @@ import {
   type Release,
   type ReleaseKey,
 } from './form'
-import { readNasr, type NasrFile } from './nasr'
+import { readNasrInSteps, type NasrFile } from './nasr'
+import { recordProgress, type Progress } from './progress'
 import {
   adrsAfter,
   fixesOfAdrs,
@@ -68,7 +69,7 @@ const context = { [ADAPTATION_UPLOAD]: true }
  * Each chosen file, read; or a refusal naming every file that is not what it was sent as. Which
  * fixes are kept depends on the ADRs there will be, so the NASR bundle is read after `ADR.xml`.
  */
-async function readFiles(req: PayloadRequest, form: FormData): Promise<Parsed> {
+async function readFiles(req: PayloadRequest, form: FormData, progress: Progress): Promise<Parsed> {
   const chosen = ADAPTATION_FILES.flatMap(({ key, name }) => {
     const entry = form.get(name)
     return entry instanceof Blob && entry.size > 0 ? [{ key, name, blob: entry }] : []
@@ -81,6 +82,7 @@ async function readFiles(req: PayloadRequest, form: FormData): Promise<Parsed> {
   const faults: { path: string; message: string }[] = []
   for (const { key, name, blob } of chosen) {
     try {
+      await progress.step(`reading ${name} (${blob.size} bytes)`)
       if (key === 'airport') parsed.airport = await readAirports(textChunks(blob))
       if (key === 'accriteria') parsed.accriteria = await readAcCriteria(textChunks(blob))
       if (key === 'ierrcriteria') parsed.ierrcriteria = await readIerrCriteria(textChunks(blob))
@@ -88,7 +90,11 @@ async function readFiles(req: PayloadRequest, form: FormData): Promise<Parsed> {
       if (key === 'adr') parsed.adr = await readAdr(textChunks(blob))
       if (key === 'nasr') {
         const named = new Set(fixesOfAdrs(await adrsAfter(req, parsed.adr)))
-        parsed.nasr = readNasr(new Uint8Array(await blob.arrayBuffer()), named)
+        const bytes = new Uint8Array(await blob.arrayBuffer())
+        await progress.step(`unpacking the bundle, ${named.size} fixes named by ADRs`)
+        parsed.nasr = await readNasrInSteps(bytes, named, (stage) =>
+          progress.step(`bundle: ${stage}`),
+        )
       }
       if (key === 'cdrs') parsed.cdrs = readCdrs(await blob.text())
     } catch (error) {
@@ -396,15 +402,34 @@ export async function adaptationUpload(
   { dryRun }: { dryRun: boolean },
 ): Promise<AdaptationReport> {
   requireEditor(req)
+  const progress = recordProgress(req.payload, dryRun ? 'check' : 'upload')
+  try {
+    const report = await checkOrUpload(req, dryRun, progress)
+    await progress.end('answered')
+    return report
+  } catch (error) {
+    if (error instanceof ValidationError || error instanceof APIError) await progress.end('refused')
+    else await progress.end('failed', error instanceof Error ? error.stack : String(error))
+    throw error
+  }
+}
+
+async function checkOrUpload(
+  req: PayloadRequest,
+  dryRun: boolean,
+  progress: Progress,
+): Promise<AdaptationReport> {
   // The limit is ours: Payload sets none for a custom endpoint. A request that names its size is
   // refused before it is read; every request is then held to the sizes of its files.
   if (Number(req.headers.get('content-length')) > REQUEST_LIMIT_BYTES) {
     throw new APIError(REQUEST_TOO_LARGE_MESSAGE, 413)
   }
+  await progress.step('receiving the files')
   const form = await req.formData?.().catch(() => null)
   if (!form) throw new APIError(NO_FILE_MESSAGE, 400)
 
-  const parsed = await readFiles(req, form)
+  const parsed = await readFiles(req, form, progress)
+  await progress.step('comparing with what is stored')
   if (parsed.ierrcriteria?.faults.length) {
     throw new ValidationError({
       errors: parsed.ierrcriteria.faults.map((message) => ({ path: 'IERRCriteria.xml', message })),
@@ -484,7 +509,9 @@ export async function adaptationUpload(
   }
   if (parsed.nasr) {
     const { release } = parsed.nasr
+    await progress.step('navigation data against what is stored')
     const records = await writeNavigation(req, parsed.nasr, dryRun)
+    await progress.step('CDRs against what is stored')
     result.files.nasr = {
       release,
       fixes: { records: records.fixes },
