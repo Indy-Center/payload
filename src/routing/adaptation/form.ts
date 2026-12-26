@@ -21,7 +21,7 @@ const XML = '.xml,text/xml,application/xml'
 
 /**
  * The adaptation files the screen takes, each optional, in the order an upload processes them
- * (0004). Each is a group of the `adaptation-data` Global under its key. `name` is what the screen
+ * (0004). `name` is what the screen
  * calls the file, and the name of its form field: the file's own name, but for `nasr`, the FAA's
  * NASR CSV bundle, whose zip is named for its cycle (ict 0024). `accept` is the kinds of file its
  * input offers.
@@ -34,6 +34,23 @@ export const ADAPTATION_FILES = [
   { key: 'adr', name: 'ADR.xml', accept: XML },
   { key: 'nasr', name: 'NASR CSV bundle (.zip)', accept: '.zip,application/zip' },
   { key: 'cdrs', name: 'codedswap_db.csv', accept: '.csv,text/csv' },
+] as const
+
+/**
+ * The files of the NASR bundle the CMS reads, in the order a missing one is reported. The screen
+ * sends a zip of only these.
+ */
+export const NASR_FILES = [
+  'FIX_BASE.csv',
+  'NAV_BASE.csv',
+  'APT_BASE.csv',
+  'ARB_SEG.csv',
+  'AWY_SEG_ALT.csv',
+  'DP_BASE.csv',
+  'DP_RTE.csv',
+  'DP_APT.csv',
+  'STAR_BASE.csv',
+  'CDR.csv',
 ] as const
 
 /** The most one file may weigh (the NASR bundle is about 22 MB, `Airport.xml` 24 MB). */
@@ -56,16 +73,25 @@ export type AdaptationFileKey = (typeof ADAPTATION_FILES)[number]['key']
 export const fieldOf = (key: AdaptationFileKey): string =>
   ADAPTATION_FILES.find((file) => file.key === key)!.name
 
-/** The keys of every file the `adaptation-data` Global records a release for. */
-export const RELEASE_KEYS = [
-  'accriteria',
-  'airport',
-  'adar',
-  'ierrcriteria',
-  'adr',
-  'nasr',
-  'cdrs',
+/**
+ * What the `adaptation-data` Global records a release for, each a group under its key, in the
+ * order the screen lists them: ERAM's files by name, then each thing the NASR bundle supplies. The
+ * CDRs come from the bundle or from the CDR file alone.
+ */
+export const RELEASES = [
+  { key: 'airport', name: 'Airport.xml' },
+  { key: 'accriteria', name: 'ACCriteria.xml' },
+  { key: 'ierrcriteria', name: 'IERRCriteria.xml' },
+  { key: 'adar', name: 'ADAR.xml' },
+  { key: 'adr', name: 'ADR.xml' },
+  { key: 'fixes', name: 'Fixes' },
+  { key: 'airways', name: 'Airways' },
+  { key: 'departureProcedures', name: 'Departure procedures' },
+  { key: 'arrivalProcedures', name: 'Arrival procedures' },
+  { key: 'cdrs', name: 'CDRs' },
 ] as const
+
+export type ReleaseKey = (typeof RELEASES)[number]['key']
 
 export const NOT_ALLOWED_MESSAGE = 'Only a routing editor may upload adaptation data.'
 export const NO_FILE_MESSAGE = 'Choose at least one file.'
@@ -114,21 +140,32 @@ export type DetailsReport = {
   skipped: string[]
 }
 
-/** The collections the NASR bundle fills, in the order the screen reports them, with its labels. */
+/**
+ * The collections the NASR bundle fills, in the order the screen reports them, with its labels.
+ * Each key is also the collection's group in `RELEASES`.
+ */
 export const NASR_PARTS = [
   { key: 'fixes', label: 'Fixes' },
   { key: 'airways', label: 'Airways' },
   { key: 'departureProcedures', label: 'Departure procedures' },
   { key: 'arrivalProcedures', label: 'Arrival procedures' },
-] as const
+  { key: 'cdrs', label: 'CDRs' },
+] as const satisfies readonly { key: ReleaseKey; label: string }[]
 
 export type NasrPart = (typeof NASR_PARTS)[number]['key']
+/** The parts that only the bundle supplies. */
+export type NavigationPart = Exclude<NasrPart, 'cdrs'>
 
 /** One collection's part of the bundle's report. */
 export type NasrPartReport = Pick<FileReport, 'records' | 'notes'>
 
-/** What the NASR bundle did: the one file fills four collections, with a report for each. */
-export type NasrReport = { release: Release } & Record<NasrPart, NasrPartReport>
+/**
+ * What the NASR bundle did: the one file fills five collections, with a report for each. It has
+ * none for the CDRs where the CDR file was sent with it, which is then the one written.
+ */
+export type NasrReport = { release: Release } & Record<NavigationPart, NasrPartReport> & {
+    cdrs?: NasrPartReport
+  }
 
 /** A report for each file sent; the bundle's is the one of another shape. */
 type FileReports = { [Key in AdaptationFileKey]?: Key extends 'nasr' ? NasrReport : FileReport }
@@ -155,9 +192,9 @@ export function titledReports(files: FileReports): TitledReport[] {
     }
     const bundle = files.nasr
     if (!bundle) return []
-    return NASR_PARTS.map((part) => ({
-      title: part.label,
-      report: { release: bundle.release, ...bundle[part.key] },
-    }))
+    return NASR_PARTS.flatMap((part) => {
+      const report = bundle[part.key]
+      return report ? [{ title: part.label, report: { release: bundle.release, ...report } }] : []
+    })
   })
 }

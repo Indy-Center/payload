@@ -7,11 +7,12 @@ import type { User } from '@/payload-types'
 import { NO_CDRS_MESSAGE, NOT_CDR_FILE_MESSAGE } from '@/routing/adaptation/cdrs'
 import {
   NOT_ALLOWED_MESSAGE,
+  RELEASES,
   type AdaptationReport,
   type RecordReport,
 } from '@/routing/adaptation/form'
 import { callEndpoint, resetDatabase, testPayload } from '../courseware/helpers'
-import { bundleOf, madeUpTables } from './nasr-bundle'
+import { bundleOf, csvOf, CYCLE, madeUpTables } from './nasr-bundle'
 import { listOf, stubList } from './ourairports'
 
 /** `codedswap_db.csv` through the adaptation upload's two endpoints, with made-up rows. */
@@ -253,6 +254,23 @@ describe('uploading codedswap_db.csv', () => {
     expect((await payload.count({ collection: 'aircraft-classes' })).totalDocs).toBe(0)
   })
 
+  it('takes the NASR bundle’s CDR.csv on its own in the same field', async () => {
+    const sent = { 'codedswap_db.csv': csvOf('CDR.csv', madeUpTables()['CDR.csv']) }
+
+    const uploaded = await upload(sent)
+
+    expect(uploaded.status).toBe(200)
+    expect(cdrsOf(uploaded)).toEqual({
+      release: { version: null, date: null },
+      records: records({ added: 2, skipped: 1 }),
+    })
+    expect((await cdrs()).map(({ code }) => code)).toEqual(['XAAXBBN1', 'XAAXCCN2'])
+    const data = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
+    expect(data.cdrs?.uploadedAt).toEqual(expect.any(String))
+    // Only the CDRs' record changes.
+    expect(data.fixes?.uploadedAt ?? null).toBeNull()
+  })
+
   it('takes the file with every other file in one upload', async () => {
     const sent = {
       'Airport.xml': texts['airport-first.xml'],
@@ -264,9 +282,10 @@ describe('uploading codedswap_db.csv', () => {
       ...first(),
     }
     const keys = ['airport', 'accriteria', 'ierrcriteria', 'adar', 'adr', 'nasr', 'cdrs'] as const
+    const releases = RELEASES.map(({ key }) => key)
     const recorded = async () => {
       const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
-      return keys.filter((key) => global[key]?.uploadedAt)
+      return releases.filter((key) => global[key]?.uploadedAt)
     }
 
     const checked = await check(sent)
@@ -278,7 +297,16 @@ describe('uploading codedswap_db.csv', () => {
 
     expect(uploaded.status).toBe(200)
     expect(Object.keys(filesOf(uploaded))).toEqual(keys)
-    expect(await cdrs()).toHaveLength(3)
+    // The CDR file is the one written: the bundle's own CDRs are not, and it reports none.
+    expect(filesOf(uploaded).nasr).not.toHaveProperty('cdrs')
+    expect(cdrsOf(uploaded).records).toMatchObject({ added: 3 })
+    expect((await cdrs()).map(({ code }) => code)).toEqual(['XAAXBBQ1', 'XAAXBBQ3', 'XAAXBBQ4'])
+    const { cdrs: record, fixes } = await payload.findGlobal({
+      slug: 'adaptation-data',
+      depth: 0,
+    })
+    expect(record?.releaseDate ?? null).toBeNull()
+    expect(fixes?.releaseDate).toBe(CYCLE)
     for (const collection of [
       'airports',
       'aircraft-classes',
@@ -293,7 +321,7 @@ describe('uploading codedswap_db.csv', () => {
       const { totalDocs } = await payload.count({ collection })
       expect(totalDocs, collection).toBeGreaterThan(0)
     }
-    expect(await recorded()).toEqual(keys)
+    expect(await recorded()).toEqual(releases)
   })
 
   it('refuses anyone but a routing editor', async () => {

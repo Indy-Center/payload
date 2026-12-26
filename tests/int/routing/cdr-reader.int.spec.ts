@@ -124,6 +124,12 @@ describe('reading codedswap_db.csv', () => {
     expect(read.skipped).toBe(6)
   })
 
+  it('reads the NASR bundle’s CDR.csv, which ends each row with a length it does not keep', () => {
+    const bundled = `"${HEADER.split(',').join('","')}","Length"\r\n${row()},426\r\n`
+
+    expect(readCdrs(bundled)).toEqual(readCdrs(file(row())))
+  })
+
   it('refuses a file whose header is not the one expected', () => {
     const message = "That isn't the FAA's CDR file: its header is not the one expected."
 

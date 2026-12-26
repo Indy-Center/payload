@@ -47,6 +47,7 @@ import * as migration_20261225_234328_cdrs from './20261225_234328_cdrs';
 import * as migration_20261225_235642_adaptation_data_cdrs from './20261225_235642_adaptation_data_cdrs';
 import * as migration_20261226_005625_navigation_data from './20261226_005625_navigation_data';
 import * as migration_20261226_154819_nasr_navigation from './20261226_154819_nasr_navigation';
+import * as migration_20261226_185218_nasr_parts from './20261226_185218_nasr_parts';
 
 export const migrations = [
   {
@@ -293,5 +294,10 @@ export const migrations = [
     up: migration_20261226_154819_nasr_navigation.up,
     down: migration_20261226_154819_nasr_navigation.down,
     name: '20261226_154819_nasr_navigation',
+  },
+  {
+    up: migration_20261226_185218_nasr_parts.up,
+    down: migration_20261226_185218_nasr_parts.down,
+    name: '20261226_185218_nasr_parts'
   },
 ];

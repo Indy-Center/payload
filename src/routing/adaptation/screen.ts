@@ -3,11 +3,14 @@ import { formatAdminURL } from 'payload/shared'
 import { mayActAs, type RoleHolder } from '@/cms-admin'
 import type { User } from '@/payload-types'
 import { ROUTING_EDITOR } from '@/routing/access'
-import { ADAPTATION_FILES, ADAPTATION_UPLOAD_PATH, type AdaptationFileKey } from './form'
+import { ADAPTATION_UPLOAD_PATH, RELEASES, type ReleaseKey } from './form'
 
-/** A file's release as the `adaptation-data` Global holds it, for the screen to show. */
+/**
+ * The release of one of ERAM's files, or of one thing the NASR bundle supplies, as the
+ * `adaptation-data` Global holds it, for the screen to show.
+ */
 export type CurrentRelease = {
-  key: AdaptationFileKey
+  key: ReleaseKey
   name: string
   version: string | null
   date: string | null
@@ -23,8 +26,8 @@ export type ScreenOpening = { redirect: string } | { releases: CurrentRelease[] 
 /**
  * Opening the adaptation upload screen (routing decision 0004): someone not signed in is sent to
  * sign in and back; anyone signed in who isn't a routing editor or the CMS admin to the admin's
- * own "not allowed" page; a routing editor gets the current release of each file the screen
- * takes. The endpoints refuse the same people again.
+ * own "not allowed" page; a routing editor gets the current release of each of `RELEASES`. The
+ * endpoints refuse the same people again.
  */
 export async function openAdaptationUpload(
   payload: Payload,
@@ -50,7 +53,7 @@ export async function openAdaptationUpload(
   // checked above, but not other accounts.
   const data = await payload.findGlobal({ slug: 'adaptation-data', depth: 1 })
   return {
-    releases: ADAPTATION_FILES.map(({ key, name }) => {
+    releases: RELEASES.map(({ key, name }) => {
       const group = data[key]
       const by = group?.uploadedBy
       return {

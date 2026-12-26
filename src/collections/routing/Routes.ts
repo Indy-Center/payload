@@ -57,10 +57,12 @@ const eventOrder: DateFieldValidation = (_, { siblingData }) =>
 
 /**
  * A route (routing decisions 0001, 0005, 0006, 0007): one route string, the airports it leaves
- * and the airports it arrives at. Edited by hand, or filled from an upload.
+ * and the airports it arrives at. Edited by hand, or filled from an upload. The admin calls them
+ * ADARs, beside the ADRs and CDRs; the collection and its public read keep the name `routes`.
  */
 export const Routes: CollectionConfig = {
   slug: 'routes',
+  labels: { singular: 'ADAR', plural: 'ADARs' },
   admin: {
     useAsTitle: 'routeString',
     defaultColumns: ['routeString', 'source', 'departures', 'arrivals', 'order'],

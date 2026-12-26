@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AREA_MARGIN_NMI } from '@/routing/adaptation/area'
+import { NOT_CDR_FILE_MESSAGE } from '@/routing/adaptation/cdrs'
 import { readNasr } from '@/routing/adaptation/nasr'
 import {
   bundleOf,
@@ -295,6 +296,30 @@ describe('the arrival procedures kept', () => {
   })
 })
 
+describe('the CDRs kept', () => {
+  it('are those departing ZID, as the CDR file alone gives them', () => {
+    const { cdrs, skipped } = read().cdrs
+
+    expect(cdrs).toEqual([
+      {
+        code: 'XAAXBBN1',
+        origin: 'KXAA',
+        destination: 'KXBB',
+        departureFix: 'WXFFA',
+        routeString: 'KXAA WXFFA KXBB',
+        departureCenter: 'ZID',
+        arrivalCenter: 'ZXB',
+        traversedCenters: 'ZID ZXB',
+        coordinationRequired: true,
+        play: null,
+        navEquipment: 2,
+      },
+      expect.objectContaining({ code: 'XAAXCCN2', coordinationRequired: false, navEquipment: 1 }),
+    ])
+    expect(skipped).toBe(1)
+  })
+})
+
 describe('a bundle refused', () => {
   const NOTHING = 'That NASR bundle has nothing for ZID in it. Nothing was changed.'
   const refusal = (bundle: Uint8Array) => {
@@ -348,6 +373,23 @@ describe('a bundle refused', () => {
     const tables = madeUpTables()
     tables['DP_BASE.csv'] = tables['DP_BASE.csv'].map((row) => ({ ...row, ARTCC: 'ZXX' }))
     expect(refusal(bundleOf(tables))).toBe(NOTHING)
+  })
+
+  it('is one with no CDR departing ZID', () => {
+    const tables = madeUpTables()
+    tables['CDR.csv'] = tables['CDR.csv'].map((row) => ({ ...row, DCNTR: 'ZXX' }))
+    expect(refusal(bundleOf(tables))).toBe(NOTHING)
+  })
+
+  it('is one whose CDR.csv has another header, by the CDR file’s own message', () => {
+    const tables = madeUpTables()
+    const entries = Object.fromEntries(
+      FILE_NAMES.map((name) => [
+        name,
+        csvOf(name, tables[name], name === 'CDR.csv' ? ['DCNTR'] : []),
+      ]),
+    )
+    expect(refusal(zipOf(entries))).toBe(NOT_CDR_FILE_MESSAGE)
   })
 
   it('is one with no fix to keep', () => {

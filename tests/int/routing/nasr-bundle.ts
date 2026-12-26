@@ -70,6 +70,21 @@ const COLUMNS = {
   ],
   'DP_APT.csv': ['EFF_DATE', 'DP_COMPUTER_CODE', 'BODY_NAME', 'ARPT_ID', 'RWY_END_ID'],
   'STAR_BASE.csv': ['EFF_DATE', 'ARRIVAL_NAME', 'RNAV_FLAG', 'STAR_COMPUTER_CODE', 'SERVED_ARPT'],
+  // The CDR file's columns in its own order, which is how it is read, and the bundle's `Length`.
+  'CDR.csv': [
+    'RCode',
+    'Orig',
+    'Dest',
+    'DepFix',
+    'Route String',
+    'DCNTR',
+    'ACNTR',
+    'TCNTRs',
+    'CoordReq',
+    'Play',
+    'NavEqp',
+    'Length',
+  ],
 } as const
 
 export type FileName = keyof typeof COLUMNS
@@ -268,6 +283,36 @@ export function madeUpTables(): Tables {
       arrival('ZZBBB.WXARS1', 'N', 'QQQ'),
       arrival('ZZCCC.WXARR2', 'N', 'XAA'),
     ],
+    'CDR.csv': [
+      cdr('XAAXBBN1', 'KXAA', 'KXBB', 'WXFFA', 'ZID', 'Y', 2),
+      cdr('XAAXCCN2', 'KXAA', 'KXCC', 'WXFFB', 'ZID', 'N', 1),
+      cdr('XDDXBBN8', 'KXDD', 'KXBB', 'ZZFAR', 'ZXX', 'N', 1),
+    ],
+  }
+}
+
+function cdr(
+  code: string,
+  origin: string,
+  destination: string,
+  departureFix: string,
+  center: string,
+  coordination: string,
+  navEquipment: number,
+): Row {
+  return {
+    RCode: code,
+    Orig: origin,
+    Dest: destination,
+    DepFix: departureFix,
+    'Route String': `${origin} ${departureFix} ${destination}`,
+    DCNTR: center,
+    ACNTR: 'ZXB',
+    TCNTRs: `${center} ZXB`,
+    CoordReq: coordination,
+    Play: '',
+    NavEqp: navEquipment,
+    Length: 300,
   }
 }
 

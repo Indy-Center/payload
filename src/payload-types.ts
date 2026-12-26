@@ -2427,37 +2427,25 @@ export interface TeacherResource {
  */
 export interface AdaptationDatum {
   id: string;
-  accriteria?: {
-    /**
-     * Unknown when empty.
-     */
-    releaseVersion?: string | null;
-    /**
-     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
-     */
-    releaseDate?: string | null;
-    uploadedAt?: string | null;
-    uploadedBy?: (string | null) | User;
-  };
   airport?: {
     /**
      * Unknown when empty.
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
+     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
     uploadedBy?: (string | null) | User;
   };
-  adar?: {
+  accriteria?: {
     /**
      * Unknown when empty.
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
+     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
@@ -2469,7 +2457,19 @@ export interface AdaptationDatum {
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
+     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  adar?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
@@ -2481,19 +2481,55 @@ export interface AdaptationDatum {
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
+     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
     uploadedBy?: (string | null) | User;
   };
-  nasr?: {
+  fixes?: {
     /**
      * Unknown when empty.
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
+     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  airways?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  departureProcedures?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  arrivalProcedures?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
@@ -2505,7 +2541,7 @@ export interface AdaptationDatum {
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
+     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
@@ -2556,14 +2592,6 @@ export interface TeacherResourcesSelect<T extends boolean = true> {
  * via the `definition` "adaptation-data_select".
  */
 export interface AdaptationDataSelect<T extends boolean = true> {
-  accriteria?:
-    | T
-    | {
-        releaseVersion?: T;
-        releaseDate?: T;
-        uploadedAt?: T;
-        uploadedBy?: T;
-      };
   airport?:
     | T
     | {
@@ -2572,7 +2600,7 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         uploadedAt?: T;
         uploadedBy?: T;
       };
-  adar?:
+  accriteria?:
     | T
     | {
         releaseVersion?: T;
@@ -2588,6 +2616,14 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         uploadedAt?: T;
         uploadedBy?: T;
       };
+  adar?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
   adr?:
     | T
     | {
@@ -2596,7 +2632,31 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         uploadedAt?: T;
         uploadedBy?: T;
       };
-  nasr?:
+  fixes?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  airways?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  departureProcedures?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  arrivalProcedures?:
     | T
     | {
         releaseVersion?: T;

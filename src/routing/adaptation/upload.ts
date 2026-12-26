@@ -19,16 +19,17 @@ import {
   ADAPTATION_ENDPOINTS,
   ADAPTATION_FILES,
   fieldOf,
+  NASR_PARTS,
   NO_FILE_MESSAGE,
   NOT_ALLOWED_MESSAGE,
   REQUEST_LIMIT_BYTES,
   REQUEST_TOO_LARGE_MESSAGE,
   sizeRefusal,
-  type AdaptationFileKey,
   type AdaptationReport,
   type DetailsReport,
   type RecordReport,
   type Release,
+  type ReleaseKey,
 } from './form'
 import { readNasr, type NasrFile } from './nasr'
 import {
@@ -359,8 +360,8 @@ async function writeNavCriteria(
   return report
 }
 
-/** Records in the `adaptation-data` Global the release a file was uploaded from. */
-async function recordRelease(req: PayloadRequest, key: AdaptationFileKey, release: Release) {
+/** Records in the `adaptation-data` Global the release one of `RELEASES` was uploaded from. */
+async function recordRelease(req: PayloadRequest, key: ReleaseKey, release: Release) {
   await req.payload.updateGlobal({
     slug: 'adaptation-data',
     data: {
@@ -493,8 +494,16 @@ export async function adaptationUpload(
         ...(disagreements.length > 0 && { notes: disagreements }),
       },
       arrivalProcedures: { records: records.arrivalProcedures },
+      // The CDR file sent with the bundle is the one written, below.
+      ...(!parsed.cdrs && {
+        cdrs: { records: await writeCdrs(req, parsed.nasr.cdrs, dryRun) },
+      }),
     }
-    if (!dryRun) await recordRelease(req, 'nasr', release)
+    if (!dryRun) {
+      for (const { key } of NASR_PARTS) {
+        if (result.files.nasr[key]) await recordRelease(req, key, release)
+      }
+    }
   }
   if (parsed.cdrs) {
     // The file names no release, so the Global records only when and by whom.

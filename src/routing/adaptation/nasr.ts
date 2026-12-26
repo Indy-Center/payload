@@ -1,29 +1,20 @@
 import { inArea, isPosition, type ReadPosition, type Rings } from './area'
+import { cdrsOf, type CdrFile } from './cdrs'
 import { CENTER } from './center'
 import { csvFields, csvLines } from './csv'
-import type { Release } from './form'
+import { NASR_FILES, type Release } from './form'
 import { NotThatFile } from './not-that-file'
 import { NotAZip, openZip } from './zip'
 
 /**
  * The FAA's NASR CSV bundle, read for Indy Center's navigation data (ict 0024): the fixes and
- * navaids of ZID's area, the airways through them, the departure procedures ZID controls and the
- * name of every arrival procedure. The zip is taken as the FAA publishes it: the CSVs at its top
- * level, each with a header row, read by column name. Everything else in it is ignored.
+ * navaids of ZID's area, the airways through them, the departure procedures ZID controls, the
+ * name of every arrival procedure, and the CDRs departing ZID. The zip is taken as the FAA
+ * publishes it: the CSVs at its top level, each with a header row, read by column name (the CDRs,
+ * by `./cdrs`, in column order). Everything else in it is ignored.
  */
 
-/** The files read, in the order a missing one is reported. */
-const FILES = [
-  'FIX_BASE.csv',
-  'NAV_BASE.csv',
-  'APT_BASE.csv',
-  'ARB_SEG.csv',
-  'AWY_SEG_ALT.csv',
-  'DP_BASE.csv',
-  'DP_RTE.csv',
-  'DP_APT.csv',
-  'STAR_BASE.csv',
-] as const
+const FILES = NASR_FILES
 type FileName = (typeof FILES)[number]
 
 const notABundle = (why: string) => new NotThatFile(`That is not a NASR CSV bundle: ${why}`)
@@ -82,6 +73,8 @@ export type NasrFile = {
   airways: Kept<AirwayRecord>
   fixes: Kept<FixRecord>
   arrivals: Kept<ArrivalRecord>
+  /** The CDRs departing ZID, from the bundle's `CDR.csv`, as the CDR file alone gives them. */
+  cdrs: CdrFile
   /** Every kept fix that can't be stored, a message each; the upload is refused if there is one. */
   faults: string[]
 }
@@ -507,10 +500,13 @@ export function readNasr(bundle: Uint8Array, named: ReadonlySet<string>): NasrFi
   )
   const airways = airwaysOf(texts, regionOfState, new Set(fixes.kept.map(fixKey)))
   const arrivals = arrivalsOf(texts)
+  const cdrs = cdrsOf(texts.get('CDR.csv')!)
+  if (cdrs.cdrs.length === 0) throw new NotThatFile(NOTHING_FOR_CENTER)
 
   const unreadable = fixes.kept.filter((fix) => !isPosition(fix))
   const faults = [...new Set(unreadable.map(({ fixId }) => fixId))].map(
     (fixId) => `Fix ${fixId} has a position the CMS can't read.`,
   )
-  return { release: { version: null, date: cycle }, procedures, airways, fixes, arrivals, faults }
+  const release = { version: null, date: cycle }
+  return { release, procedures, airways, fixes, arrivals, cdrs, faults }
 }

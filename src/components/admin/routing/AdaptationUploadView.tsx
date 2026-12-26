@@ -48,7 +48,10 @@ export async function AdaptationUploadView({
 /** "2027-01-15 14:05 UTC". */
 const shortTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
 
-/** The `adaptation-data` Global as it stands: one row per file the form takes. */
+/**
+ * The `adaptation-data` Global as it stands: one row for each of ERAM's files and each thing the
+ * NASR bundle supplies.
+ */
 function Releases({ releases }: { releases: CurrentRelease[] }) {
   return (
     <section className="adaptation-upload__current">
@@ -56,7 +59,7 @@ function Releases({ releases }: { releases: CurrentRelease[] }) {
       <table>
         <thead>
           <tr>
-            <th>File</th>
+            <th>Data</th>
             <th>Release</th>
             <th>Date</th>
             <th>Uploaded</th>

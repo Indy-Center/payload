@@ -3,7 +3,7 @@ import type { Adr } from '@/payload-types'
 import { sameValue } from '@/routing/edited-since-upload'
 import { context } from './adar-upload'
 import type { AdrFile } from './adr'
-import type { NasrPart, RecordReport } from './form'
+import type { NavigationPart, RecordReport } from './form'
 import {
   fixKey,
   type AirwayRecord,
@@ -98,7 +98,7 @@ export async function writeNavigation(
   req: PayloadRequest,
   { procedures, airways, fixes, arrivals }: NasrFile,
   dryRun: boolean,
-): Promise<Record<NasrPart, RecordReport>> {
+): Promise<Record<NavigationPart, RecordReport>> {
   const byProcedureId = ({ procedureId }: { procedureId: string }) => procedureId
   const departureProcedures = await writeRecords(
     req,

@@ -9,7 +9,9 @@ import {
   type AppRouterInstance,
 } from 'next/dist/shared/lib/app-router-context.shared-runtime'
 import { AdaptationUploadForm } from '@/components/admin/routing/AdaptationUploadForm'
-import type { AdaptationReport } from '@/routing/adaptation/form'
+import { NASR_FILES, type AdaptationReport } from '@/routing/adaptation/form'
+import { slimZip } from '@/routing/adaptation/slim-zip'
+import { bundleOf, madeUpTables } from './nasr-bundle'
 
 /**
  * The adaptation upload form in the browser: Upload waits for a Check of the same files, the
@@ -38,6 +40,8 @@ const router: AppRouterInstance = {
 
 /** Each request: where it went, and the file names its form carried. */
 let sent: { url: string; files: string[] }[] = []
+/** The form of the last request. */
+let lastForm: FormData | null = null
 let answer: (url: string) => Response
 let root: Root | null = null
 
@@ -66,6 +70,7 @@ beforeEach(() => {
     vi.fn(async (url: string, init?: RequestInit) => {
       const form = init?.body as FormData
       sent.push({ url, files: [...form.keys()] })
+      lastForm = form
       return answer(url)
     }),
   )
@@ -102,13 +107,15 @@ function button(name: string) {
 }
 const press = async (name: string) => act(async () => button(name).click())
 
-function choose(name: string, text = '<ACCriteria_Records/>') {
+function choose(name: string, content: string | Uint8Array<ArrayBuffer> = '<ACCriteria_Records/>') {
   const input = document.querySelector<HTMLInputElement>(`input[type="file"][name="${name}"]`)
   if (!input) throw new Error(`No input for ${name}`)
-  Object.defineProperty(input, 'files', {
-    configurable: true,
-    value: [new File([text], name, { type: 'text/xml' })],
-  })
+  const file = new File([content], name, { type: 'text/xml' })
+  // jsdom's File can't be read; a browser's can. Bytes are given one, text is left without.
+  if (typeof content !== 'string') {
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => content.buffer })
+  }
+  Object.defineProperty(input, 'files', { configurable: true, value: [file] })
   act(() => {
     input.dispatchEvent(new Event('change', { bubbles: true }))
   })
@@ -190,6 +197,25 @@ describe('the adaptation upload form', () => {
       'Unchanged: 30',
       'Skipped: 7',
     ])
+  })
+
+  it('sends the NASR bundle as a zip of only the files the CMS reads', async () => {
+    const bundle = bundleOf(madeUpTables())
+    choose('NASR CSV bundle (.zip)', bundle)
+    await press('Check')
+
+    const file = lastForm!.get('NASR CSV bundle (.zip)') as File
+    expect(file.name).toBe('NASR CSV bundle (.zip)')
+    expect(file.size).toBe(slimZip(bundle, NASR_FILES)!.length)
+    expect(file.size).toBeLessThan(bundle.length)
+  })
+
+  it('sends a file that is not a bundle as it is', async () => {
+    const notAZip = new TextEncoder().encode('made up')
+    choose('NASR CSV bundle (.zip)', notAZip)
+    await press('Check')
+
+    expect((lastForm!.get('NASR CSV bundle (.zip)') as File).size).toBe(notAZip.length)
   })
 
   it('reports the NASR bundle as four parts, fixes and arrivals by count alone', async () => {
