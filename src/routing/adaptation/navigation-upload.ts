@@ -15,13 +15,13 @@ import type { RecordReport } from './form'
  * write through access, so these are made below it.
  */
 
-/** The name and region of every fix the CMS holds. */
+/** The id, region and name of every fix the CMS holds. */
 export async function storedFixes(req: PayloadRequest) {
   const { docs } = await req.payload.find({
     collection: 'fixes',
     pagination: false,
     depth: 0,
-    select: { fixId: true, region: true },
+    select: { fixId: true, region: true, name: true },
     req,
     overrideAccess: true,
   })
@@ -176,14 +176,20 @@ export const fixesOfProcedures = (procedures: readonly ProcedureAfter[]): string
     ])
     .flatMap(({ fixId }) => fixId ?? [])
 
-/** A note of the fixes named that aren't among those stored, matched by name; none where all are. */
+/**
+ * A note of the fixes named that aren't among those stored; none where all are. A fix is named by
+ * its id or by its name: the two differ for a point given as a bearing and distance from a fix.
+ */
 export function notStoredNotes(
   names: readonly string[],
-  stored: readonly { fixId: string }[],
+  stored: readonly { fixId: string; name?: string | null }[],
 ): string[] {
-  const held = new Set(stored.map(({ fixId }) => fixId))
+  const held = new Set(stored.flatMap(({ fixId, name }) => (name ? [fixId, name] : [fixId])))
   const missing = [...new Set(names)].filter((name) => !held.has(name)).sort()
   if (missing.length === 0) return []
+  if (missing.length === 1) {
+    return [`1 fix named here is not stored: ${missing[0]}. Upload Fix.xml again to add it.`]
+  }
   return [
     `${missing.length} fixes named here are not stored: ${missing.join(', ')}. Upload Fix.xml again to add them.`,
   ]

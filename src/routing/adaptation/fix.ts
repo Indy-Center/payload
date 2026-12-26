@@ -35,8 +35,9 @@ export type FixFile = {
 }
 
 /**
- * `named` is the ids of the fixes ADRs and procedures name. They give no region that is matched, so
- * where fixes share a name those in the area are kept, or all of them where none is.
+ * `named` is what ADRs and procedures call the fixes they name: a fix's id, or its name where the
+ * two differ. They give no region that is matched, so where fixes share an id those in the area are
+ * kept, or all of them where none is.
  */
 export async function readFixes(source: XmlSource, named: ReadonlySet<string>): Promise<FixFile> {
   const byKey = new Map<string, FixRecord>()
@@ -52,7 +53,8 @@ export async function readFixes(source: XmlSource, named: ReadonlySet<string>): 
       if (!fixId || !region) return
       const key = fixKey({ fixId, region })
       const inArea = textOf(record, 'InAOI')?.toLowerCase() === 'true'
-      if (!inArea && !named.has(fixId)) {
+      const name = textOf(record, 'FixName')
+      if (!inArea && !named.has(fixId) && !(name && named.has(name))) {
         byKey.delete(key)
         return
       }
@@ -60,7 +62,7 @@ export async function readFixes(source: XmlSource, named: ReadonlySet<string>): 
         fixId,
         region,
         kind: textOf(record, 'FixType'),
-        name: textOf(record, 'FixName'),
+        name,
         latitude: parseCoordinate(textOf(record, 'Latitude'), 'latitude'),
         longitude: parseCoordinate(textOf(record, 'Longitude'), 'longitude'),
         inArea,

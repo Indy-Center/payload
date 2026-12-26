@@ -430,6 +430,15 @@ describe('uploading Fix.xml', () => {
     expect((await fixes()).at(-1)).toMatchObject({ latitude: 5, longitude: -5, inArea: false })
   })
 
+  it('keeps one outside the area that an ADR names by its name where its id differs', async () => {
+    await upload(adrFiles())
+    // The file gives ZZWWW another id; an ADR's crossing line still names it ZZWWW.
+    await upload({ fix: changed(texts['fix-first.xml'], '<FixId>ZZWWW<', '<FixId>ZZW01<') })
+
+    expect(await fixNames()).toEqual([...inArea, 'ZZTTT X2', 'ZZW01 X2'])
+    expect((await fixes()).at(-1)).toMatchObject({ fixId: 'ZZW01', name: 'ZZWWW', inArea: false })
+  })
+
   it('keeps one outside the area that a procedure names, sent with it or stored', async () => {
     const named = ['WXFFC X2', 'WXFFC X3', 'WXFFD X1', 'WXFFE X2']
     // WXFFC has two namesakes outside the area, both kept; WXFFA has one inside it, so the one
@@ -591,6 +600,22 @@ describe('the note of fixes named and not stored', () => {
     const files = filesOf(await upload({ ...adrFiles(), dp: texts['dp-first.xml'] }))
     expect(files.adr!.notes).toEqual([note(['ZZSSS', 'ZZWWW'])])
     expect(files.dp!.notes).toEqual([note(['WXFFD', 'WXFFE'])])
+  })
+
+  it('takes a fix stored under another id as stored where its name is the one named', async () => {
+    await storeFixes(ADR_FIXES.filter((name) => !/ZZSSS|ZZWWW/.test(name)))
+    await payload.create({
+      collection: 'fixes',
+      data: { fixId: 'ZZS01', region: 'X1', name: 'ZZSSS' },
+      overrideAccess: true,
+    })
+
+    for (const act of [check, upload]) {
+      const { adr } = filesOf(await act(adrFiles()))
+      expect(adr!.notes).toEqual([
+        '1 fix named here is not stored: ZZWWW. Upload Fix.xml again to add it.',
+      ])
+    }
   })
 
   it('is absent where Fix.xml is sent too, even for a fix it lacks', async () => {
