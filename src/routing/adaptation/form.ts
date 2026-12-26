@@ -31,9 +31,12 @@ export const ADAPTATION_FILES = [
   { key: 'cdrs', name: 'codedswap_db.csv' },
 ] as const
 
-/** The most one upload request may carry (the airports file alone is about 24 MB). */
-export const UPLOAD_LIMIT_BYTES = 40 * 1024 * 1024
-export const TOO_LARGE_MESSAGE = 'That upload is larger than 40 MB.'
+/**
+ * The most one file may weigh (ERAM's fixes file alone is about 61 MB), and the most a request that
+ * states its size may carry.
+ */
+export const UPLOAD_LIMIT_BYTES = 100 * 1024 * 1024
+export const TOO_LARGE_MESSAGE = 'That upload is larger than 100 MB.'
 
 export type AdaptationFileKey = (typeof ADAPTATION_FILES)[number]['key']
 

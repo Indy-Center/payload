@@ -220,13 +220,14 @@ describe('uploading Airport.xml', () => {
     })
   })
 
-  it('refuses an upload larger than 40 MB', async () => {
+  it('refuses an upload larger than 100 MB', async () => {
+    expect(UPLOAD_LIMIT_BYTES).toBe(104_857_600)
     const big = new Blob([new Uint8Array(UPLOAD_LIMIT_BYTES + 1)])
 
     const refused = await upload({ airport: big })
 
     expect(refused.status).toBe(413)
-    expect(refused.body).toEqual({ errors: [{ message: 'That upload is larger than 40 MB.' }] })
+    expect(refused.body).toEqual({ errors: [{ message: 'That upload is larger than 100 MB.' }] })
   })
 
   it('refuses a user with no role', async () => {
