@@ -167,7 +167,7 @@ describe('the fixes kept', () => {
 })
 
 describe('the airways kept', () => {
-  it('are those of the contiguous US with a kept fix, whole, without the border row', () => {
+  it('are those of the contiguous US with a kept fix, whole, without the border rows', () => {
     const { kept, skipped } = read().airways
 
     // The rows are out of order in the file; the navaid has its state's region; Hawaii's WX901,

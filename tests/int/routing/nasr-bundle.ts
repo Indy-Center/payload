@@ -207,6 +207,7 @@ export function madeUpTables(): Tables {
         ['WXFFA', 'X1', 'XA'],
         ['WXV', '', 'XA'],
         ['U.S. CANADIAN BORDER-1', '', ''],
+        ['U.S.CANADIAN BORDER-2', '', ''],
         ['ZZFAR', 'X2', 'XB'],
       ]).reverse(),
       ...airwayPoints('WX901', 'H', [['HHHHH', 'X9', 'XH']]),
