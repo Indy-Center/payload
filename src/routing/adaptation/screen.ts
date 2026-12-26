@@ -4,6 +4,7 @@ import { mayActAs, type RoleHolder } from '@/cms-admin'
 import type { User } from '@/payload-types'
 import { ROUTING_EDITOR } from '@/routing/access'
 import { ADAPTATION_UPLOAD_PATH, RELEASES, type ReleaseKey } from './form'
+import { lastProgress, serverStartedAt, type UploadProgress } from './progress'
 
 /**
  * The release of one of ERAM's files, or of one thing the NASR bundle supplies, as the
@@ -21,7 +22,14 @@ export type CurrentRelease = {
 }
 
 /** Where the person opening the screen is sent instead, or what the screen shows them. */
-export type ScreenOpening = { redirect: string } | { releases: CurrentRelease[] }
+export type ScreenOpening =
+  | { redirect: string }
+  | {
+      releases: CurrentRelease[]
+      /** How far the last check or upload got, and when this server started. */
+      lastAttempt: UploadProgress | null
+      serverStartedAt: string
+    }
 
 /**
  * Opening the adaptation upload screen (routing decision 0004): someone not signed in is sent to
@@ -53,6 +61,8 @@ export async function openAdaptationUpload(
   // checked above, but not other accounts.
   const data = await payload.findGlobal({ slug: 'adaptation-data', depth: 1 })
   return {
+    lastAttempt: await lastProgress(payload),
+    serverStartedAt: serverStartedAt(),
     releases: RELEASES.map(({ key, name }) => {
       const group = data[key]
       const by = group?.uploadedBy

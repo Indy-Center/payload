@@ -488,18 +488,49 @@ function arrivalsOf(texts: ReadonlyMap<FileName, string>): Kept<ArrivalRecord> {
  * kept procedures name are added to it here.
  */
 export function readNasr(bundle: Uint8Array, named: ReadonlySet<string>): NasrFile {
+  const reading = stagesOf(bundle, named)
+  for (;;) {
+    const stage = reading.next()
+    if (stage.done) return stage.value
+  }
+}
+
+/** The same, telling `before` each stage as it starts and waiting for it. */
+export async function readNasrInSteps(
+  bundle: Uint8Array,
+  named: ReadonlySet<string>,
+  before: (stage: string) => Promise<void>,
+): Promise<NasrFile> {
+  const reading = stagesOf(bundle, named)
+  for (;;) {
+    const stage = reading.next()
+    if (stage.done) return stage.value
+    await before(stage.value)
+  }
+}
+
+/** The reading, stopping to name each stage before it starts. */
+function* stagesOf(bundle: Uint8Array, named: ReadonlySet<string>): Generator<string, NasrFile> {
+  yield 'unzipping'
   const texts = textsOf(bundle)
+  yield 'boundary'
   const boundary = boundaryOf(texts)
+  yield 'fixes and navaids'
   const { cycle, total, candidates, navaids, regionOfState } = candidatesOf(texts)
+  yield 'departure procedures'
   const procedures = proceduresOf(texts, airportsOf(texts), navaids)
+  yield `fixes in the area, of ${candidates.length}`
   const fixes = fixesOf(
     candidates,
     total,
     boundary,
     new Set([...named, ...fixesOfProcedures(procedures.kept)]),
   )
+  yield 'airways'
   const airways = airwaysOf(texts, regionOfState, new Set(fixes.kept.map(fixKey)))
+  yield 'arrivals'
   const arrivals = arrivalsOf(texts)
+  yield 'CDRs'
   const cdrs = cdrsOf(texts.get('CDR.csv')!)
   if (cdrs.cdrs.length === 0) throw new NotThatFile(NOTHING_FOR_CENTER)
 

@@ -5,6 +5,7 @@ import { formatAdminURL } from 'payload/shared'
 import { DefaultTemplate } from '@payloadcms/next/templates'
 import { Gutter } from '@payloadcms/ui'
 import { ADAPTATION_UPLOAD_PATH } from '@/routing/adaptation/form'
+import type { UploadProgress } from '@/routing/adaptation/progress'
 import { openAdaptationUpload, type CurrentRelease } from '@/routing/adaptation/screen'
 import type { User } from '@/payload-types'
 import { AdaptationUploadForm, AdaptationUploadStepNav } from './AdaptationUploadForm'
@@ -40,6 +41,7 @@ export async function AdaptationUploadView({
         <h1>Adaptation upload</h1>
         <Releases releases={opening.releases} />
         <AdaptationUploadForm />
+        <LastAttempt attempt={opening.lastAttempt} serverStartedAt={opening.serverStartedAt} />
       </Gutter>
     </DefaultTemplate>
   )
@@ -88,6 +90,38 @@ function Releases({ releases }: { releases: CurrentRelease[] }) {
         </tbody>
       </table>
     </section>
+  )
+}
+
+/**
+ * How far the last check or upload got, for finding where one stopped: each step with the time
+ * since the start and the server's memory. Shown when the page is loaded, so reload to see it.
+ */
+function LastAttempt({
+  attempt,
+  serverStartedAt,
+}: {
+  attempt: UploadProgress | null
+  serverStartedAt: string
+}) {
+  if (!attempt) return null
+  const restarted = attempt.serverStartedAt !== serverStartedAt
+  return (
+    <details className="adaptation-upload__attempt">
+      <summary>
+        Last {attempt.which}: {shortTime(attempt.startedAt)}, {attempt.ended ?? 'never answered'}
+        {restarted && '; the server has restarted since'}
+      </summary>
+      <ol>
+        {attempt.steps.map(({ step, afterMs, memoryMb, heapMb }, index) => (
+          <li key={index}>
+            {step}: {(afterMs / 1000).toFixed(1)} s, {memoryMb} MB ({heapMb} MB heap)
+          </li>
+        ))}
+      </ol>
+      {attempt.failure && <pre>{attempt.failure}</pre>}
+      <p>Server started {shortTime(serverStartedAt)}.</p>
+    </details>
   )
 }
 
