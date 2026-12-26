@@ -22,8 +22,9 @@ import {
   ADAPTATION_FILES,
   NO_FILE_MESSAGE,
   NOT_ALLOWED_MESSAGE,
-  TOO_LARGE_MESSAGE,
-  UPLOAD_LIMIT_BYTES,
+  REQUEST_LIMIT_BYTES,
+  REQUEST_TOO_LARGE_MESSAGE,
+  sizeRefusal,
   type AdaptationFileKey,
   type AdaptationReport,
   type DetailsReport,
@@ -77,9 +78,8 @@ async function readFiles(req: PayloadRequest, form: FormData): Promise<Parsed> {
     return entry instanceof Blob && entry.size > 0 ? [{ key, name, blob: entry }] : []
   })
   if (chosen.length === 0) throw new APIError(NO_FILE_MESSAGE, 400)
-  if (chosen.some(({ blob }) => blob.size > UPLOAD_LIMIT_BYTES)) {
-    throw new APIError(TOO_LARGE_MESSAGE, 413)
-  }
+  const tooLarge = sizeRefusal(chosen.map(({ blob }) => blob.size))
+  if (tooLarge) throw new APIError(tooLarge, 413)
 
   const parsed: Parsed = {}
   const faults: { path: string; message: string }[] = []
@@ -406,9 +406,9 @@ export async function adaptationUpload(
 ): Promise<AdaptationReport> {
   requireEditor(req)
   // The limit is ours: Payload sets none for a custom endpoint. A request that names its size is
-  // refused before it is read; one that doesn't is refused by the size of each file.
-  if (Number(req.headers.get('content-length')) > UPLOAD_LIMIT_BYTES) {
-    throw new APIError(TOO_LARGE_MESSAGE, 413)
+  // refused before it is read; every request is then held to the sizes of its files.
+  if (Number(req.headers.get('content-length')) > REQUEST_LIMIT_BYTES) {
+    throw new APIError(REQUEST_TOO_LARGE_MESSAGE, 413)
   }
   const form = await req.formData?.().catch(() => null)
   if (!form) throw new APIError(NO_FILE_MESSAGE, 400)
