@@ -24,7 +24,10 @@ import { Partners } from './collections/partners/Partners'
 import { Adrs } from './collections/routing/Adrs'
 import { AircraftClasses } from './collections/routing/AircraftClasses'
 import { Airports } from './collections/routing/Airports'
+import { Airways } from './collections/routing/Airways'
 import { Cdrs } from './collections/routing/Cdrs'
+import { DepartureProcedures } from './collections/routing/DepartureProcedures'
+import { Fixes } from './collections/routing/Fixes'
 import { NavCriteria } from './collections/routing/NavCriteria'
 import { Routes } from './collections/routing/Routes'
 import { AdaptationData } from './globals/AdaptationData'
@@ -94,6 +97,9 @@ export default buildConfig({
     Cdrs,
     NavCriteria,
     Adrs,
+    Fixes,
+    Airways,
+    DepartureProcedures,
   ],
   globals: [TeacherResources, AdaptationData],
   endpoints: [

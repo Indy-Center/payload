@@ -89,6 +89,9 @@ export interface Config {
     cdrs: Cdr;
     'nav-criteria': NavCriterion;
     adrs: Adr;
+    fixes: Fix;
+    airways: Airway;
+    'departure-procedures': DepartureProcedure;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -123,6 +126,9 @@ export interface Config {
     cdrs: CdrsSelect<false> | CdrsSelect<true>;
     'nav-criteria': NavCriteriaSelect<false> | NavCriteriaSelect<true>;
     adrs: AdrsSelect<false> | AdrsSelect<true>;
+    fixes: FixesSelect<false> | FixesSelect<true>;
+    airways: AirwaysSelect<false> | AirwaysSelect<true>;
+    'departure-procedures': DepartureProceduresSelect<false> | DepartureProceduresSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -1187,6 +1193,118 @@ export interface Adr {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "fixes".
+ */
+export interface Fix {
+  id: string;
+  fixId: string;
+  /**
+   * The ICAO region code.
+   */
+  region?: string | null;
+  /**
+   * As the file gives it, such as WAYPOINT or VOR.
+   */
+  kind?: string | null;
+  name?: string | null;
+  /**
+   * Decimal degrees, north positive.
+   */
+  latitude?: number | null;
+  /**
+   * Decimal degrees, east positive.
+   */
+  longitude?: number | null;
+  /**
+   * Inside ERAM's area of interest: Indy Center and a margin around it.
+   */
+  inArea?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airways".
+ */
+export interface Airway {
+  id: string;
+  airwayId: string;
+  lowerAltitude?: number | null;
+  upperAltitude?: number | null;
+  /**
+   * Every fix of the airway, in route order, whether or not the CMS stores it.
+   */
+  fixes?:
+    | {
+        fixId?: string | null;
+        region?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "departure-procedures".
+ */
+export interface DepartureProcedure {
+  id: string;
+  procedureId: string;
+  /**
+   * ERAM ids, as the file gives them.
+   */
+  navCriteria?: string[] | null;
+  /**
+   * The fixes every departure flies, in route order.
+   */
+  commonRoute?:
+    | {
+        fixId?: string | null;
+        region?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  airports?:
+    | {
+        airport?: string | null;
+        runwayTransitions?:
+          | {
+              transitionId?: string | null;
+              fixes?:
+                | {
+                    fixId?: string | null;
+                    region?: string | null;
+                    id?: string | null;
+                  }[]
+                | null;
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * From the common route to where the procedure ends.
+   */
+  transitions?:
+    | {
+        transitionId?: string | null;
+        fixes?:
+          | {
+              fixId?: string | null;
+              region?: string | null;
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1397,6 +1515,18 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'adrs';
         value: string | Adr;
+      } | null)
+    | ({
+        relationTo: 'fixes';
+        value: string | Fix;
+      } | null)
+    | ({
+        relationTo: 'airways';
+        value: string | Airway;
+      } | null)
+    | ({
+        relationTo: 'departure-procedures';
+        value: string | DepartureProcedure;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -2071,6 +2201,88 @@ export interface AdrsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "fixes_select".
+ */
+export interface FixesSelect<T extends boolean = true> {
+  fixId?: T;
+  region?: T;
+  kind?: T;
+  name?: T;
+  latitude?: T;
+  longitude?: T;
+  inArea?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airways_select".
+ */
+export interface AirwaysSelect<T extends boolean = true> {
+  airwayId?: T;
+  lowerAltitude?: T;
+  upperAltitude?: T;
+  fixes?:
+    | T
+    | {
+        fixId?: T;
+        region?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "departure-procedures_select".
+ */
+export interface DepartureProceduresSelect<T extends boolean = true> {
+  procedureId?: T;
+  navCriteria?: T;
+  commonRoute?:
+    | T
+    | {
+        fixId?: T;
+        region?: T;
+        id?: T;
+      };
+  airports?:
+    | T
+    | {
+        airport?: T;
+        runwayTransitions?:
+          | T
+          | {
+              transitionId?: T;
+              fixes?:
+                | T
+                | {
+                    fixId?: T;
+                    region?: T;
+                    id?: T;
+                  };
+              id?: T;
+            };
+        id?: T;
+      };
+  transitions?:
+    | T
+    | {
+        transitionId?: T;
+        fixes?:
+          | T
+          | {
+              fixId?: T;
+              region?: T;
+              id?: T;
+            };
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv_select".
  */
 export interface PayloadKvSelect<T extends boolean = true> {
@@ -2244,6 +2456,42 @@ export interface AdaptationDatum {
     uploadedAt?: string | null;
     uploadedBy?: (string | null) | User;
   };
+  dp?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  airway?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  fix?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
   cdrs?: {
     /**
      * Unknown when empty.
@@ -2334,6 +2582,30 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         uploadedBy?: T;
       };
   adr?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  dp?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  airway?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  fix?:
     | T
     | {
         releaseVersion?: T;

@@ -44,6 +44,9 @@ export const RELEASE_KEYS = [
   'adar',
   'ierrcriteria',
   'adr',
+  'dp',
+  'airway',
+  'fix',
   'cdrs',
 ] as const
 
