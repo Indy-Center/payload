@@ -34,6 +34,8 @@ npm-debug.log*
 *.xls
 *.ods
 !/tests/int/courseware/fixtures/sheets/*.csv
+# Made-up CDR files; the FAA's own stays out too
+!/tests/int/routing/fixtures/*.csv
 /sheets/
 # Content exports, and backups fetched for a restore (deploy/backup.sh writes payload.tar)
 /exports/

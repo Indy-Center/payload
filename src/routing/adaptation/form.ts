@@ -28,6 +28,7 @@ export const ADAPTATION_FILES = [
   { key: 'ierrcriteria', name: 'IERRCriteria.xml' },
   { key: 'adar', name: 'ADAR.xml' },
   { key: 'adr', name: 'ADR.xml' },
+  { key: 'cdrs', name: 'codedswap_db.csv' },
 ] as const
 
 /** The most one upload request may carry (the airports file alone is about 24 MB). */

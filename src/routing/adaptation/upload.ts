@@ -11,6 +11,8 @@ import { refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAdr, type AdrFile } from './adr'
 import { airportsOfRecords, refuseAdrFaults, writeAdrs } from './adr-upload'
 import { readAirports, type AirportFile } from './airport'
+import { readCdrs, type CdrFile } from './cdrs'
+import { writeCdrs } from './cdrs-upload'
 import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
 import {
   ADAPTATION_ENDPOINTS,
@@ -41,6 +43,7 @@ type Parsed = {
   ierrcriteria?: IerrCriteriaFile
   adar?: AdarFile
   adr?: AdrFile
+  cdrs?: CdrFile
 }
 
 /** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
@@ -66,6 +69,7 @@ async function readFiles(form: FormData): Promise<Parsed> {
       if (key === 'ierrcriteria') parsed.ierrcriteria = await readIerrCriteria(textChunks(blob))
       if (key === 'adar') parsed.adar = await readAdar(textChunks(blob))
       if (key === 'adr') parsed.adr = await readAdr(textChunks(blob))
+      if (key === 'cdrs') parsed.cdrs = readCdrs(await blob.text())
     } catch (error) {
       if (!(error instanceof NotThatFile)) throw error
       faults.push({ path: name, message: error.message })
@@ -439,6 +443,12 @@ export async function adaptationUpload(
     const { records, airportsCreated } = await writeAdrs(req, parsed.adr, dryRun, airportsAdded)
     result.files.adr = { release, records, airportsCreated, ...(notes.length > 0 && { notes }) }
     if (!dryRun) await recordRelease(req, 'adr', release)
+  }
+  if (parsed.cdrs) {
+    // The file names no release, so the Global records only when and by whom.
+    const release = { version: null, date: null }
+    result.files.cdrs = { release, records: await writeCdrs(req, parsed.cdrs, dryRun) }
+    if (!dryRun) await recordRelease(req, 'cdrs', release)
   }
   return result
 }

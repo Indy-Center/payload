@@ -70,6 +70,7 @@ describe('the current release', () => {
         { key: 'ierrcriteria', name: 'IERRCriteria.xml', ...never },
         { key: 'adar', name: 'ADAR.xml', ...never },
         { key: 'adr', name: 'ADR.xml', ...never },
+        { key: 'cdrs', name: 'codedswap_db.csv', ...never },
       ],
     })
   })
@@ -102,6 +103,7 @@ describe('the current release', () => {
         { key: 'ierrcriteria', version: null },
         { key: 'adar', version: null },
         { key: 'adr', version: null },
+        { key: 'cdrs', version: null },
       ],
     })
     if (!('releases' in opening)) throw new Error('refused')

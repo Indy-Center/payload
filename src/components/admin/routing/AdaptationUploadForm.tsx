@@ -89,7 +89,7 @@ export function AdaptationUploadForm() {
             </span>
             <input
               type="file"
-              accept=".xml,text/xml,application/xml"
+              accept={name.endsWith('.csv') ? '.csv,text/csv' : '.xml,text/xml,application/xml'}
               name={name}
               onChange={(event) => {
                 const file = event.target.files?.[0]
