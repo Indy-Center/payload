@@ -439,7 +439,8 @@ function fixesOf(
 /**
  * The airways of the contiguous US (`AWY_LOCATION` `C`; ids repeat in Hawaii and Alaska) with at
  * least one kept fix, each with every one of its points. A row for where an airway meets the
- * border (`U.S. CANADIAN BORDER-1`, or `U.S.CANADIAN BORDER-2`) is not a fix. NASR gives a navaid on an airway no region, so it takes its state's.
+ * border (`U.S. CANADIAN BORDER-1`, or `U.S.CANADIAN BORDER-2`) is not a fix. NASR gives a navaid
+ * on an airway no region, so it takes its state's.
  */
 function airwaysOf(
   texts: ReadonlyMap<FileName, string>,
