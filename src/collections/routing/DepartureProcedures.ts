@@ -18,7 +18,7 @@ export const DepartureProcedures: CollectionConfig = {
   labels: { singular: 'Departure procedure', plural: 'Departure procedures' },
   admin: {
     useAsTitle: 'procedureId',
-    defaultColumns: ['procedureId', 'navCriteria'],
+    defaultColumns: ['procedureId'],
     group: 'Routing',
   },
   access: { ...routingAccess, create: () => false, update: () => false, delete: () => false },

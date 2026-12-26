@@ -2,6 +2,7 @@ import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { NavCriterion, User } from '@/payload-types'
 import { resetDatabase, testPayload } from '../courseware/helpers'
+import { invalid } from '../partners/helpers'
 
 /**
  * Navigation criteria: routing editors read them, and nobody writes them through the CMS's API.
@@ -82,8 +83,10 @@ describe('navigation criteria', () => {
   })
 
   it('never share an ERAM id', async () => {
-    await expect(
-      payload.create({ collection: 'nav-criteria', data: { eramId: 'XX-DEPARTURE' } }),
-    ).rejects.toThrow('eramId')
+    expect(
+      await invalid(
+        payload.create({ collection: 'nav-criteria', data: { eramId: 'XX-DEPARTURE' } }),
+      ),
+    ).toEqual(['Value must be unique'])
   })
 })
