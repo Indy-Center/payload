@@ -949,6 +949,99 @@ async function seedCdrs(payload: Payload): Promise<MadeIn> {
   return into
 }
 
+/**
+ * Made-up fixes: two of one name in different regions, one of them outside the area, and one of
+ * another kind.
+ */
+async function seedFixes(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const fix = (key: string, data: object) => make(payload, into, 'fixes', key, data)
+  await fix('inArea', {
+    fixId: 'IIIII',
+    region: 'X1',
+    kind: 'WAYPOINT',
+    name: 'IIIII',
+    latitude: 39.125,
+    longitude: -85.504321,
+    inArea: true,
+  })
+  await fix('sameName', {
+    fixId: 'IIIII',
+    region: 'X2',
+    kind: 'WAYPOINT',
+    name: 'IIIII',
+    latitude: -10.5,
+    longitude: 20.25,
+    inArea: false,
+  })
+  await fix('vor', {
+    fixId: 'XQX',
+    region: 'X1',
+    kind: 'VOR',
+    name: 'EXAMPLE',
+    latitude: 39.75,
+    longitude: -86.75,
+    inArea: true,
+  })
+  return into
+}
+
+/** A made-up airway through the seeded fixes and one the CMS doesn't store. */
+async function seedAirways(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  await make(payload, into, 'airways', 'X999', {
+    airwayId: 'X999',
+    lowerAltitude: 18000,
+    upperAltitude: 45000,
+    fixes: [
+      { fixId: 'XQX', region: 'X1' },
+      { fixId: 'IIIII', region: 'X1' },
+      { fixId: 'OOOOO', region: 'X3' },
+    ],
+  })
+  return into
+}
+
+/** A made-up departure procedure with every field filled: the one the full ADR names. */
+async function seedDepartureProcedures(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  await make(payload, into, 'departure-procedures', 'HHHH3', {
+    procedureId: 'HHHH3',
+    navCriteria: ['TST-DEPART'],
+    commonRoute: [
+      { fixId: 'HHHHH', region: 'X1' },
+      { fixId: 'XQX', region: 'X1' },
+    ],
+    airports: [
+      {
+        airport: 'KXAA',
+        runwayTransitions: [
+          {
+            transitionId: 'RW98',
+            fixes: [
+              { fixId: 'PPPPP', region: 'X1' },
+              { fixId: 'HHHHH', region: 'X1' },
+            ],
+          },
+          { transitionId: 'RW99', fixes: [{ fixId: 'HHHHH', region: 'X1' }] },
+        ],
+      },
+      { airport: 'XB1' },
+    ],
+    transitions: [
+      {
+        transitionId: 'IIIII',
+        fixes: [
+          { fixId: 'XQX', region: 'X1' },
+          { fixId: 'IIIII', region: 'X1' },
+        ],
+      },
+      { transitionId: 'JJJJJ', fixes: [{ fixId: 'JJJJJ', region: 'X1' }] },
+    ],
+  })
+  return into
+}
+
 // ---------------------------------------------------------------------------------------------
 
 /**
@@ -997,6 +1090,9 @@ export async function seedCheck(
   records['nav-criteria'] = await seedNavCriteria(payload)
   records.adrs = await seedAdrs(payload, records.airports, records['aircraft-classes'])
   records.cdrs = await seedCdrs(payload)
+  records.fixes = await seedFixes(payload)
+  records.airways = await seedAirways(payload)
+  records['departure-procedures'] = await seedDepartureProcedures(payload)
   return { records, accounts: ACCOUNTS }
 }
 
