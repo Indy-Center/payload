@@ -1,5 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import { routingAccess } from '@/routing/access'
+import { AREA_MARGIN_NMI } from '@/routing/adaptation/area'
 
 const readOnly = { readOnly: true }
 
@@ -54,7 +55,7 @@ export const Fixes: CollectionConfig = {
       type: 'checkbox',
       admin: {
         readOnly: true,
-        description: "Inside Indy Center's boundary or within 60 nmi of it.",
+        description: `Inside Indy Center's boundary or within ${AREA_MARGIN_NMI} nmi of it.`,
       },
     },
   ],

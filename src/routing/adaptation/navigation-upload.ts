@@ -3,13 +3,14 @@ import type { Adr } from '@/payload-types'
 import { sameValue } from '@/routing/edited-since-upload'
 import { context } from './adar-upload'
 import type { AdrFile } from './adr'
-import type { RecordReport } from './form'
+import type { NasrPart, RecordReport } from './form'
 import {
   fixKey,
   type AirwayRecord,
   type ArrivalRecord,
   type FixRecord,
   type Kept,
+  type NasrFile,
   type ProcedureRecord,
 } from './nasr'
 
@@ -38,17 +39,17 @@ export async function storedFixes(req: PayloadRequest) {
  * records are all read at once. Answers the keys of those changed and removed.
  */
 async function writeRecords<
-  Record extends AirwayRecord | ProcedureRecord | FixRecord | ArrivalRecord,
+  Item extends AirwayRecord | ProcedureRecord | FixRecord | ArrivalRecord,
 >(
   req: PayloadRequest,
   collection: 'airways' | 'departure-procedures' | 'fixes' | 'arrival-procedures',
-  { kept, skipped }: Kept<Record>,
-  keyOf: (record: Record) => string,
+  { kept, skipped }: Kept<Item>,
+  keyOf: (record: Item) => string,
   dryRun: boolean,
 ) {
   const as = { req, user: req.user, overrideAccess: true, depth: 0, context } as const
   const { docs } = await req.payload.find({ collection, pagination: false, ...as })
-  const stored = docs as unknown as (Record & { id: string })[]
+  const stored = docs as unknown as (Item & { id: string })[]
   const byKey = new Map(stored.map((doc) => [keyOf(doc), doc]))
   let added = 0
   let unchanged = 0
@@ -63,7 +64,7 @@ async function writeRecords<
       if (!dryRun) await req.payload.create({ collection, data: record, ...as })
     } else if (
       Object.entries(record).every(([name, value]) =>
-        sameValue(existing[name as keyof Record], value),
+        sameValue(existing[name as keyof Item], value),
       )
     ) {
       unchanged += 1
@@ -88,42 +89,46 @@ const counted = (report: Awaited<ReturnType<typeof writeRecords>>): RecordReport
   removed: report.removed.length,
 })
 
-export const writeProcedures = (
+/**
+ * Writes what the bundle supplies, procedures first, then airways, fixes and arrivals, and answers
+ * what it did to each collection. There are thousands of fixes, and every arrival in the country is
+ * kept, so those two are only counted.
+ */
+export async function writeNavigation(
   req: PayloadRequest,
-  procedures: Kept<ProcedureRecord>,
+  { procedures, airways, fixes, arrivals }: NasrFile,
   dryRun: boolean,
-): Promise<RecordReport> =>
-  writeRecords(req, 'departure-procedures', procedures, ({ procedureId }) => procedureId, dryRun)
-
-export const writeAirways = (
-  req: PayloadRequest,
-  airways: Kept<AirwayRecord>,
-  dryRun: boolean,
-): Promise<RecordReport> =>
-  writeRecords(req, 'airways', airways, ({ airwayId }) => airwayId, dryRun)
-
-/** There are thousands of fixes, so those changed and removed are only counted. */
-export const writeFixes = async (
-  req: PayloadRequest,
-  fixes: Kept<FixRecord>,
-  dryRun: boolean,
-): Promise<RecordReport> => counted(await writeRecords(req, 'fixes', fixes, fixKey, dryRun))
-
-/** Every arrival in the country is kept, so they are counted as the fixes are. */
-export const writeArrivals = async (
-  req: PayloadRequest,
-  arrivals: Kept<ArrivalRecord>,
-  dryRun: boolean,
-): Promise<RecordReport> =>
-  counted(
-    await writeRecords(
-      req,
-      'arrival-procedures',
-      arrivals,
-      ({ procedureId }) => procedureId,
-      dryRun,
-    ),
+): Promise<Record<NasrPart, RecordReport>> {
+  const byProcedureId = ({ procedureId }: { procedureId: string }) => procedureId
+  const departureProcedures = await writeRecords(
+    req,
+    'departure-procedures',
+    procedures,
+    byProcedureId,
+    dryRun,
   )
+  const airwayRecords = await writeRecords(
+    req,
+    'airways',
+    airways,
+    ({ airwayId }) => airwayId,
+    dryRun,
+  )
+  const fixRecords = await writeRecords(req, 'fixes', fixes, fixKey, dryRun)
+  const arrivalProcedures = await writeRecords(
+    req,
+    'arrival-procedures',
+    arrivals,
+    byProcedureId,
+    dryRun,
+  )
+  return {
+    fixes: counted(fixRecords),
+    airways: airwayRecords,
+    departureProcedures,
+    arrivalProcedures: counted(arrivalProcedures),
+  }
+}
 
 type AdrAfter = Pick<
   Adr,

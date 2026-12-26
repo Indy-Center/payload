@@ -1,7 +1,8 @@
-import { inArea, type Position, type Rings } from './area'
+import { inArea, isPosition, type ReadPosition, type Rings } from './area'
+import { CENTRE } from './centre'
 import { csvFields, csvLines } from './csv'
 import type { Release } from './form'
-import { NotThatFile } from './xml'
+import { NotThatFile } from './not-that-file'
 import { NotAZip, openZip } from './zip'
 
 /**
@@ -10,9 +11,6 @@ import { NotAZip, openZip } from './zip'
  * name of every arrival procedure. The zip is taken as the FAA publishes it: the CSVs at its top
  * level, each with a header row, read by column name. Everything else in it is ignored.
  */
-
-/** The centre whose boundary and procedures are read. */
-const CENTRE = 'ZID'
 
 /** The files read, in the order a missing one is reported. */
 const FILES = [
@@ -43,15 +41,15 @@ export const fixKey = ({
   region?: string | null
 }): string => `${fixId ?? ''} ${region ?? ''}`
 
-export type FixRecord = {
+/** `WAYPOINT` for a fix; the rest for a navaid. ERAM's five kinds. */
+export type FixKind = 'WAYPOINT' | 'VOR' | 'TACAN' | 'DME' | 'NDB'
+
+/** Its position is in decimal degrees; a part the file's value can't be read for is a fault. */
+export type FixRecord = ReadPosition & {
   fixId: string
   region: string
-  /** `WAYPOINT` for a fix; `VOR`, `TACAN`, `DME` or `NDB` for a navaid. */
-  kind: string
+  kind: FixKind
   name: string
-  /** Decimal degrees; null where the file's value can't be read, which is a fault. */
-  latitude: number | null
-  longitude: number | null
   /** Inside ZID's boundary or within the margin of it. */
   inArea: boolean
 }
@@ -75,7 +73,7 @@ export type ProcedureRecord = {
 export type ArrivalRecord = { procedureId: string; rnav: boolean; airports: string[] }
 
 /** The records of one collection, and how many the bundle has that are not kept. */
-export type Kept<Record> = { kept: Record[]; skipped: number }
+export type Kept<Item> = { kept: Item[]; skipped: number }
 
 export type NasrFile = {
   /** The cycle as its date; a bundle has no version. */
@@ -133,15 +131,14 @@ function degreesOf(text: string): number | null {
   return Number.isFinite(value) ? Math.round(value * 1e6) / 1e6 : null
 }
 
-const positionOf = (row: { LAT_DECIMAL: string; LONG_DECIMAL: string }) => ({
+const positionOf = (row: { LAT_DECIMAL: string; LONG_DECIMAL: string }): ReadPosition => ({
   latitude: degreesOf(row.LAT_DECIMAL),
   longitude: degreesOf(row.LONG_DECIMAL),
 })
 
-const isPosition = (position: {
-  latitude: number | null
-  longitude: number | null
-}): position is Position => position.latitude !== null && position.longitude !== null
+/** The airports a base row says a procedure serves, as the file gives them. */
+const airportsServed = (row: { SERVED_ARPT: string }) =>
+  row.SERVED_ARPT.split(/\s+/).filter(Boolean)
 
 /** Rows in `POINT_SEQ` order; rows of one sequence stay in the file's order. */
 const inSequence = <Row extends { POINT_SEQ: string }>(rows: readonly Row[]): Row[] =>
@@ -175,8 +172,8 @@ function boundaryOf(texts: ReadonlyMap<FileName, string>): Rings {
   return rings
 }
 
-/** ERAM's five kinds; a type that isn't a navaid to route by has none. */
-const NAVAID_KINDS: Record<string, string> = {
+/** The kind of each `NAV_TYPE`; a type that isn't a navaid to route by has none. */
+const NAVAID_KINDS: Partial<Record<string, FixKind>> = {
   VOR: 'VOR',
   'VOR/DME': 'VOR',
   VORTAC: 'VOR',
@@ -239,7 +236,7 @@ function candidatesOf(texts: ReadonlyMap<FileName, string>) {
   }
 }
 
-type Airport = { icao: string; latitude: number | null; longitude: number | null }
+type Airport = ReadPosition & { icao: string }
 
 /** Each airport by its FAA identifier. */
 function airportsOf(texts: ReadonlyMap<FileName, string>): Map<string, Airport> {
@@ -321,7 +318,7 @@ function proceduresOf(
     const served = airportRows.get(code) ?? []
     const airportIds = served.length
       ? [...new Set(served.map((each) => each.ARPT_ID))]
-      : row.SERVED_ARPT.split(/\s+/).filter(Boolean)
+      : airportsServed(row)
     const origin = airports.get(airportIds[0])
 
     /** A point's region where the file gives none: that of the navaid nearest the first airport. */
@@ -389,14 +386,14 @@ function proceduresOf(
 }
 
 /** A transition as stored or read, as far as its fixes. */
-type Listed = { fixes?: readonly Partial<RouteFix>[] | null }
+type TransitionFixes = { fixes?: readonly Partial<RouteFix>[] | null }
 
 /** The ids of the fixes procedures name, in their common routes and both kinds of transition. */
 export const fixesOfProcedures = (
   procedures: readonly {
     commonRoute?: readonly Partial<RouteFix>[] | null
-    airports?: readonly { runwayTransitions?: readonly Listed[] | null }[] | null
-    transitions?: readonly Listed[] | null
+    airports?: readonly { runwayTransitions?: readonly TransitionFixes[] | null }[] | null
+    transitions?: readonly TransitionFixes[] | null
   }[],
 ): string[] =>
   procedures
@@ -421,6 +418,8 @@ function fixesOf(
   boundary: Rings,
   named: ReadonlySet<string>,
 ): Kept<FixRecord> {
+  /** What names the fix, of its id and its name. */
+  const namesOf = ({ fixId, name }: Candidate) => [fixId, name].filter((each) => named.has(each))
   const held = new Map<string, FixRecord>()
   for (const candidate of candidates) {
     const key = fixKey(candidate)
@@ -484,7 +483,7 @@ function arrivalsOf(texts: ReadonlyMap<FileName, string>): Kept<ArrivalRecord> {
     byId.set(procedureId, {
       procedureId,
       rnav: row.RNAV_FLAG === 'Y',
-      airports: row.SERVED_ARPT.split(/\s+/).filter(Boolean),
+      airports: airportsServed(row),
     })
   }
   return { kept: [...byId.values()], skipped: rows.length - byId.size }

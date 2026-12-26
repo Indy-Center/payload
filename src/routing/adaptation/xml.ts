@@ -1,5 +1,6 @@
 import { SaxesParser } from 'saxes'
 import type { Release } from './form'
+import { NotThatFile } from './not-that-file'
 
 /**
  * Reading an ERAM adaptation file as a stream (routing decision 0004): the airports file is 24 MB,
@@ -9,9 +10,6 @@ import type { Release } from './form'
 
 /** One element of a record: its name, its own text, and the elements in it. */
 export type XmlElement = { name: string; text: string; children: XmlElement[] }
-
-/** The file is not the adaptation file it was sent as. */
-export class NotThatFile extends Error {}
 
 /** A whole file's text, or its text in pieces as it is read. */
 export type XmlSource = string | AsyncIterable<string>

@@ -12,11 +12,13 @@ import { readAdr, type AdrFile } from './adr'
 import { airportsOfRecords, refuseAdrFaults, writeAdrs } from './adr-upload'
 import { readAirports, type AirportFile } from './airport'
 import { readCdrs, type CdrFile } from './cdrs'
+import { CENTRE } from './centre'
 import { writeCdrs } from './cdrs-upload'
 import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
 import {
   ADAPTATION_ENDPOINTS,
   ADAPTATION_FILES,
+  fieldOf,
   NO_FILE_MESSAGE,
   NOT_ALLOWED_MESSAGE,
   REQUEST_LIMIT_BYTES,
@@ -35,13 +37,11 @@ import {
   notStoredNotes,
   rnavNotes,
   storedFixes,
-  writeAirways,
-  writeArrivals,
-  writeFixes,
-  writeProcedures,
+  writeNavigation,
 } from './navigation-upload'
+import { NotThatFile } from './not-that-file'
 import { fillAirportDetails, fillAirportDetailsAfterUpload } from './ourairports'
-import { NotThatFile, textChunks } from './xml'
+import { textChunks } from './xml'
 
 /**
  * The adaptation upload (routing decision 0004). "Check" reads the chosen files and reports what an
@@ -229,7 +229,7 @@ async function writeAirports(
   let unchanged = 0
   for (const record of file.airports) {
     const existing = byIdentifier.get(record.id)
-    if (!existing && record.artcc !== 'ZID' && !named.has(record.id)) {
+    if (!existing && record.artcc !== CENTRE && !named.has(record.id)) {
       report.skipped += 1
       continue
     }
@@ -428,7 +428,7 @@ export async function adaptationUpload(
   if (parsed.adar) await refuseAdarFaults(req, parsed.adar, classesInUpload)
   if (parsed.adr) await refuseAdrFaults(req, parsed.adr, classesInUpload)
   if (parsed.nasr?.faults.length) {
-    const path = ADAPTATION_FILES.find(({ key }) => key === 'nasr')!.name
+    const path = fieldOf('nasr')
     throw new ValidationError({
       errors: parsed.nasr.faults.map((message) => ({ path, message })),
     })
@@ -459,7 +459,7 @@ export async function adaptationUpload(
   // The airports this upload adds, which in a check are not there to be found.
   const airportsAdded = new Set(
     parsed.airport?.airports
-      .filter(({ artcc, id }) => artcc === 'ZID' || named.has(id))
+      .filter(({ artcc, id }) => artcc === CENTRE || named.has(id))
       .map(({ id }) => id),
   )
   if (parsed.adar) {
@@ -482,19 +482,17 @@ export async function adaptationUpload(
     if (!dryRun) await recordRelease(req, 'adr', release)
   }
   if (parsed.nasr) {
-    // Written procedures first, then airways, fixes and arrivals; reported in the screen's order.
-    const { release, procedures, airways, fixes, arrivals } = parsed.nasr
-    const departureProcedures = {
-      records: await writeProcedures(req, procedures, dryRun),
-      ...(disagreements.length > 0 && { notes: disagreements }),
-    }
-    const airwayRecords = await writeAirways(req, airways, dryRun)
+    const { release } = parsed.nasr
+    const records = await writeNavigation(req, parsed.nasr, dryRun)
     result.files.nasr = {
       release,
-      fixes: { records: await writeFixes(req, fixes, dryRun) },
-      airways: { records: airwayRecords },
-      departureProcedures,
-      arrivalProcedures: { records: await writeArrivals(req, arrivals, dryRun) },
+      fixes: { records: records.fixes },
+      airways: { records: records.airways },
+      departureProcedures: {
+        records: records.departureProcedures,
+        ...(disagreements.length > 0 && { notes: disagreements }),
+      },
+      arrivalProcedures: { records: records.arrivalProcedures },
     }
     if (!dryRun) await recordRelease(req, 'nasr', release)
   }

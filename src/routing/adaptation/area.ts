@@ -12,6 +12,12 @@ export const AREA_MARGIN_NMI = 60
 /** Decimal degrees, north and east positive. */
 export type Position = { latitude: number; longitude: number }
 
+/** A position as a file gives it: either part is null where its value can't be read. */
+export type ReadPosition = { latitude: number | null; longitude: number | null }
+
+export const isPosition = (position: ReadPosition): position is Position =>
+  position.latitude !== null && position.longitude !== null
+
 /** A boundary: each ring's points in order, closed back to its first. */
 export type Rings = readonly (readonly Position[])[]
 
@@ -19,7 +25,7 @@ const EARTH_RADIUS_NMI = 3440.065
 const radians = (degrees: number) => (degrees * Math.PI) / 180
 
 /** The great-circle distance between two positions. */
-export function distanceNmi(a: Position, b: Position): number {
+function distanceNmi(a: Position, b: Position): number {
   const dLat = radians(b.latitude - a.latitude)
   const dLon = radians(b.longitude - a.longitude)
   const h =

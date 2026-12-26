@@ -500,6 +500,9 @@ describe('a bundle refused', () => {
     const answer = await upload({ ...adrFiles(), nasr: new Uint8Array([1, 2, 3]) })
 
     expect(answer.status).toBe(400)
+    expect(answer.body).toEqual({
+      errors: [{ message: 'That is not a NASR CSV bundle: FIX_BASE.csv is missing.' }],
+    })
     expect((await payload.count({ collection: 'adrs' })).totalDocs).toBe(0)
   })
 })

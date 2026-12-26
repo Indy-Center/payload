@@ -29,7 +29,7 @@ export type PublicFixes = {
     latitude: number
     /** East positive. */
     longitude: number
-    /** True inside ZID's boundary or within 60 nmi of it; false for a fix kept because a route names it. */
+    /** True inside ZID's boundary or within `AREA_MARGIN_NMI` of it; false for a fix kept because a route names it. */
     inArea: boolean
   }[]
 }

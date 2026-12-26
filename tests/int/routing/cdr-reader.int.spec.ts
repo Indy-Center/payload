@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readCdrs } from '@/routing/adaptation/cdrs'
-import { NotThatFile } from '@/routing/adaptation/xml'
+import { NotThatFile } from '@/routing/adaptation/not-that-file'
 
 /** The reader of `codedswap_db.csv`, with invented rows. */
 

@@ -5,7 +5,7 @@ import { Button, useStepNav } from '@payloadcms/ui'
 import {
   ADAPTATION_ENDPOINTS,
   ADAPTATION_FILES,
-  NASR_PARTS,
+  titledReports,
   type AdaptationFileKey,
   type AdaptationReport,
   type DetailsReport,
@@ -15,12 +15,6 @@ import { LeaveGuard } from '../LeaveGuard'
 import { useEndpoint } from '../useEndpoint'
 
 const baseClass = 'adaptation-upload'
-
-/** The kinds of file an input offers: the NASR bundle is a zip, the CDR file a CSV, the rest XML. */
-function acceptOf(key: AdaptationFileKey, name: string) {
-  if (key === 'nasr') return '.zip,application/zip'
-  return name.endsWith('.csv') ? '.csv,text/csv' : '.xml,text/xml,application/xml'
-}
 
 /** The breadcrumb: Adaptation upload. */
 export function AdaptationUploadStepNav() {
@@ -89,14 +83,14 @@ export function AdaptationUploadForm() {
 
       <fieldset className={`${baseClass}__group`}>
         <legend>Files</legend>
-        {ADAPTATION_FILES.map(({ key, name }) => (
+        {ADAPTATION_FILES.map(({ key, name, accept }) => (
           <label key={key} className={`${baseClass}__file`}>
             <span className={`${baseClass}__label`}>
               <code>{name}</code>
             </span>
             <input
               type="file"
-              accept={acceptOf(key, name)}
+              accept={accept}
               name={name}
               onChange={(event) => {
                 const file = event.target.files?.[0]
@@ -202,26 +196,9 @@ function ReportView({ outcome }: { outcome: AdaptationReport }) {
       aria-live="polite"
     >
       <h2>{dryRun ? 'Check: nothing written yet' : 'Uploaded'}</h2>
-      {ADAPTATION_FILES.map(({ key, name }) => {
-        if (key === 'nasr') {
-          // The one bundle fills four collections, each with its own part of the report.
-          const bundle = files.nasr
-          return bundle
-            ? NASR_PARTS.map((part) => (
-                <FileReportView
-                  key={part.key}
-                  name={part.label}
-                  report={{ release: bundle.release, ...bundle[part.key] }}
-                  dryRun={dryRun}
-                />
-              ))
-            : null
-        }
-        const report = files[key]
-        return report ? (
-          <FileReportView key={key} name={name} report={report} dryRun={dryRun} />
-        ) : null
-      })}
+      {titledReports(files).map(({ title, report }) => (
+        <FileReportView key={title} name={title} report={report} dryRun={dryRun} />
+      ))}
       {outcome.details && <DetailsView details={outcome.details} />}
     </section>
   )
