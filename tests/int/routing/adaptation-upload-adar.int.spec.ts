@@ -143,7 +143,7 @@ describe('uploading ADAR.xml', () => {
       records: { added: ['TSTA', 'TSTB', 'TSTC'], changed: [], unchanged: [], removed: [] },
       airportsCreated: [],
     })
-    // KORD and KDAY are other centres' airports, kept because the ADAR file names them.
+    // KORD and KDAY are other centers' airports, kept because the ADAR file names them.
     expect(await airportCodes()).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD'])
 
     const first = await routeNamed('TSTA')

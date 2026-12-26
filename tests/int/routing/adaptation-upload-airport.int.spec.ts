@@ -134,7 +134,7 @@ describe('uploading Airport.xml', () => {
     expect(await airportNamed('KIND')).toMatchObject({ icao: 'KIND', faa: null })
   })
 
-  it('keeps an airport of another centre that is already here, such as one a route uses', async () => {
+  it('keeps an airport of another center that is already here, such as one a route uses', async () => {
     await payload.create({ collection: 'airports', data: { icao: 'KDAY', name: 'Dayton' } })
 
     const uploaded = await upload({ airport: 'airport-first.xml' })

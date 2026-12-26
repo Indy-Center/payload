@@ -3,7 +3,7 @@ import { crc32, deflateRawSync } from 'node:zlib'
 /**
  * A made-up NASR CSV bundle for the upload's tests, zipped here: the layout is the FAA's, and every
  * id, name, state, region and position in it is invented (`fixtures/README.md` describes it). The
- * centre is ZID because the reader keeps only ZID's; its made-up boundary is nowhere near it.
+ * center is ZID because the reader keeps only ZID's; its made-up boundary is nowhere near it.
  */
 
 type Row = Record<string, string | number>

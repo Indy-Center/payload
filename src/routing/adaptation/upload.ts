@@ -12,7 +12,7 @@ import { readAdr, type AdrFile } from './adr'
 import { airportsOfRecords, refuseAdrFaults, writeAdrs } from './adr-upload'
 import { readAirports, type AirportFile } from './airport'
 import { readCdrs, type CdrFile } from './cdrs'
-import { CENTRE } from './centre'
+import { CENTER } from './center'
 import { writeCdrs } from './cdrs-upload'
 import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
 import {
@@ -194,7 +194,7 @@ const sameDegrees = (stored: number | null | undefined, given: number) =>
  * and any the ADAR and ADR files sent with it name (`named`, read before filtering); the rest are
  * skipped and counted. Matched on the identifier against `icao` or `faa`. A new
  * airport is created; an existing one has its identifier (the one the file gives), coordinates and
- * owning centre replaced and everything else kept. No airport is deleted. Only the kept records'
+ * owning center replaced and everything else kept. No airport is deleted. Only the kept records'
  * identifiers are compared with the stored airports, which are all read at once.
  */
 async function writeAirports(
@@ -229,7 +229,7 @@ async function writeAirports(
   let unchanged = 0
   for (const record of file.airports) {
     const existing = byIdentifier.get(record.id)
-    if (!existing && record.artcc !== CENTRE && !named.has(record.id)) {
+    if (!existing && record.artcc !== CENTER && !named.has(record.id)) {
       report.skipped += 1
       continue
     }
@@ -459,7 +459,7 @@ export async function adaptationUpload(
   // The airports this upload adds, which in a check are not there to be found.
   const airportsAdded = new Set(
     parsed.airport?.airports
-      .filter(({ artcc, id }) => artcc === CENTRE || named.has(id))
+      .filter(({ artcc, id }) => artcc === CENTER || named.has(id))
       .map(({ id }) => id),
   )
   if (parsed.adar) {

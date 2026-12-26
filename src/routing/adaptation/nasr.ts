@@ -1,5 +1,5 @@
 import { inArea, isPosition, type ReadPosition, type Rings } from './area'
-import { CENTRE } from './centre'
+import { CENTER } from './center'
 import { csvFields, csvLines } from './csv'
 import type { Release } from './form'
 import { NotThatFile } from './not-that-file'
@@ -27,7 +27,7 @@ const FILES = [
 type FileName = (typeof FILES)[number]
 
 const notABundle = (why: string) => new NotThatFile(`That is not a NASR CSV bundle: ${why}`)
-const NOTHING_FOR_CENTRE = `That NASR bundle has nothing for ${CENTRE} in it. Nothing was changed.`
+const NOTHING_FOR_CENTER = `That NASR bundle has nothing for ${CENTER} in it. Nothing was changed.`
 
 /** A fix as a route lists it: names repeat between regions. */
 export type RouteFix = { fixId: string | null; region: string | null }
@@ -164,11 +164,11 @@ function boundaryOf(texts: ReadonlyMap<FileName, string>): Rings {
     'POINT_SEQ',
     'LAT_DECIMAL',
     'LONG_DECIMAL',
-  ]).filter((row) => row.LOCATION_ID === CENTRE)
+  ]).filter((row) => row.LOCATION_ID === CENTER)
   const rings = [...grouped(rows, (row) => row.ALTITUDE).values()].map((ring) =>
     inSequence(ring).map(positionOf).filter(isPosition),
   )
-  if (!rings.some((ring) => ring.length > 0)) throw new NotThatFile(NOTHING_FOR_CENTRE)
+  if (!rings.some((ring) => ring.length > 0)) throw new NotThatFile(NOTHING_FOR_CENTER)
   return rings
 }
 
@@ -288,11 +288,11 @@ function proceduresOf(
   const ours = new Map<string, (typeof base)[number]>()
   for (const row of base) {
     const code = row.DP_COMPUTER_CODE
-    if (row.ARTCC !== CENTRE || row.GRAPHICAL_DP_TYPE !== 'SID' || !beforeDot(code)) continue
+    if (row.ARTCC !== CENTER || row.GRAPHICAL_DP_TYPE !== 'SID' || !beforeDot(code)) continue
     const taken = [...ours.keys()].some((other) => beforeDot(other) === beforeDot(code))
     if (!taken) ours.set(code, row)
   }
-  if (ours.size === 0) throw new NotThatFile(NOTHING_FOR_CENTRE)
+  if (ours.size === 0) throw new NotThatFile(NOTHING_FOR_CENTER)
 
   const routeRows = grouped(
     rowsOf(texts, 'DP_RTE.csv', [
@@ -432,7 +432,7 @@ function fixesOf(
   // A name some fix in the area answers to brings in none outside it.
   const answered = new Set(fixes.flatMap((fix) => (fix.inArea ? [fix.fixId, fix.name] : [])))
   const kept = fixes.filter((fix) => fix.inArea || namesOf(fix).some((each) => !answered.has(each)))
-  if (kept.length === 0) throw new NotThatFile(NOTHING_FOR_CENTRE)
+  if (kept.length === 0) throw new NotThatFile(NOTHING_FOR_CENTER)
   return { kept, skipped: total - kept.length }
 }
 

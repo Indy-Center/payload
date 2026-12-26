@@ -189,7 +189,7 @@ describe('the airways kept', () => {
 describe('the departure procedures kept', () => {
   const procedure = (id: string) => read().procedures.kept.find((each) => each.procedureId === id)
 
-  it('are ZID’s SIDs, an obstacle departure and another centre’s skipped', () => {
+  it('are ZID’s SIDs, an obstacle departure and another center’s skipped', () => {
     const { kept, skipped } = read().procedures
 
     expect(kept.map(({ procedureId }) => procedureId)).toEqual(['WXDEP1', 'WXONE2', 'WXVEC3'])

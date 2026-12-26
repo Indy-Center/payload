@@ -53,7 +53,7 @@ function insideRing(point: Position, ring: readonly Position[]): boolean {
 
 /**
  * The distance from a point to a segment taken as straight between its ends, which is close enough
- * over a centre's boundary: the nearest point is found on a flat map around the point, and the
+ * over a center's boundary: the nearest point is found on a flat map around the point, and the
  * distance to it is great-circle.
  */
 function distanceToSegmentNmi(point: Position, a: Position, b: Position): number {
