@@ -193,6 +193,43 @@ describe('the adaptation upload form', () => {
     ])
   })
 
+  it('reports fixes by count alone, with a line for a count of none', async () => {
+    answer = () =>
+      Response.json({
+        dryRun: true,
+        files: {
+          fix: {
+            release: { version: 'f1', date: '2027-01-15' },
+            records: {
+              added: 4,
+              changed: 0,
+              unchanged: 0,
+              editedByHand: [],
+              removed: 0,
+              skipped: 8,
+            },
+          },
+        },
+      })
+    choose('Fix.xml', '<Fix_Records/>')
+    await press('Check')
+
+    // The whole text, so that nothing shows outside the lines.
+    const part = document.querySelector('[data-file="Fix.xml"]')!
+    expect([...part.children].map((child) => child.textContent)).toEqual([
+      'Fix.xml',
+      'Release f1, 2027-01-15',
+      'Added: 4',
+      'Changed: 0',
+      'Unchanged: 0',
+      'Removed: 0',
+      'Skipped: 8',
+    ])
+    expect(part.textContent).toBe(
+      'Fix.xmlRelease f1, 2027-01-15Added: 4Changed: 0Unchanged: 0Removed: 0Skipped: 8',
+    )
+  })
+
   it('offers Upload only after a Check, and shows the check’s report as the confirmation', async () => {
     expect(button('Upload').disabled).toBe(true)
     choose('ACCriteria.xml')

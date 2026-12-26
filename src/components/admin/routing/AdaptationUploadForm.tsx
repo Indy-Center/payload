@@ -226,10 +226,10 @@ function FileReportView({
       <Codes label="Added" codes={records.added} />
       <Codes label="Changed" codes={records.changed} />
       <Codes label="Unchanged" codes={records.unchanged} />
-      {records.removed && <Codes label="Removed" codes={records.removed} />}
+      {records.removed !== undefined && <Codes label="Removed" codes={records.removed} />}
       {records.editedByHand.length > 0 && (
         <Codes
-          label={`Edited by hand, ${dryRun ? 'will be ' : ''}overwritten${records.removed ? ' or removed' : ''}`}
+          label={`Edited by hand, ${dryRun ? 'will be ' : ''}overwritten${records.removed !== undefined ? ' or removed' : ''}`}
           codes={records.editedByHand}
         />
       )}
