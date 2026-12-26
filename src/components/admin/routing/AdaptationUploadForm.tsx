@@ -5,6 +5,7 @@ import { Button, useStepNav } from '@payloadcms/ui'
 import {
   ADAPTATION_ENDPOINTS,
   ADAPTATION_FILES,
+  titledReports,
   type AdaptationFileKey,
   type AdaptationReport,
   type DetailsReport,
@@ -82,14 +83,14 @@ export function AdaptationUploadForm() {
 
       <fieldset className={`${baseClass}__group`}>
         <legend>Files</legend>
-        {ADAPTATION_FILES.map(({ key, name }) => (
+        {ADAPTATION_FILES.map(({ key, name, accept }) => (
           <label key={key} className={`${baseClass}__file`}>
             <span className={`${baseClass}__label`}>
               <code>{name}</code>
             </span>
             <input
               type="file"
-              accept={name.endsWith('.csv') ? '.csv,text/csv' : '.xml,text/xml,application/xml'}
+              accept={accept}
               name={name}
               onChange={(event) => {
                 const file = event.target.files?.[0]
@@ -195,12 +196,9 @@ function ReportView({ outcome }: { outcome: AdaptationReport }) {
       aria-live="polite"
     >
       <h2>{dryRun ? 'Check: nothing written yet' : 'Uploaded'}</h2>
-      {ADAPTATION_FILES.map(({ key, name }) => {
-        const report = files[key]
-        return report ? (
-          <FileReportView key={key} name={name} report={report} dryRun={dryRun} />
-        ) : null
-      })}
+      {titledReports(files).map(({ title, report }) => (
+        <FileReportView key={title} name={title} report={report} dryRun={dryRun} />
+      ))}
       {outcome.details && <DetailsView details={outcome.details} />}
     </section>
   )

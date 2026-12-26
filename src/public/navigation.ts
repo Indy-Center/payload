@@ -2,19 +2,18 @@ import type { PayloadRequest } from 'payload'
 
 /**
  * What `GET /api/public/v1/fixes`, `/airways` and `/departure-procedures` serve: the navigation
- * data of Indy Center's area, each with the release of its own file. Contracts with apps we don't
- * deploy: they are written here, not taken from `payload-types` (payload decision 0005, ict
- * decisions 0008, 0018, 0020 and 0023).
+ * data of Indy Center's area, from the FAA's NASR bundle, each with the cycle it was uploaded from.
+ * Contracts with apps we don't deploy: they are written here, not taken from `payload-types`
+ * (payload decision 0005, ict decisions 0008, 0018, 0020 and 0024).
  *
  * The collections leave optional some fields the contracts don't. The upload, the only writer,
  * refuses a fix whose position it can't read and keeps none without an id and region. It doesn't
- * check a fix's type, a procedure's airport and transition ids, or the fixes a route lists; a
- * missing string is served as `''`. An airway with no altitude limits in ERAM's file is served
- * with nulls.
+ * check a procedure's airport and transition ids, or the fixes a route lists; a missing string is
+ * served as `''`.
  */
 
-/** The file the records came from; both null before any upload or when not stated. */
-type Release = { version: string | null; date: string | null }
+/** The NASR cycle the records came from: its effective date, null before any upload. */
+type Release = { version: null; date: string | null }
 
 /** A fix as a route names it: fixes in different regions share names. */
 type FixRef = { fix: string; region: string }
@@ -24,51 +23,43 @@ export type PublicFixes = {
   fixes: {
     fix: string
     region: string
+    /** `WAYPOINT`, or a navaid: `VOR`, `TACAN`, `DME` or `NDB`. */
     kind: string
     /** Decimal degrees, north positive. */
     latitude: number
     /** East positive. */
     longitude: number
-    /** True inside ERAM's area of interest for Indy Center; false for a fix kept because a route names it. */
+    /** True inside ZID's boundary or within `AREA_MARGIN_NMI` of it; false for a fix kept because a route names it. */
     inArea: boolean
   }[]
 }
 
 export type PublicAirways = {
   release: Release
-  airways: {
-    id: string
-    /** Null where ERAM's file gives no limit. */
-    lowerAltitude: number | null
-    /** Null where ERAM's file gives no limit. */
-    upperAltitude: number | null
-    fixes: FixRef[]
-  }[]
+  airways: { id: string; fixes: FixRef[] }[]
 }
 
 export type PublicDepartureProcedures = {
   release: Release
   procedures: {
     id: string
-    /** ERAM criteria names as its file gives them, such as RNAV-DEPARTURE; empty means none. */
-    navCriteria: string[]
+    /** NASR's RNAV flag for the procedure. */
+    rnav: boolean
     commonRoute: FixRef[]
     airports: { airport: string; runwayTransitions: { id: string; fixes: FixRef[] }[] }[]
     transitions: { id: string; fixes: FixRef[] }[]
   }[]
 }
 
-async function releaseOf(req: PayloadRequest, file: 'fix' | 'airway' | 'dp'): Promise<Release> {
+/** The cycle of the last NASR bundle uploaded, which fills all three collections. */
+async function releaseOf(req: PayloadRequest): Promise<Release> {
   const data = await req.payload.findGlobal({
     slug: 'adaptation-data',
     depth: 0,
-    select: { [file]: { releaseVersion: true, releaseDate: true } },
+    select: { nasr: { releaseDate: true } },
     req,
   })
-  return {
-    version: data[file]?.releaseVersion || null,
-    date: data[file]?.releaseDate || null,
-  }
+  return { version: null, date: data.nasr?.releaseDate || null }
 }
 
 const fixRefs = (fixes?: { fixId?: string | null; region?: string | null }[] | null): FixRef[] =>
@@ -84,7 +75,7 @@ const transitions = (
 
 /** Every fix. */
 export async function fixesDocument(req: PayloadRequest): Promise<PublicFixes> {
-  const release = await releaseOf(req, 'fix')
+  const release = await releaseOf(req)
   const { docs } = await req.payload.find({
     collection: 'fixes',
     pagination: false,
@@ -115,28 +106,18 @@ export async function fixesDocument(req: PayloadRequest): Promise<PublicFixes> {
 
 /** Every airway. */
 export async function airwaysDocument(req: PayloadRequest): Promise<PublicAirways> {
-  const release = await releaseOf(req, 'airway')
+  const release = await releaseOf(req)
   const { docs } = await req.payload.find({
     collection: 'airways',
     pagination: false,
     sort: 'airwayId',
-    select: {
-      airwayId: true,
-      lowerAltitude: true,
-      upperAltitude: true,
-      fixes: { fixId: true, region: true },
-    },
+    select: { airwayId: true, fixes: { fixId: true, region: true } },
     depth: 0,
     req,
   })
   return {
     release,
-    airways: docs.map((record) => ({
-      id: record.airwayId,
-      lowerAltitude: record.lowerAltitude ?? null,
-      upperAltitude: record.upperAltitude ?? null,
-      fixes: fixRefs(record.fixes),
-    })),
+    airways: docs.map((record) => ({ id: record.airwayId, fixes: fixRefs(record.fixes) })),
   }
 }
 
@@ -144,7 +125,7 @@ export async function airwaysDocument(req: PayloadRequest): Promise<PublicAirway
 export async function departureProceduresDocument(
   req: PayloadRequest,
 ): Promise<PublicDepartureProcedures> {
-  const release = await releaseOf(req, 'dp')
+  const release = await releaseOf(req)
   const fixes = { fixId: true, region: true } as const
   const { docs } = await req.payload.find({
     collection: 'departure-procedures',
@@ -152,7 +133,7 @@ export async function departureProceduresDocument(
     sort: 'procedureId',
     select: {
       procedureId: true,
-      navCriteria: true,
+      rnav: true,
       commonRoute: fixes,
       airports: { airport: true, runwayTransitions: { transitionId: true, fixes } },
       transitions: { transitionId: true, fixes },
@@ -164,7 +145,7 @@ export async function departureProceduresDocument(
     release,
     procedures: docs.map((record) => ({
       id: record.procedureId,
-      navCriteria: record.navCriteria ?? [],
+      rnav: record.rnav ?? false,
       commonRoute: fixRefs(record.commonRoute),
       airports: (record.airports ?? []).map((served) => ({
         airport: served.airport ?? '',

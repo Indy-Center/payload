@@ -4,15 +4,15 @@ import { routingAccess } from '@/routing/access'
 const readOnly = { readOnly: true }
 
 /**
- * The airways with at least one stored fix, as ERAM's `Airway.xml` gives them (ict 0020, 0023).
- * Routing editors read them; only the adaptation upload writes them, below access.
+ * The airways with at least one stored fix, from the FAA's NASR bundle (ict 0020, 0024). Routing
+ * editors read them; only the adaptation upload writes them, below access.
  */
 export const Airways: CollectionConfig = {
   slug: 'airways',
   labels: { singular: 'Airway', plural: 'Airways' },
   admin: {
     useAsTitle: 'airwayId',
-    defaultColumns: ['airwayId', 'lowerAltitude', 'upperAltitude'],
+    defaultColumns: ['airwayId'],
     group: 'Routing',
   },
   access: { ...routingAccess, create: () => false, update: () => false, delete: () => false },
@@ -26,8 +26,6 @@ export const Airways: CollectionConfig = {
       index: true,
       admin: readOnly,
     },
-    { name: 'lowerAltitude', type: 'number', admin: readOnly },
-    { name: 'upperAltitude', type: 'number', admin: readOnly },
     {
       name: 'fixes',
       type: 'array',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readCdrs } from '@/routing/adaptation/cdrs'
-import { NotThatFile } from '@/routing/adaptation/xml'
+import { NotThatFile } from '@/routing/adaptation/not-that-file'
 
 /** The reader of `codedswap_db.csv`, with invented rows. */
 
@@ -105,7 +105,7 @@ describe('reading codedswap_db.csv', () => {
     expect(readCdrs(text).skipped).toBe(0)
   })
 
-  it('counts the rows not kept: other centres’, incomplete ones and replaced repeats', () => {
+  it('counts the rows not kept: other centers’, incomplete ones and replaced repeats', () => {
     const text = file(
       row(),
       row({ RCode: 'XAAXBBQ2', DCNTR: 'ZXA' }),

@@ -116,7 +116,7 @@ describe('a route edited since an upload', () => {
 })
 
 describe('an airport edited since an upload', () => {
-  it('is marked by a change to an identifier, position or centre', async () => {
+  it('is marked by a change to an identifier, position or center', async () => {
     for (const data of [
       { faa: 'XAA' },
       { latitude: 40 },

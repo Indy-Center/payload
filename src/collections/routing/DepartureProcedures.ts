@@ -10,7 +10,7 @@ const fixFields = (): Field[] => [
 ]
 
 /**
- * The departure procedures ZID controls, as ERAM's `DP.xml` gives them (ict 0020, 0023). Routing
+ * The departure procedures ZID controls, from the FAA's NASR bundle (ict 0020, 0024). Routing
  * editors read them; only the adaptation upload writes them, below access.
  */
 export const DepartureProcedures: CollectionConfig = {
@@ -18,7 +18,7 @@ export const DepartureProcedures: CollectionConfig = {
   labels: { singular: 'Departure procedure', plural: 'Departure procedures' },
   admin: {
     useAsTitle: 'procedureId',
-    defaultColumns: ['procedureId'],
+    defaultColumns: ['procedureId', 'rnav'],
     group: 'Routing',
   },
   access: { ...routingAccess, create: () => false, update: () => false, delete: () => false },
@@ -33,11 +33,10 @@ export const DepartureProcedures: CollectionConfig = {
       admin: readOnly,
     },
     {
-      name: 'navCriteria',
-      label: 'Navigation criteria',
-      type: 'text',
-      hasMany: true,
-      admin: { readOnly: true, description: 'ERAM ids, as the file gives them.' },
+      name: 'rnav',
+      label: 'RNAV',
+      type: 'checkbox',
+      admin: { readOnly: true, description: "The FAA's RNAV flag for the procedure." },
     },
     {
       name: 'commonRoute',
@@ -50,7 +49,7 @@ export const DepartureProcedures: CollectionConfig = {
       type: 'array',
       admin: readOnly,
       fields: [
-        // The file's own identifier: a procedure creates no airport.
+        // Kept as text, its ICAO code where NASR gives one: a procedure creates no airport.
         { name: 'airport', type: 'text' },
         {
           name: 'runwayTransitions',

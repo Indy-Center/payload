@@ -11,15 +11,14 @@ import { refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAdr, type AdrFile } from './adr'
 import { airportsOfRecords, refuseAdrFaults, writeAdrs } from './adr-upload'
 import { readAirports, type AirportFile } from './airport'
-import { airwaysToKeep, fixKey, readAirways, type AirwayFile } from './airway'
 import { readCdrs, type CdrFile } from './cdrs'
+import { CENTER } from './center'
 import { writeCdrs } from './cdrs-upload'
-import { readDp, type DpFile } from './dp'
-import { readFixes, type FixFile } from './fix'
 import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
 import {
   ADAPTATION_ENDPOINTS,
   ADAPTATION_FILES,
+  fieldOf,
   NO_FILE_MESSAGE,
   NOT_ALLOWED_MESSAGE,
   REQUEST_LIMIT_BYTES,
@@ -31,20 +30,18 @@ import {
   type RecordReport,
   type Release,
 } from './form'
+import { readNasr, type NasrFile } from './nasr'
 import {
   adrsAfter,
   fixesOfAdrs,
-  fixesOfProcedures,
   notStoredNotes,
-  proceduresAfter,
   rnavNotes,
   storedFixes,
-  writeAirways,
-  writeFixes,
-  writeProcedures,
+  writeNavigation,
 } from './navigation-upload'
+import { NotThatFile } from './not-that-file'
 import { fillAirportDetails, fillAirportDetailsAfterUpload } from './ourairports'
-import { NotThatFile, textChunks } from './xml'
+import { textChunks } from './xml'
 
 /**
  * The adaptation upload (routing decision 0004). "Check" reads the chosen files and reports what an
@@ -59,9 +56,7 @@ type Parsed = {
   ierrcriteria?: IerrCriteriaFile
   adar?: AdarFile
   adr?: AdrFile
-  dp?: DpFile
-  airway?: AirwayFile
-  fix?: FixFile
+  nasr?: NasrFile
   cdrs?: CdrFile
 }
 
@@ -70,7 +65,7 @@ const context = { [ADAPTATION_UPLOAD]: true }
 
 /**
  * Each chosen file, read; or a refusal naming every file that is not what it was sent as. Which
- * fixes are kept depends on the ADRs and procedures there will be, so `Fix.xml` is read after theirs.
+ * fixes are kept depends on the ADRs there will be, so the NASR bundle is read after `ADR.xml`.
  */
 async function readFiles(req: PayloadRequest, form: FormData): Promise<Parsed> {
   const chosen = ADAPTATION_FILES.flatMap(({ key, name }) => {
@@ -90,14 +85,9 @@ async function readFiles(req: PayloadRequest, form: FormData): Promise<Parsed> {
       if (key === 'ierrcriteria') parsed.ierrcriteria = await readIerrCriteria(textChunks(blob))
       if (key === 'adar') parsed.adar = await readAdar(textChunks(blob))
       if (key === 'adr') parsed.adr = await readAdr(textChunks(blob))
-      if (key === 'dp') parsed.dp = await readDp(textChunks(blob))
-      if (key === 'airway') parsed.airway = await readAirways(textChunks(blob))
-      if (key === 'fix') {
-        const named = new Set([
-          ...fixesOfAdrs(await adrsAfter(req, parsed.adr)),
-          ...fixesOfProcedures(await proceduresAfter(req, parsed.dp)),
-        ])
-        parsed.fix = await readFixes(textChunks(blob), named)
+      if (key === 'nasr') {
+        const named = new Set(fixesOfAdrs(await adrsAfter(req, parsed.adr)))
+        parsed.nasr = readNasr(new Uint8Array(await blob.arrayBuffer()), named)
       }
       if (key === 'cdrs') parsed.cdrs = readCdrs(await blob.text())
     } catch (error) {
@@ -204,7 +194,7 @@ const sameDegrees = (stored: number | null | undefined, given: number) =>
  * and any the ADAR and ADR files sent with it name (`named`, read before filtering); the rest are
  * skipped and counted. Matched on the identifier against `icao` or `faa`. A new
  * airport is created; an existing one has its identifier (the one the file gives), coordinates and
- * owning centre replaced and everything else kept. No airport is deleted. Only the kept records'
+ * owning center replaced and everything else kept. No airport is deleted. Only the kept records'
  * identifiers are compared with the stored airports, which are all read at once.
  */
 async function writeAirports(
@@ -239,7 +229,7 @@ async function writeAirports(
   let unchanged = 0
   for (const record of file.airports) {
     const existing = byIdentifier.get(record.id)
-    if (!existing && record.artcc !== 'ZID' && !named.has(record.id)) {
+    if (!existing && record.artcc !== CENTER && !named.has(record.id)) {
       report.skipped += 1
       continue
     }
@@ -437,19 +427,13 @@ export async function adaptationUpload(
     }
   if (parsed.adar) await refuseAdarFaults(req, parsed.adar, classesInUpload)
   if (parsed.adr) await refuseAdrFaults(req, parsed.adr, classesInUpload)
-  if (parsed.fix?.faults.length) {
+  if (parsed.nasr?.faults.length) {
+    const path = fieldOf('nasr')
     throw new ValidationError({
-      errors: parsed.fix.faults.map((message) => ({ path: 'Fix.xml', message })),
+      errors: parsed.nasr.faults.map((message) => ({ path, message })),
     })
   }
-  // The fixes there will be after the upload, settled before anything is written: they decide which
-  // airways are kept, though Fix.xml is written after Airway.xml.
-  const asksForFixes = parsed.adr || parsed.dp || parsed.airway
-  const fixes = parsed.fix?.fixes ?? (asksForFixes ? await storedFixes(req) : [])
-  const airways = parsed.airway && airwaysToKeep(parsed.airway, new Set(fixes.map(fixKey)))
-  const disagreements = await rnavNotes(req, parsed.adr, parsed.dp)
-  // Only where Fix.xml isn't sent: sent, it brings every fix it has that is named.
-  const notStored = (names: string[]) => (parsed.fix ? [] : notStoredNotes(names, fixes))
+  const disagreements = await rnavNotes(req, parsed.adr, parsed.nasr?.procedures.kept)
   const result: AdaptationReport = { dryRun, files: {} }
   if (parsed.airport) {
     result.files.airport = {
@@ -475,7 +459,7 @@ export async function adaptationUpload(
   // The airports this upload adds, which in a check are not there to be found.
   const airportsAdded = new Set(
     parsed.airport?.airports
-      .filter(({ artcc, id }) => artcc === 'ZID' || named.has(id))
+      .filter(({ artcc, id }) => artcc === CENTER || named.has(id))
       .map(({ id }) => id),
   )
   if (parsed.adar) {
@@ -486,31 +470,31 @@ export async function adaptationUpload(
   }
   if (parsed.adr) {
     const { release } = parsed.adr
+    // Against the fixes there will be after the upload: the bundle's where it is sent.
+    const fixes = parsed.nasr?.fixes.kept ?? (await storedFixes(req))
     const notes = [
       ...parsed.adr.notes,
       ...disagreements,
-      ...notStored(fixesOfAdrs(parsed.adr.records)),
+      ...notStoredNotes(fixesOfAdrs(parsed.adr.records), fixes),
     ]
     const { records, airportsCreated } = await writeAdrs(req, parsed.adr, dryRun, airportsAdded)
     result.files.adr = { release, records, airportsCreated, ...(notes.length > 0 && { notes }) }
     if (!dryRun) await recordRelease(req, 'adr', release)
   }
-  if (parsed.dp) {
-    const { release } = parsed.dp
-    const notes = [...disagreements, ...notStored(fixesOfProcedures(parsed.dp.procedures))]
-    const records = await writeProcedures(req, parsed.dp, dryRun)
-    result.files.dp = { release, records, ...(notes.length > 0 && { notes }) }
-    if (!dryRun) await recordRelease(req, 'dp', release)
-  }
-  if (parsed.airway && airways) {
-    const { release } = parsed.airway
-    result.files.airway = { release, records: await writeAirways(req, airways, dryRun) }
-    if (!dryRun) await recordRelease(req, 'airway', release)
-  }
-  if (parsed.fix) {
-    const { release } = parsed.fix
-    result.files.fix = { release, records: await writeFixes(req, parsed.fix, dryRun) }
-    if (!dryRun) await recordRelease(req, 'fix', release)
+  if (parsed.nasr) {
+    const { release } = parsed.nasr
+    const records = await writeNavigation(req, parsed.nasr, dryRun)
+    result.files.nasr = {
+      release,
+      fixes: { records: records.fixes },
+      airways: { records: records.airways },
+      departureProcedures: {
+        records: records.departureProcedures,
+        ...(disagreements.length > 0 && { notes: disagreements }),
+      },
+      arrivalProcedures: { records: records.arrivalProcedures },
+    }
+    if (!dryRun) await recordRelease(req, 'nasr', release)
   }
   if (parsed.cdrs) {
     // The file names no release, so the Global records only when and by whom.

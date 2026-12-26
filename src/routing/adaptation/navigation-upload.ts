@@ -1,18 +1,23 @@
 import type { PayloadRequest } from 'payload'
-import type { Adr, DepartureProcedure } from '@/payload-types'
+import type { Adr } from '@/payload-types'
 import { sameValue } from '@/routing/edited-since-upload'
-import { IERR_CRITERIA } from './adar'
 import { context } from './adar-upload'
 import type { AdrFile } from './adr'
-import { fixKey, type AirwayRecord } from './airway'
-import type { DpFile, ProcedureRecord } from './dp'
-import type { FixFile, FixRecord } from './fix'
-import type { RecordReport } from './form'
+import type { NasrPart, RecordReport } from './form'
+import {
+  fixKey,
+  type AirwayRecord,
+  type ArrivalRecord,
+  type FixRecord,
+  type Kept,
+  type NasrFile,
+  type ProcedureRecord,
+} from './nasr'
 
 /**
- * The navigation data an upload supplies (ict 0020, 0023): `DP.xml`'s procedures, `Airway.xml`'s
- * airways and `Fix.xml`'s fixes. Nothing refers to these records. Their collections refuse every
- * write through access, so these are made below it.
+ * The navigation data an upload supplies (ict 0020, 0024), all from the NASR bundle: departure
+ * procedures, airways, fixes and arrival procedures. Nothing refers to these records. Their
+ * collections refuse every write through access, so these are made below it.
  */
 
 /** The id, region and name of every fix the CMS holds. */
@@ -33,16 +38,18 @@ export async function storedFixes(req: PayloadRequest) {
  * field replaced where any differs, and a stored one that isn't among them is deleted. The stored
  * records are all read at once. Answers the keys of those changed and removed.
  */
-async function writeRecords<Kept extends AirwayRecord | ProcedureRecord | FixRecord>(
+async function writeRecords<
+  Item extends AirwayRecord | ProcedureRecord | FixRecord | ArrivalRecord,
+>(
   req: PayloadRequest,
-  collection: 'airways' | 'departure-procedures' | 'fixes',
-  { kept, skipped }: { kept: Kept[]; skipped: number },
-  keyOf: (record: Kept) => string,
+  collection: 'airways' | 'departure-procedures' | 'fixes' | 'arrival-procedures',
+  { kept, skipped }: Kept<Item>,
+  keyOf: (record: Item) => string,
   dryRun: boolean,
 ) {
   const as = { req, user: req.user, overrideAccess: true, depth: 0, context } as const
   const { docs } = await req.payload.find({ collection, pagination: false, ...as })
-  const stored = docs as unknown as (Kept & { id: string })[]
+  const stored = docs as unknown as (Item & { id: string })[]
   const byKey = new Map(stored.map((doc) => [keyOf(doc), doc]))
   let added = 0
   let unchanged = 0
@@ -57,7 +64,7 @@ async function writeRecords<Kept extends AirwayRecord | ProcedureRecord | FixRec
       if (!dryRun) await req.payload.create({ collection, data: record, ...as })
     } else if (
       Object.entries(record).every(([name, value]) =>
-        sameValue(existing[name as keyof Kept], value),
+        sameValue(existing[name as keyof Item], value),
       )
     ) {
       unchanged += 1
@@ -67,7 +74,7 @@ async function writeRecords<Kept extends AirwayRecord | ProcedureRecord | FixRec
     }
   }
 
-  // What is left is no longer in the file, or no longer kept.
+  // What is left is no longer in the bundle, or no longer kept.
   const removed = [...byKey.keys()].sort()
   if (!dryRun) {
     for (const { id } of byKey.values()) await req.payload.delete({ collection, id, ...as })
@@ -75,34 +82,52 @@ async function writeRecords<Kept extends AirwayRecord | ProcedureRecord | FixRec
   return { added, changed, unchanged, editedByHand: [], removed, skipped }
 }
 
-export const writeProcedures = (
+/** A report with those changed and removed only counted, for a collection of hundreds or more. */
+const counted = (report: Awaited<ReturnType<typeof writeRecords>>): RecordReport => ({
+  ...report,
+  changed: report.changed.length,
+  removed: report.removed.length,
+})
+
+/**
+ * Writes what the bundle supplies, procedures first, then airways, fixes and arrivals, and answers
+ * what it did to each collection. There are thousands of fixes, and every arrival in the country is
+ * kept, so those two are only counted.
+ */
+export async function writeNavigation(
   req: PayloadRequest,
-  file: DpFile,
+  { procedures, airways, fixes, arrivals }: NasrFile,
   dryRun: boolean,
-): Promise<RecordReport> =>
-  writeRecords(
+): Promise<Record<NasrPart, RecordReport>> {
+  const byProcedureId = ({ procedureId }: { procedureId: string }) => procedureId
+  const departureProcedures = await writeRecords(
     req,
     'departure-procedures',
-    { kept: file.procedures, skipped: file.skipped },
-    ({ procedureId }) => procedureId,
+    procedures,
+    byProcedureId,
     dryRun,
   )
-
-export const writeAirways = (
-  req: PayloadRequest,
-  { airways, skipped }: { airways: AirwayRecord[]; skipped: number },
-  dryRun: boolean,
-): Promise<RecordReport> =>
-  writeRecords(req, 'airways', { kept: airways, skipped }, ({ airwayId }) => airwayId, dryRun)
-
-/** There are thousands of fixes, so those changed and removed are only counted. */
-export async function writeFixes(
-  req: PayloadRequest,
-  { fixes, skipped }: FixFile,
-  dryRun: boolean,
-): Promise<RecordReport> {
-  const report = await writeRecords(req, 'fixes', { kept: fixes, skipped }, fixKey, dryRun)
-  return { ...report, changed: report.changed.length, removed: report.removed.length }
+  const airwayRecords = await writeRecords(
+    req,
+    'airways',
+    airways,
+    ({ airwayId }) => airwayId,
+    dryRun,
+  )
+  const fixRecords = await writeRecords(req, 'fixes', fixes, fixKey, dryRun)
+  const arrivalProcedures = await writeRecords(
+    req,
+    'arrival-procedures',
+    arrivals,
+    byProcedureId,
+    dryRun,
+  )
+  return {
+    fixes: counted(fixRecords),
+    airways: airwayRecords,
+    departureProcedures,
+    arrivalProcedures: counted(arrivalProcedures),
+  }
 }
 
 type AdrAfter = Pick<
@@ -134,27 +159,6 @@ export async function adrsAfter(
   return docs
 }
 
-type ProcedureAfter = Pick<
-  DepartureProcedure,
-  'procedureId' | 'navCriteria' | 'commonRoute' | 'airports' | 'transitions'
->
-
-/** The procedures as they are after the upload: a `DP.xml` sent replaces every stored one. */
-export async function proceduresAfter(
-  req: PayloadRequest,
-  dp: DpFile | undefined,
-): Promise<ProcedureAfter[]> {
-  if (dp) return dp.procedures
-  const { docs } = await req.payload.find({
-    collection: 'departure-procedures',
-    pagination: false,
-    depth: 0,
-    req,
-    overrideAccess: true,
-  })
-  return docs
-}
-
 /** The ids of the fixes ADRs name, as transition fixes and as their crossing lines' fixes. */
 export const fixesOfAdrs = (adrs: readonly AdrAfter[]): string[] =>
   adrs
@@ -164,21 +168,10 @@ export const fixesOfAdrs = (adrs: readonly AdrAfter[]): string[] =>
     ])
     .flatMap((name) => name ?? [])
 
-/** The ids of the fixes procedures name, in their common routes and both kinds of transition. */
-export const fixesOfProcedures = (procedures: readonly ProcedureAfter[]): string[] =>
-  procedures
-    .flatMap(({ commonRoute, airports, transitions }) => [
-      ...(commonRoute ?? []),
-      ...[
-        ...(airports ?? []).flatMap(({ runwayTransitions }) => runwayTransitions ?? []),
-        ...(transitions ?? []),
-      ].flatMap(({ fixes }) => fixes ?? []),
-    ])
-    .flatMap(({ fixId }) => fixId ?? [])
-
 /**
  * A note of the fixes named that aren't among those stored; none where all are. A fix is named by
- * its id or by its name: the two differ for a point given as a bearing and distance from a fix.
+ * its id or by its name. A point ERAM gives as a bearing and distance from a fix (`LOZ013042`) is
+ * in no bundle, so an ADR that names one always gets the note (ict 0024).
  */
 export function notStoredNotes(
   names: readonly string[],
@@ -188,32 +181,42 @@ export function notStoredNotes(
   const missing = [...new Set(names)].filter((name) => !held.has(name)).sort()
   if (missing.length === 0) return []
   if (missing.length === 1) {
-    return [`1 fix named here is not stored: ${missing[0]}. Upload Fix.xml again to add it.`]
+    return [
+      `1 fix named here is not stored: ${missing[0]}. Upload the NASR bundle again to add it.`,
+    ]
   }
   return [
-    `${missing.length} fixes named here are not stored: ${missing.join(', ')}. Upload Fix.xml again to add them.`,
+    `${missing.length} fixes named here are not stored: ${missing.join(', ')}. Upload the NASR bundle again to add them.`,
   ]
 }
-
-/** Whether any of a procedure's ERAM ids is the criteria an ADR holds as `rnav-departure`. */
-const isRnav = (navCriteria: readonly string[] | null | undefined) =>
-  (navCriteria ?? []).some((id) => IERR_CRITERIA[id.toUpperCase()] === 'rnav-departure')
 
 /**
  * A note for each ADR and the procedure it names that don't agree on RNAV (ict 0021): ICT takes an
  * ADR with no such criteria as conventional. Judged on the ADRs and procedures as they are after
- * the upload.
+ * the upload: those sent, else those stored. An ADR whose procedure isn't one of them gets no
+ * note: ERAM's numbers lag the FAA's.
  */
 export async function rnavNotes(
   req: PayloadRequest,
   adr: AdrFile | undefined,
-  dp: DpFile | undefined,
+  sent: readonly ProcedureRecord[] | undefined,
 ): Promise<string[]> {
-  if (!adr && !dp) return []
-  const procedures = await proceduresAfter(req, dp)
+  if (!adr && !sent) return []
+  const procedures: readonly { procedureId: string; rnav?: boolean | null }[] =
+    sent ??
+    (
+      await req.payload.find({
+        collection: 'departure-procedures',
+        pagination: false,
+        select: { procedureId: true, rnav: true },
+        depth: 0,
+        req,
+        overrideAccess: true,
+      })
+    ).docs
   const adrs = await adrsAfter(req, adr)
 
-  const rnavOf = new Map(procedures.map((each) => [each.procedureId, isRnav(each.navCriteria)]))
+  const rnavOf = new Map(procedures.map(({ procedureId, rnav }) => [procedureId, rnav === true]))
   return adrs.flatMap(({ adrId, procedure, navRequirements }) => {
     const procedureHasIt = procedure ? rnavOf.get(procedure) : undefined
     const adrHasIt = (navRequirements ?? []).some(({ criteria }) => criteria === 'rnav-departure')

@@ -1,3 +1,4 @@
+import { CENTER } from './center'
 import type { Release } from './form'
 import { childOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
 
@@ -56,7 +57,7 @@ export async function readIerrCriteria(source: XmlSource): Promise<IerrCriteriaF
         )
         groups.set(key, record)
       } else if (record.name === 'IERRCriteriaRec') {
-        if (textOf(record, 'OwningFacility') === 'ZID') kept.push(record)
+        if (textOf(record, 'OwningFacility') === CENTER) kept.push(record)
         else skipped += 1
       }
     },

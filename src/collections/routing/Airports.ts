@@ -114,7 +114,7 @@ export const Airports: CollectionConfig = {
       validate: degrees(180, 'Longitude is between -180 and 180.'),
       admin: { description: 'Decimal degrees.' },
     },
-    { name: 'artcc', label: 'Owning centre', type: 'text' },
+    { name: 'artcc', label: 'Owning center', type: 'text' },
     { name: 'logo', type: 'upload', relationTo: 'media' },
     {
       name: 'editedSinceUpload',

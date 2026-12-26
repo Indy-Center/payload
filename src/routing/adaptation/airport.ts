@@ -12,7 +12,7 @@ export type AirportRecord = {
   id: string
   /** Whether the id is an ICAO identifier (`IsIcaoAirport`), else it is an FAA one. */
   isIcao: boolean
-  /** The owning centre, if the record names one. */
+  /** The owning center, if the record names one. */
   artcc: string | null
   /** Decimal degrees; null where the file's value can't be read. */
   latitude: number | null

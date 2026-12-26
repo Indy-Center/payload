@@ -184,7 +184,7 @@ describe('generated required credentials', () => {
     await sync(stored)
 
     expect(await generated('SDF_E_TWR')).toEqual([])
-    // The row for the missing credential goes; the centre's other row stands.
+    // The row for the missing credential goes; the center's other row stands.
     expect(await generated('IND_83_CTR')).toEqual([['E-RC']])
     expect(await generated('SDF_D_APP')).toEqual([['T-RC']])
     const said = warn.mock.calls.map(([message]) => String(message)).join('\n')

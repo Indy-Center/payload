@@ -991,8 +991,6 @@ async function seedAirways(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
   await make(payload, into, 'airways', 'X999', {
     airwayId: 'X999',
-    lowerAltitude: 18000,
-    upperAltitude: 45000,
     fixes: [
       { fixId: 'XQX', region: 'X1' },
       { fixId: 'IIIII', region: 'X1' },
@@ -1007,7 +1005,7 @@ async function seedDepartureProcedures(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
   await make(payload, into, 'departure-procedures', 'HHHH3', {
     procedureId: 'HHHH3',
-    navCriteria: ['TST-DEPART'],
+    rnav: true,
     commonRoute: [
       { fixId: 'HHHHH', region: 'X1' },
       { fixId: 'XQX', region: 'X1' },
@@ -1039,6 +1037,18 @@ async function seedDepartureProcedures(payload: Payload): Promise<MadeIn> {
       { transitionId: 'JJJJJ', fixes: [{ fixId: 'JJJJJ', region: 'X1' }] },
     ],
   })
+  return into
+}
+
+/** Two made-up arrival procedures: one RNAV serving two airports, one with only its id. */
+async function seedArrivalProcedures(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  await make(payload, into, 'arrival-procedures', 'KKKKK2', {
+    procedureId: 'KKKKK2',
+    rnav: true,
+    airports: ['XAA', 'XBB'],
+  })
+  await make(payload, into, 'arrival-procedures', 'LLLLL1', { procedureId: 'LLLLL1' })
   return into
 }
 
@@ -1093,6 +1103,7 @@ export async function seedCheck(
   records.fixes = await seedFixes(payload)
   records.airways = await seedAirways(payload)
   records['departure-procedures'] = await seedDepartureProcedures(payload)
+  records['arrival-procedures'] = await seedArrivalProcedures(payload)
   return { records, accounts: ACCOUNTS }
 }
 

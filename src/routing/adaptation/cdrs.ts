@@ -1,10 +1,11 @@
 import type { Cdr } from '@/payload-types'
+import { CENTER } from './center'
 import { csvLines, readCsv } from './csv'
-import { NotThatFile } from './xml'
+import { NotThatFile } from './not-that-file'
 
 /**
  * The FAA's `codedswap_db.csv`, read for the CDRs departing Indy Center (ict 0013, 0023): the rows
- * whose `DCNTR` is `ZID`. Other centres' rows and incomplete ones are skipped and counted, and of
+ * whose `DCNTR` is `ZID`. Other centers' rows and incomplete ones are skipped and counted, and of
  * two rows with one code the last wins. The file names no release.
  */
 
@@ -44,7 +45,7 @@ export function readCdrs(text: string): CdrFile {
       play,
       navEquipment = '',
     ] = fields
-    if (departureCenter !== 'ZID' || !code || !origin || !destination || !routeString) continue
+    if (departureCenter !== CENTER || !code || !origin || !destination || !routeString) continue
     byCode.set(code.toUpperCase(), {
       code: code.toUpperCase(),
       origin: origin.toUpperCase(),

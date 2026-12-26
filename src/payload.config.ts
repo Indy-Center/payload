@@ -25,6 +25,7 @@ import { Adrs } from './collections/routing/Adrs'
 import { AircraftClasses } from './collections/routing/AircraftClasses'
 import { Airports } from './collections/routing/Airports'
 import { Airways } from './collections/routing/Airways'
+import { ArrivalProcedures } from './collections/routing/ArrivalProcedures'
 import { Cdrs } from './collections/routing/Cdrs'
 import { DepartureProcedures } from './collections/routing/DepartureProcedures'
 import { Fixes } from './collections/routing/Fixes'
@@ -100,6 +101,7 @@ export default buildConfig({
     Fixes,
     Airways,
     DepartureProcedures,
+    ArrivalProcedures,
   ],
   globals: [TeacherResources, AdaptationData],
   endpoints: [

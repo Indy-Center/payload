@@ -127,13 +127,12 @@ describe('the adaptation upload form', () => {
       ['IERRCriteria.xml', false],
       ['ADAR.xml', false],
       ['ADR.xml', false],
-      ['DP.xml', false],
-      ['Airway.xml', false],
-      ['Fix.xml', false],
+      ['NASR CSV bundle (.zip)', false],
       ['codedswap_db.csv', false],
     ])
     expect(inputs.map((input) => input.accept)).toEqual([
-      ...Array(8).fill('.xml,text/xml,application/xml'),
+      ...Array(5).fill('.xml,text/xml,application/xml'),
+      '.zip,application/zip',
       '.csv,text/csv',
     ])
   })
@@ -193,40 +192,57 @@ describe('the adaptation upload form', () => {
     ])
   })
 
-  it('reports fixes by count alone, with a line for a count of none', async () => {
+  it('reports the NASR bundle as four parts, fixes and arrivals by count alone', async () => {
+    const counted = { added: 4, changed: 0, unchanged: 0, editedByHand: [], removed: 0, skipped: 8 }
+    const listed = { ...counted, added: 1, changed: ['WXDEP1'], removed: ['WXDEP2'], skipped: 2 }
     answer = () =>
       Response.json({
         dryRun: true,
         files: {
-          fix: {
-            release: { version: 'f1', date: '2027-01-15' },
-            records: {
-              added: 4,
-              changed: 0,
-              unchanged: 0,
-              editedByHand: [],
-              removed: 0,
-              skipped: 8,
-            },
+          nasr: {
+            release: { version: null, date: '2027-01-14' },
+            fixes: { records: counted },
+            airways: { records: { ...listed, changed: [], removed: [] } },
+            departureProcedures: { records: listed, notes: ['A made-up note.'] },
+            arrivalProcedures: { records: { ...counted, added: 2, skipped: 1 } },
           },
         },
       })
-    choose('Fix.xml', '<Fix_Records/>')
+    choose('NASR CSV bundle (.zip)', 'made up')
     await press('Check')
 
+    const parts = [...document.querySelectorAll('[data-file]')]
+    expect(parts.map((part) => part.getAttribute('data-file'))).toEqual([
+      'Fixes',
+      'Airways',
+      'Departure procedures',
+      'Arrival procedures',
+    ])
     // The whole text, so that nothing shows outside the lines.
-    const part = document.querySelector('[data-file="Fix.xml"]')!
-    expect([...part.children].map((child) => child.textContent)).toEqual([
-      'Fix.xml',
-      'Release f1, 2027-01-15',
+    expect([...parts[0].children].map((child) => child.textContent)).toEqual([
+      'Fixes',
+      'Release 2027-01-14',
       'Added: 4',
       'Changed: 0',
       'Unchanged: 0',
       'Removed: 0',
       'Skipped: 8',
     ])
-    expect(part.textContent).toBe(
-      'Fix.xmlRelease f1, 2027-01-15Added: 4Changed: 0Unchanged: 0Removed: 0Skipped: 8',
+    expect(parts[0].textContent).toBe(
+      'FixesRelease 2027-01-14Added: 4Changed: 0Unchanged: 0Removed: 0Skipped: 8',
+    )
+    expect([...parts[2].children].map((child) => child.textContent)).toEqual([
+      'Departure procedures',
+      'Release 2027-01-14',
+      'Added: 1',
+      'Changed: 1 (WXDEP1)',
+      'Unchanged: 0',
+      'Removed: 1 (WXDEP2)',
+      'Skipped: 2',
+      'A made-up note.',
+    ])
+    expect(parts[3].textContent).toBe(
+      'Arrival proceduresRelease 2027-01-14Added: 2Changed: 0Unchanged: 0Removed: 0Skipped: 1',
     )
   })
 

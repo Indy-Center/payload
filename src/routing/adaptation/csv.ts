@@ -7,7 +7,8 @@
 /** A field and the comma that ends it: quoted, else everything up to the comma. */
 const FIELD = /\s*(?:"((?:[^"]|"")*)"[^,]*|([^,]*))(,|$)/y
 
-function fieldsOf(line: string): string[] {
+/** One line's fields. */
+export function csvFields(line: string): string[] {
   const fields: string[] = []
   FIELD.lastIndex = 0
   for (;;) {
@@ -25,4 +26,4 @@ export const csvLines = (text: string): string[] =>
     .filter((line) => line.trim() !== '')
 
 /** Each line's fields, the header line's included. */
-export const readCsv = (lines: readonly string[]): string[][] => lines.map(fieldsOf)
+export const readCsv = (lines: readonly string[]): string[][] => lines.map(csvFields)

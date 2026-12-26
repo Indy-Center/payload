@@ -329,7 +329,7 @@ describe('the airports ADR.xml names', () => {
     expect(byCode.I69).toMatchObject({ icao: null, faa: 'I69', editedSinceUpload: false })
   })
 
-  it('keeps another centre’s airport from an Airport.xml sent with it, but not a line’s', async () => {
+  it('keeps another center’s airport from an Airport.xml sent with it, but not a line’s', async () => {
     const sent = {
       ...first(),
       airport: texts['airport-first.xml'],

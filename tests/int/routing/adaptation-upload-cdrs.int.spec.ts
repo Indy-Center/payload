@@ -11,6 +11,7 @@ import {
   type RecordReport,
 } from '@/routing/adaptation/form'
 import { callEndpoint, resetDatabase, testPayload } from '../courseware/helpers'
+import { bundleOf, madeUpTables } from './nasr-bundle'
 import { listOf, stubList } from './ourairports'
 
 /** `codedswap_db.csv` through the adaptation upload's two endpoints, with made-up rows. */
@@ -29,11 +30,8 @@ beforeAll(async () => {
     'adar-first.xml',
     'adr-first.xml',
     'airport-first.xml',
-    'airway-first.xml',
     'cdrs-first.csv',
     'cdrs-wrong-header.csv',
-    'dp-first.xml',
-    'fix-first.xml',
     'ierrcriteria.xml',
   ]) {
     texts[name] = await readFile(path.join(fixtures, name), 'utf8')
@@ -54,14 +52,14 @@ beforeEach(async () => {
   })
 })
 
-/** The text of each file sent, under its file name. */
-type Sent = Record<string, string>
+/** The text of each file sent, or the NASR bundle's bytes, under its field's name. */
+type Sent = Record<string, string | Uint8Array<ArrayBuffer>>
 
 const send = (url: string, sent: Sent, user: User | null) => {
   const formData = new FormData()
-  for (const [name, text] of Object.entries(sent)) {
+  for (const [name, content] of Object.entries(sent)) {
     const type = name.endsWith('.csv') ? 'text/csv' : 'text/xml'
-    formData.append(name, new File([text], name, { type }))
+    formData.append(name, new File([content], name, { type }))
   }
   return callEndpoint(payload, url, {
     method: 'post',
@@ -255,29 +253,17 @@ describe('uploading codedswap_db.csv', () => {
     expect((await payload.count({ collection: 'aircraft-classes' })).totalDocs).toBe(0)
   })
 
-  it('takes the file with every XML file in one upload', async () => {
+  it('takes the file with every other file in one upload', async () => {
     const sent = {
       'Airport.xml': texts['airport-first.xml'],
       'ACCriteria.xml': texts['accriteria-first.xml'],
       'IERRCriteria.xml': texts['ierrcriteria.xml'],
       'ADAR.xml': texts['adar-first.xml'],
       'ADR.xml': texts['adr-first.xml'],
-      'DP.xml': texts['dp-first.xml'],
-      'Airway.xml': texts['airway-first.xml'],
-      'Fix.xml': texts['fix-first.xml'],
+      'NASR CSV bundle (.zip)': bundleOf(madeUpTables()),
       ...first(),
     }
-    const keys = [
-      'airport',
-      'accriteria',
-      'ierrcriteria',
-      'adar',
-      'adr',
-      'dp',
-      'airway',
-      'fix',
-      'cdrs',
-    ] as const
+    const keys = ['airport', 'accriteria', 'ierrcriteria', 'adar', 'adr', 'nasr', 'cdrs'] as const
     const recorded = async () => {
       const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
       return keys.filter((key) => global[key]?.uploadedAt)
@@ -302,6 +288,7 @@ describe('uploading codedswap_db.csv', () => {
       'departure-procedures',
       'airways',
       'fixes',
+      'arrival-procedures',
     ] as const) {
       const { totalDocs } = await payload.count({ collection })
       expect(totalDocs, collection).toBeGreaterThan(0)

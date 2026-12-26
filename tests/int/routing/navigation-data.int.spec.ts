@@ -5,8 +5,8 @@ import { resetDatabase, testPayload } from '../courseware/helpers'
 import { invalid } from '../partners/helpers'
 
 /**
- * Fixes, airways and departure procedures: routing editors read them, and nobody writes them
- * through the CMS's API. The records here are made up.
+ * Fixes, airways, departure procedures and arrival procedures: routing editors read them, and
+ * nobody writes them through the CMS's API. The records here are made up.
  */
 
 let payload: Payload
@@ -46,8 +46,6 @@ const fix = {
 
 const airway = {
   airwayId: 'Q9999',
-  lowerAltitude: 18000,
-  upperAltitude: 45000,
   // Not in alphabetical order: the route's order is what is kept.
   fixes: [
     { fixId: 'QQCCC', region: 'X1' },
@@ -58,7 +56,7 @@ const airway = {
 
 const procedure = {
   procedureId: 'QQDEP1',
-  navCriteria: ['TST-DEPART', 'TST-OTHER'],
+  rnav: true,
   commonRoute: [
     { fixId: 'QQBBB', region: 'X1' },
     { fixId: 'QQAAA', region: 'X1' },
@@ -95,15 +93,13 @@ const procedure = {
   ],
 }
 
+const arrival = { procedureId: 'QQARR2', rnav: true, airports: ['QQA', 'QQB'] }
+
 const collections = [
   { slug: 'fixes', record: fix, key: 'fixId', change: { name: 'Changed' } },
-  { slug: 'airways', record: airway, key: 'airwayId', change: { lowerAltitude: 0 } },
-  {
-    slug: 'departure-procedures',
-    record: procedure,
-    key: 'procedureId',
-    change: { navCriteria: [] },
-  },
+  { slug: 'airways', record: airway, key: 'airwayId', change: { fixes: [] } },
+  { slug: 'departure-procedures', record: procedure, key: 'procedureId', change: { rnav: false } },
+  { slug: 'arrival-procedures', record: arrival, key: 'procedureId', change: { airports: [] } },
 ] as const
 
 describe.each(collections)('$slug', ({ slug, record, key, change }) => {

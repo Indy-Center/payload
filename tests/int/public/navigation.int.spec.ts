@@ -23,26 +23,21 @@ const make = (collection: CollectionSlug, data: Record<string, unknown>) =>
 const stored = (fixId: string, region = 'X1') => ({ fixId, region })
 const served = (fix: string, region = 'X1') => ({ fix, region })
 
-/** Each file's own release, so a read serving another file's is caught. */
+/** The bundle's cycle, and another file's release, so a read serving that one is caught. */
 const setReleases = () =>
   payload.updateGlobal({
     slug: 'adaptation-data',
     data: {
-      fix: {
-        releaseVersion: 'EX-FIX',
-        releaseDate: '2026-03-11',
-        uploadedAt: new Date().toISOString(),
-      },
-      airway: { releaseVersion: 'EX-AIRWAY', releaseDate: '2026-03-12' },
-      dp: { releaseVersion: 'EX-DP', releaseDate: '2026-03-13' },
+      nasr: { releaseDate: '2026-03-11', uploadedAt: new Date().toISOString() },
+      adr: { releaseVersion: 'EX-ADR', releaseDate: '2026-03-12' },
     },
   })
 
 describe.each([
-  { name: 'fixes', list: 'fixes', version: 'EX-FIX', date: '2026-03-11' },
-  { name: 'airways', list: 'airways', version: 'EX-AIRWAY', date: '2026-03-12' },
-  { name: 'departure-procedures', list: 'procedures', version: 'EX-DP', date: '2026-03-13' },
-])('GET /api/public/v1/$name', ({ name, list, version, date }) => {
+  { name: 'fixes', list: 'fixes' },
+  { name: 'airways', list: 'airways' },
+  { name: 'departure-procedures', list: 'procedures' },
+])('GET /api/public/v1/$name', ({ name, list }) => {
   it('serves an empty list and a null release before any upload', async () => {
     const { status, body } = await read(name)
 
@@ -50,12 +45,12 @@ describe.each([
     expect(body).toEqual({ release: { version: null, date: null }, [list]: [] })
   })
 
-  it("serves its own file's version and date as release, and nothing else of the Global", async () => {
+  it("serves the NASR bundle's cycle as release, and nothing else of the Global", async () => {
     await setReleases()
 
     const { body } = await read(name)
 
-    expect(body).toEqual({ release: { version, date }, [list]: [] })
+    expect(body).toEqual({ release: { version: null, date: '2026-03-11' }, [list]: [] })
   })
 
   it('carries the public headers', async () => {
@@ -147,40 +142,26 @@ describe('the airways served', () => {
   it('are in exactly the public shape, sorted by id, their fixes in stored order', async () => {
     await make('airways', {
       airwayId: 'EXAW2',
-      lowerAltitude: 18000,
-      upperAltitude: 45000,
       fixes: [stored('EXFIXC'), stored('EXFIXA', 'X2'), stored('EXFIXB')],
     })
-    await make('airways', {
-      airwayId: 'EXAW1',
-      lowerAltitude: 0,
-      upperAltitude: 17999,
-      fixes: [stored('EXFIXB')],
-    })
-    await make('airways', { airwayId: 'EXAW3', lowerAltitude: 100, upperAltitude: 200 })
+    await make('airways', { airwayId: 'EXAW1', fixes: [stored('EXFIXB')] })
+    await make('airways', { airwayId: 'EXAW3' })
 
     const { body } = await read('airways')
 
     expect(body.airways).toEqual([
-      { id: 'EXAW1', lowerAltitude: 0, upperAltitude: 17999, fixes: [served('EXFIXB')] },
-      {
-        id: 'EXAW2',
-        lowerAltitude: 18000,
-        upperAltitude: 45000,
-        fixes: [served('EXFIXC'), served('EXFIXA', 'X2'), served('EXFIXB')],
-      },
-      { id: 'EXAW3', lowerAltitude: 100, upperAltitude: 200, fixes: [] },
+      { id: 'EXAW1', fixes: [served('EXFIXB')] },
+      { id: 'EXAW2', fixes: [served('EXFIXC'), served('EXFIXA', 'X2'), served('EXFIXB')] },
+      { id: 'EXAW3', fixes: [] },
     ])
   })
 
-  it('serve missing altitudes as null and a missing fix name or region as an empty string', async () => {
+  it('serve a missing fix name or region as an empty string', async () => {
     await make('airways', { airwayId: 'EXAW1', fixes: [{}] })
 
     const { body } = await read('airways')
 
-    expect(body.airways).toEqual([
-      { id: 'EXAW1', lowerAltitude: null, upperAltitude: null, fixes: [{ fix: '', region: '' }] },
-    ])
+    expect(body.airways).toEqual([{ id: 'EXAW1', fixes: [{ fix: '', region: '' }] }])
   })
 })
 
@@ -188,7 +169,7 @@ describe('the departure procedures served', () => {
   it('are in exactly the public shape, sorted by id, every list in stored order', async () => {
     await make('departure-procedures', {
       procedureId: 'EXDP2',
-      navCriteria: ['EXCRIT-B', 'EXCRIT-A'],
+      rnav: true,
       commonRoute: [stored('EXFIXC'), stored('EXFIXA', 'X2')],
       airports: [
         {
@@ -206,15 +187,16 @@ describe('the departure procedures served', () => {
       ],
     })
     await make('departure-procedures', { procedureId: 'EXDP1' })
-    await make('departure-procedures', { procedureId: 'EXDP3' })
+    await make('departure-procedures', { procedureId: 'EXDP3', rnav: false })
 
     const { body } = await read('departure-procedures')
 
     expect(body.procedures).toEqual([
-      { id: 'EXDP1', navCriteria: [], commonRoute: [], airports: [], transitions: [] },
+      // A procedure stored before the bundle has no flag, and is served as not RNAV.
+      { id: 'EXDP1', rnav: false, commonRoute: [], airports: [], transitions: [] },
       {
         id: 'EXDP2',
-        navCriteria: ['EXCRIT-B', 'EXCRIT-A'],
+        rnav: true,
         commonRoute: [served('EXFIXC'), served('EXFIXA', 'X2')],
         airports: [
           {
@@ -231,7 +213,7 @@ describe('the departure procedures served', () => {
           { id: 'EXTR1', fixes: [served('EXFIXI')] },
         ],
       },
-      { id: 'EXDP3', navCriteria: [], commonRoute: [], airports: [], transitions: [] },
+      { id: 'EXDP3', rnav: false, commonRoute: [], airports: [], transitions: [] },
     ])
   })
 
@@ -248,7 +230,7 @@ describe('the departure procedures served', () => {
     expect(body.procedures).toEqual([
       {
         id: 'EXDP1',
-        navCriteria: [],
+        rnav: false,
         commonRoute: [{ fix: '', region: '' }],
         airports: [{ airport: '', runwayTransitions: [{ id: '', fixes: [] }] }],
         transitions: [{ id: '', fixes: [] }],

@@ -1,12 +1,13 @@
 import type { CollectionConfig } from 'payload'
 import { routingAccess } from '@/routing/access'
+import { AREA_MARGIN_NMI } from '@/routing/adaptation/area'
 
 const readOnly = { readOnly: true }
 
 /**
- * The fixes of Indy Center's area, and those outside it that an ADR or a kept departure procedure
- * names, as ERAM's `Fix.xml` gives them (ict 0020, 0023). Routing editors read them; only the
- * adaptation upload writes them, below access.
+ * The fixes and navaids of Indy Center's area, and those outside it that an ADR or a kept departure
+ * procedure names, from the FAA's NASR bundle (ict 0020, 0024). Routing editors read them; only
+ * the adaptation upload writes them, below access.
  */
 export const Fixes: CollectionConfig = {
   slug: 'fixes',
@@ -36,7 +37,7 @@ export const Fixes: CollectionConfig = {
     {
       name: 'kind',
       type: 'text',
-      admin: { readOnly: true, description: 'As the file gives it, such as WAYPOINT or VOR.' },
+      admin: { readOnly: true, description: 'WAYPOINT, or a navaid: VOR, TACAN, DME or NDB.' },
     },
     { name: 'name', type: 'text', admin: readOnly },
     {
@@ -54,7 +55,7 @@ export const Fixes: CollectionConfig = {
       type: 'checkbox',
       admin: {
         readOnly: true,
-        description: "Inside ERAM's area of interest: Indy Center and a margin around it.",
+        description: `Inside Indy Center's boundary or within ${AREA_MARGIN_NMI} nmi of it.`,
       },
     },
   ],
