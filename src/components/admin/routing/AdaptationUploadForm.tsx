@@ -27,11 +27,15 @@ export function AdaptationUploadStepNav() {
 
 /**
  * The NASR bundle as it is sent: a zip of only the files the CMS reads, a quarter of the size. A
- * file that can't be cut down goes as it is, for the CMS to say what is wrong with it.
+ * file that can't be read or cut down goes as it is, for the CMS to say what is wrong with it.
  */
 async function bundleToSend(file: File): Promise<File> {
-  const slim = slimZip(new Uint8Array(await file.arrayBuffer()), NASR_FILES)
-  return slim ? new File([slim as BlobPart], file.name, { type: 'application/zip' }) : file
+  try {
+    const slim = slimZip(new Uint8Array(await file.arrayBuffer()), NASR_FILES)
+    return slim ? new File([slim as BlobPart], file.name, { type: 'application/zip' }) : file
+  } catch {
+    return file
+  }
 }
 
 /**
