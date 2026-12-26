@@ -79,8 +79,13 @@ const fixes = () => all('fixes', ['fixId', 'region'])
 const arrivals = () => all('arrival-procedures', 'procedureId')
 /** The stored fixes as "id region". */
 const fixNames = async () => (await fixes()).map(({ fixId, region }) => `${fixId} ${region}`)
-const release = async () =>
-  (await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })).nasr ?? {}
+const adaptationData = () => payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
+/** What the bundle last recorded, as the fixes' group has it. */
+const release = async () => (await adaptationData()).fixes ?? {}
+const cdrCodes = async () =>
+  (await payload.find({ collection: 'cdrs', sort: 'code', depth: 0, pagination: false })).docs.map(
+    ({ code }) => code,
+  )
 
 /** The fixes the made-up bundle keeps with no ADR stored. */
 const KEPT = [
@@ -119,6 +124,7 @@ async function refused(sent: Sent, messages: string[]) {
   expect(await airways()).toEqual([])
   expect(await fixes()).toEqual([])
   expect(await arrivals()).toEqual([])
+  expect(await cdrCodes()).toEqual([])
   expect((await release()).uploadedAt ?? null).toBeNull()
 }
 
@@ -130,10 +136,11 @@ describe('uploading the NASR bundle', () => {
       airways: { records: records({ added: 1, skipped: 3 }) },
       departureProcedures: { records: records({ added: 3, skipped: 2 }) },
       arrivalProcedures: { records: counts({ added: 2, skipped: 1 }) },
+      cdrs: { records: records({ added: 2, skipped: 1 }) },
     },
   }
 
-  it('checks without writing, then writes all four collections and records the cycle', async () => {
+  it('checks without writing, then writes all five collections and records the cycle', async () => {
     const sent = { nasr: madeUpTables() }
     const checked = await check(sent)
 
@@ -213,10 +220,23 @@ describe('uploading the NASR bundle', () => {
     // A procedure creates no airport.
     expect((await payload.count({ collection: 'airports' })).totalDocs).toBe(0)
 
-    const after = await release()
-    expect(after).toMatchObject({ releaseDate: CYCLE, uploadedBy: editor.id })
-    expect(after.releaseVersion ?? null).toBeNull()
-    expect(after.uploadedAt).toEqual(expect.any(String))
+    // The CDRs departing ZID, from the bundle's own file.
+    expect(await cdrCodes()).toEqual(['XAAXBBN1', 'XAAXCCN2'])
+
+    // Each thing the bundle supplies has the cycle, when and by whom; ERAM's files have nothing.
+    const data = await adaptationData()
+    for (const key of [
+      'fixes',
+      'airways',
+      'departureProcedures',
+      'arrivalProcedures',
+      'cdrs',
+    ] as const) {
+      expect(data[key]).toMatchObject({ releaseDate: CYCLE, uploadedBy: editor.id })
+      expect(data[key]?.releaseVersion ?? null).toBeNull()
+      expect(data[key]?.uploadedAt).toEqual(expect.any(String))
+    }
+    expect(data.adr?.uploadedAt ?? null).toBeNull()
   })
 
   it('reports everything unchanged, and writes no row, for the same bundle again', async () => {
@@ -230,9 +250,35 @@ describe('uploading the NASR bundle', () => {
         airways: { records: records({ unchanged: 1, skipped: 3 }) },
         departureProcedures: { records: records({ unchanged: 3, skipped: 2 }) },
         arrivalProcedures: { records: counts({ unchanged: 2, skipped: 1 }) },
+        cdrs: { records: records({ unchanged: 2, skipped: 1 }) },
       },
     })
     expect([await fixes(), await airways(), await procedures(), await arrivals()]).toEqual(before)
+  })
+
+  it('adds, changes and removes CDRs on a later bundle, a check first', async () => {
+    await upload({ nasr: madeUpTables() })
+
+    // XAAXBBN1 now needs no coordination, XAAXCCN2 leaves ZID and the other center's becomes ZID's.
+    const tables = madeUpTables()
+    const [changed, gone, added] = tables['CDR.csv']
+    changed.CoordReq = 'N'
+    gone.DCNTR = 'ZXX'
+    added.DCNTR = 'ZID'
+    const expected = {
+      records: records({
+        added: 1,
+        changed: ['XAAXBBN1'],
+        removed: ['XAAXCCN2'],
+        skipped: 1,
+      }),
+    }
+
+    expect(filesOf(await check({ nasr: tables })).nasr!.cdrs).toEqual(expected)
+    expect(await cdrCodes()).toEqual(['XAAXBBN1', 'XAAXCCN2'])
+
+    expect(filesOf(await upload({ nasr: tables })).nasr!.cdrs).toEqual(expected)
+    expect(await cdrCodes()).toEqual(['XAAXBBN1', 'XDDXBBN8'])
   })
 
   it('adds, changes and removes on a later bundle, a check first', async () => {

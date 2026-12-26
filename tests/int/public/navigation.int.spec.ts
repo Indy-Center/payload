@@ -28,7 +28,10 @@ const setReleases = () =>
   payload.updateGlobal({
     slug: 'adaptation-data',
     data: {
-      nasr: { releaseDate: '2026-03-11', uploadedAt: new Date().toISOString() },
+      fixes: { releaseDate: '2026-03-11', uploadedAt: new Date().toISOString() },
+      airways: { releaseDate: '2026-03-11', uploadedAt: new Date().toISOString() },
+      departureProcedures: { releaseDate: '2026-03-11', uploadedAt: new Date().toISOString() },
+      arrivalProcedures: { releaseDate: '2026-04-08' },
       adr: { releaseVersion: 'EX-ADR', releaseDate: '2026-03-12' },
     },
   })

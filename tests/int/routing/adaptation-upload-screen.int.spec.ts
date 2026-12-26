@@ -60,7 +60,7 @@ describe('who may open the screen', () => {
 const never = { version: null, date: null, uploadedAt: null, uploadedBy: null }
 
 describe('the current release', () => {
-  it('says a file was never uploaded', async () => {
+  it('says each file, and each thing the bundle supplies, was never uploaded', async () => {
     const editor = await account('editor@example.com', ['routing:editor'])
 
     expect(await openAdaptationUpload(payload, editor)).toEqual({
@@ -70,8 +70,11 @@ describe('the current release', () => {
         { key: 'ierrcriteria', name: 'IERRCriteria.xml', ...never },
         { key: 'adar', name: 'ADAR.xml', ...never },
         { key: 'adr', name: 'ADR.xml', ...never },
-        { key: 'nasr', name: 'NASR CSV bundle (.zip)', ...never },
-        { key: 'cdrs', name: 'codedswap_db.csv', ...never },
+        { key: 'fixes', name: 'Fixes', ...never },
+        { key: 'airways', name: 'Airways', ...never },
+        { key: 'departureProcedures', name: 'Departure procedures', ...never },
+        { key: 'arrivalProcedures', name: 'Arrival procedures', ...never },
+        { key: 'cdrs', name: 'CDRs', ...never },
       ],
     })
   })
@@ -104,7 +107,10 @@ describe('the current release', () => {
         { key: 'ierrcriteria', version: null },
         { key: 'adar', version: null },
         { key: 'adr', version: null },
-        { key: 'nasr', version: null },
+        { key: 'fixes', version: null },
+        { key: 'airways', version: null },
+        { key: 'departureProcedures', version: null },
+        { key: 'arrivalProcedures', version: null },
         { key: 'cdrs', version: null },
       ],
     })

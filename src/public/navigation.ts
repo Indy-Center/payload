@@ -51,15 +51,18 @@ export type PublicDepartureProcedures = {
   }[]
 }
 
-/** The cycle of the last NASR bundle uploaded, which fills all three collections. */
-async function releaseOf(req: PayloadRequest): Promise<Release> {
+/** The cycle of the NASR bundle a collection was last uploaded from. */
+async function releaseOf(
+  req: PayloadRequest,
+  group: 'fixes' | 'airways' | 'departureProcedures',
+): Promise<Release> {
   const data = await req.payload.findGlobal({
     slug: 'adaptation-data',
     depth: 0,
-    select: { nasr: { releaseDate: true } },
+    select: { [group]: { releaseDate: true } },
     req,
   })
-  return { version: null, date: data.nasr?.releaseDate || null }
+  return { version: null, date: data[group]?.releaseDate || null }
 }
 
 const fixRefs = (fixes?: { fixId?: string | null; region?: string | null }[] | null): FixRef[] =>
@@ -75,7 +78,7 @@ const transitions = (
 
 /** Every fix. */
 export async function fixesDocument(req: PayloadRequest): Promise<PublicFixes> {
-  const release = await releaseOf(req)
+  const release = await releaseOf(req, 'fixes')
   const { docs } = await req.payload.find({
     collection: 'fixes',
     pagination: false,
@@ -106,7 +109,7 @@ export async function fixesDocument(req: PayloadRequest): Promise<PublicFixes> {
 
 /** Every airway. */
 export async function airwaysDocument(req: PayloadRequest): Promise<PublicAirways> {
-  const release = await releaseOf(req)
+  const release = await releaseOf(req, 'airways')
   const { docs } = await req.payload.find({
     collection: 'airways',
     pagination: false,
@@ -125,7 +128,7 @@ export async function airwaysDocument(req: PayloadRequest): Promise<PublicAirway
 export async function departureProceduresDocument(
   req: PayloadRequest,
 ): Promise<PublicDepartureProcedures> {
-  const release = await releaseOf(req)
+  const release = await releaseOf(req, 'departureProcedures')
   const fixes = { fixId: true, region: true } as const
   const { docs } = await req.payload.find({
     collection: 'departure-procedures',
