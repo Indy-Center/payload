@@ -172,10 +172,10 @@ describe('reading ADR.xml', () => {
   })
 
   it('takes coordinates to decimal degrees, north and east positive', () => {
-    expect(parseCoordinate('39480200N', 'latitude')).toBe(39.800556)
-    expect(parseCoordinate('39480200S', 'latitude')).toBe(-39.800556)
-    expect(parseCoordinate('078243600W', 'longitude')).toBe(-78.41)
-    expect(parseCoordinate('078243600E', 'longitude')).toBe(78.41)
+    expect(parseCoordinate('12345678N', 'latitude')).toBe(12.582439)
+    expect(parseCoordinate('12345678S', 'latitude')).toBe(-12.582439)
+    expect(parseCoordinate('101234550W', 'longitude')).toBe(-101.395972)
+    expect(parseCoordinate('101234550E', 'longitude')).toBe(101.395972)
   })
 })
 
