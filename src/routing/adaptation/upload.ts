@@ -11,11 +11,8 @@ import { refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAdr, type AdrFile } from './adr'
 import { airportsOfRecords, refuseAdrFaults, writeAdrs } from './adr-upload'
 import { readAirports, type AirportFile } from './airport'
-import { airwaysToKeep, fixKey, readAirways, type AirwayFile } from './airway'
 import { readCdrs, type CdrFile } from './cdrs'
 import { writeCdrs } from './cdrs-upload'
-import { readDp, type DpFile } from './dp'
-import { readFixes, type FixFile } from './fix'
 import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
 import {
   ADAPTATION_ENDPOINTS,
@@ -31,15 +28,15 @@ import {
   type RecordReport,
   type Release,
 } from './form'
+import { readNasr, type NasrFile } from './nasr'
 import {
   adrsAfter,
   fixesOfAdrs,
-  fixesOfProcedures,
   notStoredNotes,
-  proceduresAfter,
   rnavNotes,
   storedFixes,
   writeAirways,
+  writeArrivals,
   writeFixes,
   writeProcedures,
 } from './navigation-upload'
@@ -59,9 +56,7 @@ type Parsed = {
   ierrcriteria?: IerrCriteriaFile
   adar?: AdarFile
   adr?: AdrFile
-  dp?: DpFile
-  airway?: AirwayFile
-  fix?: FixFile
+  nasr?: NasrFile
   cdrs?: CdrFile
 }
 
@@ -70,7 +65,7 @@ const context = { [ADAPTATION_UPLOAD]: true }
 
 /**
  * Each chosen file, read; or a refusal naming every file that is not what it was sent as. Which
- * fixes are kept depends on the ADRs and procedures there will be, so `Fix.xml` is read after theirs.
+ * fixes are kept depends on the ADRs there will be, so the NASR bundle is read after `ADR.xml`.
  */
 async function readFiles(req: PayloadRequest, form: FormData): Promise<Parsed> {
   const chosen = ADAPTATION_FILES.flatMap(({ key, name }) => {
@@ -90,14 +85,9 @@ async function readFiles(req: PayloadRequest, form: FormData): Promise<Parsed> {
       if (key === 'ierrcriteria') parsed.ierrcriteria = await readIerrCriteria(textChunks(blob))
       if (key === 'adar') parsed.adar = await readAdar(textChunks(blob))
       if (key === 'adr') parsed.adr = await readAdr(textChunks(blob))
-      if (key === 'dp') parsed.dp = await readDp(textChunks(blob))
-      if (key === 'airway') parsed.airway = await readAirways(textChunks(blob))
-      if (key === 'fix') {
-        const named = new Set([
-          ...fixesOfAdrs(await adrsAfter(req, parsed.adr)),
-          ...fixesOfProcedures(await proceduresAfter(req, parsed.dp)),
-        ])
-        parsed.fix = await readFixes(textChunks(blob), named)
+      if (key === 'nasr') {
+        const named = new Set(fixesOfAdrs(await adrsAfter(req, parsed.adr)))
+        parsed.nasr = readNasr(new Uint8Array(await blob.arrayBuffer()), named)
       }
       if (key === 'cdrs') parsed.cdrs = readCdrs(await blob.text())
     } catch (error) {
@@ -437,19 +427,13 @@ export async function adaptationUpload(
     }
   if (parsed.adar) await refuseAdarFaults(req, parsed.adar, classesInUpload)
   if (parsed.adr) await refuseAdrFaults(req, parsed.adr, classesInUpload)
-  if (parsed.fix?.faults.length) {
+  if (parsed.nasr?.faults.length) {
+    const path = ADAPTATION_FILES.find(({ key }) => key === 'nasr')!.name
     throw new ValidationError({
-      errors: parsed.fix.faults.map((message) => ({ path: 'Fix.xml', message })),
+      errors: parsed.nasr.faults.map((message) => ({ path, message })),
     })
   }
-  // The fixes there will be after the upload, settled before anything is written: they decide which
-  // airways are kept, though Fix.xml is written after Airway.xml.
-  const asksForFixes = parsed.adr || parsed.dp || parsed.airway
-  const fixes = parsed.fix?.fixes ?? (asksForFixes ? await storedFixes(req) : [])
-  const airways = parsed.airway && airwaysToKeep(parsed.airway, new Set(fixes.map(fixKey)))
-  const disagreements = await rnavNotes(req, parsed.adr, parsed.dp)
-  // Only where Fix.xml isn't sent: sent, it brings every fix it has that is named.
-  const notStored = (names: string[]) => (parsed.fix ? [] : notStoredNotes(names, fixes))
+  const disagreements = await rnavNotes(req, parsed.adr, parsed.nasr?.procedures.kept)
   const result: AdaptationReport = { dryRun, files: {} }
   if (parsed.airport) {
     result.files.airport = {
@@ -486,31 +470,33 @@ export async function adaptationUpload(
   }
   if (parsed.adr) {
     const { release } = parsed.adr
+    // Against the fixes there will be after the upload: the bundle's where it is sent.
+    const fixes = parsed.nasr?.fixes.kept ?? (await storedFixes(req))
     const notes = [
       ...parsed.adr.notes,
       ...disagreements,
-      ...notStored(fixesOfAdrs(parsed.adr.records)),
+      ...notStoredNotes(fixesOfAdrs(parsed.adr.records), fixes),
     ]
     const { records, airportsCreated } = await writeAdrs(req, parsed.adr, dryRun, airportsAdded)
     result.files.adr = { release, records, airportsCreated, ...(notes.length > 0 && { notes }) }
     if (!dryRun) await recordRelease(req, 'adr', release)
   }
-  if (parsed.dp) {
-    const { release } = parsed.dp
-    const notes = [...disagreements, ...notStored(fixesOfProcedures(parsed.dp.procedures))]
-    const records = await writeProcedures(req, parsed.dp, dryRun)
-    result.files.dp = { release, records, ...(notes.length > 0 && { notes }) }
-    if (!dryRun) await recordRelease(req, 'dp', release)
-  }
-  if (parsed.airway && airways) {
-    const { release } = parsed.airway
-    result.files.airway = { release, records: await writeAirways(req, airways, dryRun) }
-    if (!dryRun) await recordRelease(req, 'airway', release)
-  }
-  if (parsed.fix) {
-    const { release } = parsed.fix
-    result.files.fix = { release, records: await writeFixes(req, parsed.fix, dryRun) }
-    if (!dryRun) await recordRelease(req, 'fix', release)
+  if (parsed.nasr) {
+    // Written procedures first, then airways, fixes and arrivals; reported in the screen's order.
+    const { release, procedures, airways, fixes, arrivals } = parsed.nasr
+    const departureProcedures = {
+      records: await writeProcedures(req, procedures, dryRun),
+      ...(disagreements.length > 0 && { notes: disagreements }),
+    }
+    const airwayRecords = await writeAirways(req, airways, dryRun)
+    result.files.nasr = {
+      release,
+      fixes: { records: await writeFixes(req, fixes, dryRun) },
+      airways: { records: airwayRecords },
+      departureProcedures,
+      arrivalProcedures: { records: await writeArrivals(req, arrivals, dryRun) },
+    }
+    if (!dryRun) await recordRelease(req, 'nasr', release)
   }
   if (parsed.cdrs) {
     // The file names no release, so the Global records only when and by whom.

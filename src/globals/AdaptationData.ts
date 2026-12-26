@@ -11,9 +11,7 @@ const LABELS: Record<(typeof RELEASE_KEYS)[number], string> = {
   adar: 'ADAR.xml',
   ierrcriteria: 'IERRCriteria.xml',
   adr: 'ADR.xml',
-  dp: 'DP.xml',
-  airway: 'Airway.xml',
-  fix: 'Fix.xml',
+  nasr: 'NASR CSV bundle',
   cdrs: 'codedswap_db.csv',
 }
 
@@ -26,7 +24,10 @@ const releaseOf = (key: (typeof RELEASE_KEYS)[number]): Field => ({
     {
       name: 'releaseDate',
       type: 'text',
-      admin: { description: 'As the file states it, year first. Unknown when empty.' },
+      admin: {
+        description:
+          'As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.',
+      },
     },
     { name: 'uploadedAt', type: 'date', admin: { date: { pickerAppearance: 'dayAndTime' } } },
     { name: 'uploadedBy', type: 'relationship', relationTo: 'users' },

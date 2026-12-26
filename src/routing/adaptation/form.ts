@@ -19,8 +19,8 @@ export const FETCH_FAILED_MESSAGE =
 
 /**
  * The adaptation files the screen takes, each optional, in the order an upload processes them
- * (0004). Each is a form field of its file name, and a group of the `adaptation-data` Global
- * under its key.
+ * (0004). Each is a form field of its name, and a group of the `adaptation-data` Global under its
+ * key. `nasr` is the FAA's NASR CSV bundle, the zip as the FAA publishes it (ict 0024).
  */
 export const ADAPTATION_FILES = [
   { key: 'airport', name: 'Airport.xml' },
@@ -28,16 +28,14 @@ export const ADAPTATION_FILES = [
   { key: 'ierrcriteria', name: 'IERRCriteria.xml' },
   { key: 'adar', name: 'ADAR.xml' },
   { key: 'adr', name: 'ADR.xml' },
-  { key: 'dp', name: 'DP.xml' },
-  { key: 'airway', name: 'Airway.xml' },
-  { key: 'fix', name: 'Fix.xml' },
+  { key: 'nasr', name: 'NASR CSV bundle (.zip)' },
   { key: 'cdrs', name: 'codedswap_db.csv' },
 ] as const
 
-/** The most one file may weigh (ERAM's fixes file alone is about 61 MB). */
+/** The most one file may weigh (the NASR bundle is about 22 MB, `Airport.xml` 24 MB). */
 export const UPLOAD_LIMIT_BYTES = 100 * 1024 * 1024
 export const TOO_LARGE_MESSAGE = 'That upload is larger than 100 MB.'
-/** The most the files of one upload may weigh together (all nine are about 113 MB). */
+/** The most the files of one upload may weigh together. */
 export const REQUEST_LIMIT_BYTES = 250 * 1024 * 1024
 export const REQUEST_TOO_LARGE_MESSAGE = 'Those files are larger than 250 MB together.'
 
@@ -57,9 +55,7 @@ export const RELEASE_KEYS = [
   'adar',
   'ierrcriteria',
   'adr',
-  'dp',
-  'airway',
-  'fix',
+  'nasr',
   'cdrs',
 ] as const
 
@@ -110,10 +106,27 @@ export type DetailsReport = {
   skipped: string[]
 }
 
+/** The collections the NASR bundle fills, in the order the screen reports them, with its labels. */
+export const NASR_PARTS = [
+  { key: 'fixes', label: 'Fixes' },
+  { key: 'airways', label: 'Airways' },
+  { key: 'departureProcedures', label: 'Departure procedures' },
+  { key: 'arrivalProcedures', label: 'Arrival procedures' },
+] as const
+
+/** One collection's part of the bundle's report. */
+export type NasrPartReport = Pick<FileReport, 'records' | 'notes'>
+
+/** What the NASR bundle did: the one file fills four collections, with a report for each. */
+export type NasrReport = { release: Release } & Record<
+  (typeof NASR_PARTS)[number]['key'],
+  NasrPartReport
+>
+
 /** The answer to a check or an upload: a report for each file sent. */
 export type AdaptationReport = {
   dryRun: boolean
-  files: Partial<Record<AdaptationFileKey, FileReport>>
+  files: Partial<Record<Exclude<AdaptationFileKey, 'nasr'>, FileReport>> & { nasr?: NasrReport }
   /** The lookup that followed an upload of Airport.xml; never in a check's answer. */
   details?: DetailsReport
 }

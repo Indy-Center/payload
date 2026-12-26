@@ -92,6 +92,7 @@ export interface Config {
     fixes: Fix;
     airways: Airway;
     'departure-procedures': DepartureProcedure;
+    'arrival-procedures': ArrivalProcedure;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -129,6 +130,7 @@ export interface Config {
     fixes: FixesSelect<false> | FixesSelect<true>;
     airways: AirwaysSelect<false> | AirwaysSelect<true>;
     'departure-procedures': DepartureProceduresSelect<false> | DepartureProceduresSelect<true>;
+    'arrival-procedures': ArrivalProceduresSelect<false> | ArrivalProceduresSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -1203,7 +1205,7 @@ export interface Fix {
    */
   region?: string | null;
   /**
-   * As the file gives it, such as WAYPOINT or VOR.
+   * WAYPOINT, or a navaid: VOR, TACAN, DME or NDB.
    */
   kind?: string | null;
   name?: string | null;
@@ -1216,7 +1218,7 @@ export interface Fix {
    */
   longitude?: number | null;
   /**
-   * Inside ERAM's area of interest: Indy Center and a margin around it.
+   * Inside Indy Center's boundary or within 60 nmi of it.
    */
   inArea?: boolean | null;
   updatedAt: string;
@@ -1229,8 +1231,6 @@ export interface Fix {
 export interface Airway {
   id: string;
   airwayId: string;
-  lowerAltitude?: number | null;
-  upperAltitude?: number | null;
   /**
    * Every fix of the airway, in route order, whether or not the CMS stores it.
    */
@@ -1252,9 +1252,9 @@ export interface DepartureProcedure {
   id: string;
   procedureId: string;
   /**
-   * ERAM ids, as the file gives them.
+   * The FAA's RNAV flag for the procedure.
    */
-  navCriteria?: string[] | null;
+  rnav?: boolean | null;
   /**
    * The fixes every departure flies, in route order.
    */
@@ -1300,6 +1300,24 @@ export interface DepartureProcedure {
         id?: string | null;
       }[]
     | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "arrival-procedures".
+ */
+export interface ArrivalProcedure {
+  id: string;
+  procedureId: string;
+  /**
+   * The FAA's RNAV flag for the procedure.
+   */
+  rnav?: boolean | null;
+  /**
+   * The airports it serves, as the FAA lists them.
+   */
+  airports?: string[] | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1527,6 +1545,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'departure-procedures';
         value: string | DepartureProcedure;
+      } | null)
+    | ({
+        relationTo: 'arrival-procedures';
+        value: string | ArrivalProcedure;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -2220,8 +2242,6 @@ export interface FixesSelect<T extends boolean = true> {
  */
 export interface AirwaysSelect<T extends boolean = true> {
   airwayId?: T;
-  lowerAltitude?: T;
-  upperAltitude?: T;
   fixes?:
     | T
     | {
@@ -2238,7 +2258,7 @@ export interface AirwaysSelect<T extends boolean = true> {
  */
 export interface DepartureProceduresSelect<T extends boolean = true> {
   procedureId?: T;
-  navCriteria?: T;
+  rnav?: T;
   commonRoute?:
     | T
     | {
@@ -2278,6 +2298,17 @@ export interface DepartureProceduresSelect<T extends boolean = true> {
             };
         id?: T;
       };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "arrival-procedures_select".
+ */
+export interface ArrivalProceduresSelect<T extends boolean = true> {
+  procedureId?: T;
+  rnav?: T;
+  airports?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2402,7 +2433,7 @@ export interface AdaptationDatum {
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first. Unknown when empty.
+     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
@@ -2414,7 +2445,7 @@ export interface AdaptationDatum {
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first. Unknown when empty.
+     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
@@ -2426,7 +2457,7 @@ export interface AdaptationDatum {
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first. Unknown when empty.
+     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
@@ -2438,7 +2469,7 @@ export interface AdaptationDatum {
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first. Unknown when empty.
+     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
@@ -2450,43 +2481,19 @@ export interface AdaptationDatum {
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first. Unknown when empty.
+     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
     uploadedBy?: (string | null) | User;
   };
-  dp?: {
+  nasr?: {
     /**
      * Unknown when empty.
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first. Unknown when empty.
-     */
-    releaseDate?: string | null;
-    uploadedAt?: string | null;
-    uploadedBy?: (string | null) | User;
-  };
-  airway?: {
-    /**
-     * Unknown when empty.
-     */
-    releaseVersion?: string | null;
-    /**
-     * As the file states it, year first. Unknown when empty.
-     */
-    releaseDate?: string | null;
-    uploadedAt?: string | null;
-    uploadedBy?: (string | null) | User;
-  };
-  fix?: {
-    /**
-     * Unknown when empty.
-     */
-    releaseVersion?: string | null;
-    /**
-     * As the file states it, year first. Unknown when empty.
+     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
@@ -2498,7 +2505,7 @@ export interface AdaptationDatum {
      */
     releaseVersion?: string | null;
     /**
-     * As the file states it, year first. Unknown when empty.
+     * As the file states it, year first; for the NASR bundle, the date its cycle takes effect. Unknown when empty.
      */
     releaseDate?: string | null;
     uploadedAt?: string | null;
@@ -2589,23 +2596,7 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         uploadedAt?: T;
         uploadedBy?: T;
       };
-  dp?:
-    | T
-    | {
-        releaseVersion?: T;
-        releaseDate?: T;
-        uploadedAt?: T;
-        uploadedBy?: T;
-      };
-  airway?:
-    | T
-    | {
-        releaseVersion?: T;
-        releaseDate?: T;
-        uploadedAt?: T;
-        uploadedBy?: T;
-      };
-  fix?:
+  nasr?:
     | T
     | {
         releaseVersion?: T;
