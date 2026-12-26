@@ -11,7 +11,10 @@ import {
 } from '@/routing/adaptation/form'
 import { callEndpoint, resetDatabase, testPayload } from '../courseware/helpers'
 
-/** `DP.xml` and `Airway.xml` through the adaptation upload's two endpoints, with made-up files. */
+/**
+ * `DP.xml`, `Airway.xml` and `Fix.xml` through the adaptation upload's two endpoints, with made-up
+ * files.
+ */
 
 let payload: Payload
 let editor: User
@@ -27,6 +30,7 @@ beforeAll(async () => {
     'adr-first.xml',
     'airway-first.xml',
     'dp-first.xml',
+    'fix-first.xml',
     'not-accriteria.xml',
   ]) {
     texts[name] = await readFile(path.join(fixtures, name), 'utf8')
@@ -42,12 +46,13 @@ beforeEach(async () => {
 })
 
 /** The text of each file sent, under its key. */
-type Sent = { accriteria?: string; adr?: string; dp?: string; airway?: string }
+type Sent = { accriteria?: string; adr?: string; dp?: string; airway?: string; fix?: string }
 const NAMES: Record<keyof Sent, string> = {
   accriteria: 'ACCriteria.xml',
   adr: 'ADR.xml',
   dp: 'DP.xml',
   airway: 'Airway.xml',
+  fix: 'Fix.xml',
 }
 
 const send = (url: string, sent: Sent, user: User) => {
@@ -92,11 +97,35 @@ const procedures = async () =>
 const airways = async () =>
   (await payload.find({ collection: 'airways', sort: 'airwayId', depth: 0, pagination: false }))
     .docs
-const release = async (key: 'dp' | 'airway') =>
+const fixes = async () =>
+  (
+    await payload.find({
+      collection: 'fixes',
+      sort: ['fixId', 'region'],
+      depth: 0,
+      pagination: false,
+    })
+  ).docs
+/** The stored fixes as "name region". */
+const fixNames = async () => (await fixes()).map(({ fixId, region }) => `${fixId} ${region}`)
+const release = async (key: 'dp' | 'airway' | 'fix') =>
   (await payload.findGlobal({ slug: 'adaptation-data', depth: 0 }))[key] ?? {}
 
 const storeFix = (fixId: string, region: string) =>
   payload.create({ collection: 'fixes', data: { fixId, region }, overrideAccess: true })
+/** Every fix the ADRs of `adr-first.xml` name, the last by a crossing line only. */
+const ADR_FIXES = ['ZZQQQ', 'ZZSSS', 'ZZTTT', 'ZZXYZ', 'ZZWWW']
+/** Every fix ZID's procedures of `dp-first.xml` name. */
+const DP_FIXES = ['WXFFA', 'WXFFB', 'WXFFC', 'WXFFD', 'WXFFE']
+async function storeFixes(names: string[]) {
+  for (const name of names) await storeFix(name, 'X1')
+}
+
+/** `adr-first.xml` with the classes it needs. */
+const adrFiles = () => ({
+  accriteria: texts['accriteria-first.xml'],
+  adr: texts['adr-first.xml'],
+})
 
 /** Checks and uploads `sent`, expecting this refusal each time and nothing written. */
 async function refused(sent: Sent, messages: string[]) {
@@ -107,11 +136,14 @@ async function refused(sent: Sent, messages: string[]) {
   }
   expect(await procedures()).toEqual([])
   expect(await airways()).toEqual([])
-  expect((await release('dp')).uploadedAt ?? null).toBeNull()
-  expect((await release('airway')).uploadedAt ?? null).toBeNull()
+  for (const key of ['dp', 'airway', 'fix'] as const) {
+    expect((await release(key)).uploadedAt ?? null).toBeNull()
+  }
 }
 
 describe('uploading DP.xml', () => {
+  beforeEach(() => storeFixes(DP_FIXES))
+
   it('checks without writing, then writes ZID’s procedures and the release', async () => {
     const sent = { dp: texts['dp-first.xml'] }
     const checked = await check(sent)
@@ -345,28 +377,254 @@ describe('Airway.xml with no fixes stored', () => {
   })
 })
 
+describe('uploading Fix.xml', () => {
+  const inArea = ['WXFFA X1', 'WXFFB X1', 'WXFFH X1', 'WXFFH X2']
+
+  it('checks without writing, then writes the fixes in the area and the release', async () => {
+    const sent = { fix: texts['fix-first.xml'] }
+    const checked = await check(sent)
+
+    expect(checked.status).toBe(200)
+    // The excluded record is not one of the file's fixes, so it isn't counted.
+    expect(filesOf(checked)).toEqual({
+      fix: {
+        release: { version: 't801a801', date: '2027-01-15' },
+        records: records({ added: 4, changed: 0, removed: 0, skipped: 8 }),
+      },
+    })
+    expect(await fixes()).toEqual([])
+    const before = await release('fix')
+    expect(before.uploadedAt ?? null).toBeNull()
+    expect(before.releaseVersion ?? null).toBeNull()
+
+    expect(filesOf(await upload(sent))).toEqual(filesOf(checked))
+
+    expect(await fixNames()).toEqual(inArea)
+    expect((await fixes()).slice(0, 2)).toMatchObject([
+      {
+        fixId: 'WXFFA',
+        region: 'X1',
+        kind: 'WAYPOINT',
+        name: 'WXFFA',
+        // 12 degrees, 34 minutes, 56.78 seconds, north and west.
+        latitude: 12.582439,
+        longitude: -12.582439,
+        inArea: true,
+      },
+      { fixId: 'WXFFB', kind: 'VOR', name: 'MADEUP HILL', latitude: 13, longitude: -13.5 },
+    ])
+    expect(await release('fix')).toMatchObject({
+      releaseVersion: 't801a801',
+      releaseDate: '2027-01-15',
+      uploadedAt: expect.any(String),
+      uploadedBy: editor.id,
+    })
+  })
+
+  it('keeps one outside the area that a stored ADR names, as a transition fix or a line’s', async () => {
+    await upload(adrFiles())
+    await upload({ fix: texts['fix-first.xml'] })
+
+    // ADR MADEUP1 has ZZTTT as a transition fix, and ZZWWW only on a crossing line.
+    expect(await fixNames()).toEqual([...inArea, 'ZZTTT X2', 'ZZWWW X2'])
+    expect((await fixes()).at(-1)).toMatchObject({ latitude: 5, longitude: -5, inArea: false })
+  })
+
+  it('keeps one outside the area that a procedure names, sent with it or stored', async () => {
+    const named = ['WXFFC X2', 'WXFFC X3', 'WXFFD X1', 'WXFFE X2']
+    // WXFFC has two namesakes outside the area, both kept; WXFFA has one inside it, so the one
+    // outside is not.
+    const kept = [...inArea, ...named].sort()
+    const sent = { dp: texts['dp-first.xml'], fix: texts['fix-first.xml'] }
+    const expected = records({ added: 8, changed: 0, removed: 0, skipped: 4 })
+
+    expect(filesOf(await check(sent)).fix!.records).toEqual(expected)
+    expect(filesOf(await upload(sent)).fix!.records).toEqual(expected)
+    expect(await fixNames()).toEqual(kept)
+    // South and east.
+    expect((await fixes()).find(({ fixId }) => fixId === 'WXFFC')).toMatchObject({
+      region: 'X2',
+      latitude: -7.108333,
+      longitude: 101.344583,
+    })
+
+    await upload({ fix: texts['fix-first.xml'] })
+    expect(await fixNames()).toEqual(kept)
+  })
+
+  it('judges by the ADRs and procedures sent with it, not those they replace', async () => {
+    await upload({ ...adrFiles(), dp: texts['dp-first.xml'], fix: texts['fix-first.xml'] })
+    expect(await fixNames()).toHaveLength(10)
+    const adr = texts['adr-first.xml'].replaceAll('ZZTTT', 'ZZQQQ').replaceAll('ZZWWW', 'ZZQQQ')
+    const dp = texts['dp-first.xml'].replaceAll('>WXFFC<', '>WXFFB<')
+
+    const sent = { adr, dp, fix: texts['fix-first.xml'] }
+    const expected = records({ unchanged: 6, changed: 0, removed: 4, skipped: 6 })
+    expect(filesOf(await check(sent)).fix!.records).toEqual(expected)
+    expect(filesOf(await upload(sent)).fix!.records).toEqual(expected)
+    expect(await fixNames()).toEqual([...inArea, 'WXFFD X1', 'WXFFE X2'].sort())
+  })
+
+  it('writes no row for a file that changes nothing', async () => {
+    await upload({ fix: texts['fix-first.xml'] })
+    const before = await fixes()
+
+    expect(filesOf(await upload({ fix: texts['fix-first.xml'] })).fix!.records).toEqual(
+      records({ unchanged: 4, changed: 0, removed: 0, skipped: 8 }),
+    )
+    expect(await fixes()).toEqual(before)
+  })
+
+  it('adds, changes and removes on a later upload, as counts, a check first', async () => {
+    await upload({ fix: texts['fix-first.xml'] })
+    const before = await fixes()
+    // WXFFB moves, WXFFA leaves the area, and WXFFH of X2 becomes one of another region.
+    let fix = changed(texts['fix-first.xml'], '013300000W', '013000000W')
+    fix = changed(fix, '<InAOI>true</InAOI>', '<InAOI>false</InAOI>')
+    fix = changed(fix, /(WXFFH<\/FixId>\s*<IcaoCode>)X2/, '$1X3')
+    const expected = records({ added: 1, changed: 1, unchanged: 1, removed: 2, skipped: 9 })
+
+    expect(filesOf(await check({ fix })).fix!.records).toEqual(expected)
+    expect(await fixes()).toEqual(before)
+
+    expect(filesOf(await upload({ fix })).fix!.records).toEqual(expected)
+    expect(await fixNames()).toEqual(['WXFFB X1', 'WXFFH X1', 'WXFFH X3'])
+    expect((await fixes())[0]).toMatchObject({ id: before[1].id, longitude: -13 })
+  })
+
+  it('refuses another file, naming its root element', async () => {
+    await refused({ fix: texts['not-accriteria.xml'] }, [
+      "That isn't a Fix file: its root element is <Airport_Records>.",
+    ])
+  })
+
+  it('refuses a file with no fix to keep, and writes none of the files sent with it', async () => {
+    const message = 'That Fix.xml has nothing for ZID in it. Nothing was changed.'
+    await refused({ fix: '<Fix_Records/>', airway: texts['airway-first.xml'] }, [message])
+    await refused({ fix: texts['fix-first.xml'].replaceAll('>true<', '>false<') }, [message])
+    expect(await fixes()).toEqual([])
+  })
+
+  it('refuses a kept fix whose position can’t be read, naming each', async () => {
+    // WXFFZ's can't be read either, but it isn't kept.
+    let fix = changed(texts['fix-first.xml'], '12345678N', '1234N')
+    fix = changed(fix, '<Longitude>014000000W</Longitude>', '')
+    await refused({ dp: texts['dp-first.xml'], fix }, [
+      "Fix WXFFA has a position the CMS can't read.",
+      "Fix WXFFH has a position the CMS can't read.",
+    ])
+    expect(await fixes()).toEqual([])
+  })
+})
+
+describe('DP.xml, Airway.xml and Fix.xml sent together', () => {
+  const all = () => ({
+    dp: texts['dp-first.xml'],
+    airway: texts['airway-first.xml'],
+    fix: texts['fix-first.xml'],
+  })
+
+  it('keeps the airways of the fixes it keeps, which the procedures decide', async () => {
+    for (const act of [check, upload]) {
+      const files = filesOf(await act(all()))
+      expect(Object.keys(files)).toEqual(['dp', 'airway', 'fix'])
+      expect(files.dp!.records).toEqual(records({ added: 2, skipped: 2 }))
+      // WX903 is kept only for WXFFD, which is kept only because procedure WXDEP1 names it.
+      expect(files.airway!.records).toEqual(records({ added: 3 }))
+      expect(files.fix!.records).toEqual(records({ added: 8, changed: 0, removed: 0, skipped: 4 }))
+      for (const file of Object.values(files)) expect(file).not.toHaveProperty('notes')
+    }
+    expect((await airways()).map(({ airwayId }) => airwayId)).toEqual(['WX901', 'WX902', 'WX903'])
+  })
+
+  it('judges airways by the fixes sent, not those stored', async () => {
+    await storeFix('WXFFD', 'X1')
+    await upload({ airway: texts['airway-first.xml'], fix: texts['fix-first.xml'] })
+
+    expect((await airways()).map(({ airwayId }) => airwayId)).toEqual(['WX901', 'WX902'])
+  })
+
+  it('leaves stored airways as they are when the fixes change without Airway.xml', async () => {
+    await upload(all())
+    const before = await airways()
+    // WXFFB leaves the area and no procedure names it: WX902 is left with WXFFE, now unnamed too.
+    const dp = texts['dp-first.xml'].replaceAll('>WXFFB<', '>WXFFA<').replaceAll('WXFFE', 'WXFFA')
+    const fix = changed(texts['fix-first.xml'], /(MADEUP HILL<\/FixName>\s*<InAOI>)true/, '$1false')
+    await upload({ dp, fix })
+
+    expect(await fixNames()).not.toContain('WXFFB X1')
+    expect(await airways()).toEqual(before)
+
+    expect(filesOf(await upload({ airway: texts['airway-first.xml'] })).airway!.records).toEqual(
+      records({ unchanged: 2, removed: ['WX902'], skipped: 1 }),
+    )
+  })
+})
+
+describe('the note of fixes named and not stored', () => {
+  const note = (names: string[]) =>
+    `${names.length} fixes named here are not stored: ${names.join(', ')}. Upload Fix.xml again to add them.`
+
+  it('is on DP.xml for the fixes its procedures name, by name whatever the region', async () => {
+    await storeFix('WXFFB', 'X9')
+
+    for (const act of [check, upload]) {
+      const { dp } = filesOf(await act({ dp: texts['dp-first.xml'] }))
+      expect(dp!.notes).toEqual([note(['WXFFA', 'WXFFC', 'WXFFD', 'WXFFE'])])
+    }
+  })
+
+  it('is on ADR.xml for its transition fixes and its lines’', async () => {
+    await storeFix('ZZQQQ', 'X1')
+
+    for (const act of [check, upload]) {
+      const { adr } = filesOf(await act(adrFiles()))
+      expect(adr!.notes).toEqual([note(['ZZSSS', 'ZZTTT', 'ZZWWW', 'ZZXYZ'])])
+    }
+  })
+
+  it('is on each file for its own fixes when both are sent', async () => {
+    await storeFixes(
+      [...ADR_FIXES, ...DP_FIXES].filter((name) => !/ZZWWW|ZZSSS|WXFF[DE]/.test(name)),
+    )
+
+    const files = filesOf(await upload({ ...adrFiles(), dp: texts['dp-first.xml'] }))
+    expect(files.adr!.notes).toEqual([note(['ZZSSS', 'ZZWWW'])])
+    expect(files.dp!.notes).toEqual([note(['WXFFD', 'WXFFE'])])
+  })
+
+  it('is absent where every one is stored', async () => {
+    await storeFixes([...ADR_FIXES, ...DP_FIXES])
+
+    const files = filesOf(await upload({ ...adrFiles(), dp: texts['dp-first.xml'] }))
+    expect(files.adr).not.toHaveProperty('notes')
+    expect(files.dp).not.toHaveProperty('notes')
+  })
+})
+
 describe('the RNAV cross-check of ADRs and procedures', () => {
+  beforeEach(() => storeFixes([...ADR_FIXES, ...DP_FIXES]))
+
   /** MADEUP1 has RNAV-DEPARTURE and leaves by this procedure, which has it too. */
   const dp = () => texts['dp-first.xml'].replaceAll('>WXDEP1<', '>ZZPP4<')
   const conventional = () => changed(dp(), '>RNAV-DEPARTURE<', '>TST-OTHER<')
-  const adr = () => ({ accriteria: texts['accriteria-first.xml'], adr: texts['adr-first.xml'] })
   const conventionalAdr = () => ({
-    ...adr(),
+    ...adrFiles(),
     adr: changed(texts['adr-first.xml'], /<ADRIERRCriteria>[\s\S]*?<\/ADRIERRCriteria>/, ''),
   })
   const adrHasIt = 'ADR MADEUP1 and procedure ZZPP4 disagree on RNAV: the ADR has it.'
   const procedureHasIt = 'ADR MADEUP1 and procedure ZZPP4 disagree on RNAV: the procedure has it.'
 
   it('says nothing where they agree, or the ADR’s procedure isn’t stored', async () => {
-    expect(filesOf(await upload(adr())).adr).not.toHaveProperty('notes')
+    expect(filesOf(await upload(adrFiles())).adr).not.toHaveProperty('notes')
     expect(filesOf(await upload({ dp: texts['dp-first.xml'] })).dp).not.toHaveProperty('notes')
-    const both = filesOf(await upload({ ...adr(), dp: dp() }))
+    const both = filesOf(await upload({ ...adrFiles(), dp: dp() }))
     expect(both.adr).not.toHaveProperty('notes')
     expect(both.dp).not.toHaveProperty('notes')
   })
 
   it('notes on DP.xml a stored ADR that disagrees, and refuses nothing', async () => {
-    await upload(adr())
+    await upload(adrFiles())
 
     for (const act of [check, upload]) {
       const { dp: report } = filesOf(await act({ dp: conventional() }))
@@ -402,7 +660,11 @@ describe('who may upload navigation data', () => {
       data: { email: 'nobody@example.com', password: 'example-password' },
     })
     for (const act of [check, upload]) {
-      for (const sent of [{ dp: texts['dp-first.xml'] }, { airway: texts['airway-first.xml'] }]) {
+      for (const sent of [
+        { dp: texts['dp-first.xml'] },
+        { airway: texts['airway-first.xml'] },
+        { fix: texts['fix-first.xml'] },
+      ]) {
         const answer = await act(sent, other)
         expect(answer.status).toBe(403)
         expect(answer.body).toEqual({ errors: [{ message: NOT_ALLOWED_MESSAGE }] })

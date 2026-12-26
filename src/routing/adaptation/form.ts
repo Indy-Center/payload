@@ -30,6 +30,7 @@ export const ADAPTATION_FILES = [
   { key: 'adr', name: 'ADR.xml' },
   { key: 'dp', name: 'DP.xml' },
   { key: 'airway', name: 'Airway.xml' },
+  { key: 'fix', name: 'Fix.xml' },
   { key: 'cdrs', name: 'codedswap_db.csv' },
 ] as const
 
@@ -65,14 +66,17 @@ export type Release = { version: string | null; date: string | null }
 export type RecordReport = {
   /** Codes of records the file adds; for a file with many records, only how many. */
   added: string[] | number
-  /** Codes of records whose stored values the file replaces. */
-  changed: string[]
+  /** Codes of records whose stored values the file replaces; for fixes, how many. */
+  changed: string[] | number
   /** Codes of records the file leaves as they are; for a file with many records, how many. */
   unchanged: string[] | number
   /** Of `changed`, the codes of records edited by hand since the last upload. */
   editedByHand: string[]
-  /** Codes of records the file no longer has, which an upload deletes; absent where none are. */
-  removed?: string[]
+  /**
+   * Codes of records the file no longer has, which an upload deletes; for fixes, how many. Absent
+   * for a file that never deletes.
+   */
+  removed?: string[] | number
   /** How many of the file's records are not kept. */
   skipped: number
 }

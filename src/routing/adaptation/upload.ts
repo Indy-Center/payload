@@ -11,10 +11,11 @@ import { refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAdr, type AdrFile } from './adr'
 import { airportsOfRecords, refuseAdrFaults, writeAdrs } from './adr-upload'
 import { readAirports, type AirportFile } from './airport'
-import { airwaysToKeep, readAirways, type AirwayFile } from './airway'
+import { airwaysToKeep, fixKey, readAirways, type AirwayFile } from './airway'
 import { readCdrs, type CdrFile } from './cdrs'
 import { writeCdrs } from './cdrs-upload'
 import { readDp, type DpFile } from './dp'
+import { readFixes, type FixFile } from './fix'
 import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
 import {
   ADAPTATION_ENDPOINTS,
@@ -29,7 +30,18 @@ import {
   type RecordReport,
   type Release,
 } from './form'
-import { rnavNotes, storedFixKeys, writeAirways, writeProcedures } from './navigation-upload'
+import {
+  adrsAfter,
+  fixesOfAdrs,
+  fixesOfProcedures,
+  notStoredNotes,
+  proceduresAfter,
+  rnavNotes,
+  storedFixes,
+  writeAirways,
+  writeFixes,
+  writeProcedures,
+} from './navigation-upload'
 import { fillAirportDetails, fillAirportDetailsAfterUpload } from './ourairports'
 import { NotThatFile, textChunks } from './xml'
 
@@ -48,14 +60,18 @@ type Parsed = {
   adr?: AdrFile
   dp?: DpFile
   airway?: AirwayFile
+  fix?: FixFile
   cdrs?: CdrFile
 }
 
 /** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
 const context = { [ADAPTATION_UPLOAD]: true }
 
-/** Each chosen file, read; or a refusal naming every file that is not what it was sent as. */
-async function readFiles(form: FormData): Promise<Parsed> {
+/**
+ * Each chosen file, read; or a refusal naming every file that is not what it was sent as. Which
+ * fixes are kept depends on the ADRs and procedures there will be, so `Fix.xml` is read after theirs.
+ */
+async function readFiles(req: PayloadRequest, form: FormData): Promise<Parsed> {
   const chosen = ADAPTATION_FILES.flatMap(({ key, name }) => {
     const entry = form.get(name)
     return entry instanceof Blob && entry.size > 0 ? [{ key, name, blob: entry }] : []
@@ -76,6 +92,13 @@ async function readFiles(form: FormData): Promise<Parsed> {
       if (key === 'adr') parsed.adr = await readAdr(textChunks(blob))
       if (key === 'dp') parsed.dp = await readDp(textChunks(blob))
       if (key === 'airway') parsed.airway = await readAirways(textChunks(blob))
+      if (key === 'fix') {
+        const named = new Set([
+          ...fixesOfAdrs(await adrsAfter(req, parsed.adr)),
+          ...fixesOfProcedures(await proceduresAfter(req, parsed.dp)),
+        ])
+        parsed.fix = await readFixes(textChunks(blob), named)
+      }
       if (key === 'cdrs') parsed.cdrs = readCdrs(await blob.text())
     } catch (error) {
       if (!(error instanceof NotThatFile)) throw error
@@ -130,10 +153,11 @@ async function writeAircraftClasses(
   })
   const byCode = new Map(stored.map((doc) => [doc.code, doc]))
   const added: string[] = []
+  const changed: string[] = []
   const unchanged: string[] = []
   const report: RecordReport = {
     added,
-    changed: [],
+    changed,
     unchanged,
     editedByHand: [],
     skipped: file.skipped,
@@ -155,7 +179,7 @@ async function writeAircraftClasses(
     const same = sameList(existing.types, types) && sameList(existing.carriers, carriers)
     if (same) unchanged.push(code)
     else {
-      report.changed.push(code)
+      changed.push(code)
       if (existing.editedSinceUpload) report.editedByHand.push(code)
     }
     if (!dryRun && (!same || existing.editedSinceUpload)) {
@@ -209,7 +233,8 @@ async function writeAirports(
     if (doc.icao) byIdentifier.set(doc.icao, doc)
   }
 
-  const report: RecordReport = { added: 0, changed: [], unchanged: 0, editedByHand: [], skipped: 0 }
+  const changed: string[] = []
+  const report: RecordReport = { added: 0, changed, unchanged: 0, editedByHand: [], skipped: 0 }
   let added = 0
   let unchanged = 0
   for (const record of file.airports) {
@@ -246,7 +271,7 @@ async function writeAirports(
       (record.longitude === null || sameDegrees(existing.longitude, record.longitude))
     if (same) unchanged += 1
     else {
-      report.changed.push(airportCode(existing))
+      changed.push(airportCode(existing))
       if (existing.editedSinceUpload) report.editedByHand.push(airportCode(existing))
     }
     if (!dryRun && (!same || existing.editedSinceUpload)) {
@@ -299,11 +324,12 @@ async function writeNavCriteria(
   })
   const byId = new Map(stored.map((doc) => [doc.eramId, doc]))
   const added: string[] = []
+  const changed: string[] = []
   const unchanged: string[] = []
   const removed: string[] = []
   const report: RecordReport = {
     added,
-    changed: [],
+    changed,
     unchanged,
     editedByHand: [],
     removed,
@@ -329,7 +355,7 @@ async function writeNavCriteria(
       unchanged.push(record.eramId)
       continue
     }
-    report.changed.push(record.eramId)
+    changed.push(record.eramId)
     if (!dryRun) {
       await req.payload.update({ collection: 'nav-criteria', id: existing.id, data: record, ...as })
     }
@@ -387,7 +413,7 @@ export async function adaptationUpload(
   const form = await req.formData?.().catch(() => null)
   if (!form) throw new APIError(NO_FILE_MESSAGE, 400)
 
-  const parsed = await readFiles(form)
+  const parsed = await readFiles(req, form)
   if (parsed.ierrcriteria?.faults.length) {
     throw new ValidationError({
       errors: parsed.ierrcriteria.faults.map((message) => ({ path: 'IERRCriteria.xml', message })),
@@ -411,8 +437,19 @@ export async function adaptationUpload(
     }
   if (parsed.adar) await refuseAdarFaults(req, parsed.adar, classesInUpload)
   if (parsed.adr) await refuseAdrFaults(req, parsed.adr, classesInUpload)
-  const airways = parsed.airway && airwaysToKeep(parsed.airway, await storedFixKeys(req))
+  if (parsed.fix?.faults.length) {
+    throw new ValidationError({
+      errors: parsed.fix.faults.map((message) => ({ path: 'Fix.xml', message })),
+    })
+  }
+  // The fixes there will be after the upload, settled before anything is written: they decide which
+  // airways are kept, though Fix.xml is written after Airway.xml.
+  const asksForFixes = parsed.adr || parsed.dp || parsed.airway
+  const fixes = parsed.fix?.fixes ?? (asksForFixes ? await storedFixes(req) : [])
+  const airways = parsed.airway && airwaysToKeep(parsed.airway, new Set(fixes.map(fixKey)))
   const disagreements = await rnavNotes(req, parsed.adr, parsed.dp)
+  // Only where Fix.xml isn't sent: sent, it brings every fix it has that is named.
+  const notStored = (names: string[]) => (parsed.fix ? [] : notStoredNotes(names, fixes))
   const result: AdaptationReport = { dryRun, files: {} }
   if (parsed.airport) {
     result.files.airport = {
@@ -449,25 +486,31 @@ export async function adaptationUpload(
   }
   if (parsed.adr) {
     const { release } = parsed.adr
-    const notes = [...parsed.adr.notes, ...disagreements]
+    const notes = [
+      ...parsed.adr.notes,
+      ...disagreements,
+      ...notStored(fixesOfAdrs(parsed.adr.records)),
+    ]
     const { records, airportsCreated } = await writeAdrs(req, parsed.adr, dryRun, airportsAdded)
     result.files.adr = { release, records, airportsCreated, ...(notes.length > 0 && { notes }) }
     if (!dryRun) await recordRelease(req, 'adr', release)
   }
   if (parsed.dp) {
     const { release } = parsed.dp
+    const notes = [...disagreements, ...notStored(fixesOfProcedures(parsed.dp.procedures))]
     const records = await writeProcedures(req, parsed.dp, dryRun)
-    result.files.dp = {
-      release,
-      records,
-      ...(disagreements.length > 0 && { notes: disagreements }),
-    }
+    result.files.dp = { release, records, ...(notes.length > 0 && { notes }) }
     if (!dryRun) await recordRelease(req, 'dp', release)
   }
   if (parsed.airway && airways) {
     const { release } = parsed.airway
     result.files.airway = { release, records: await writeAirways(req, airways, dryRun) }
     if (!dryRun) await recordRelease(req, 'airway', release)
+  }
+  if (parsed.fix) {
+    const { release } = parsed.fix
+    result.files.fix = { release, records: await writeFixes(req, parsed.fix, dryRun) }
+    if (!dryRun) await recordRelease(req, 'fix', release)
   }
   if (parsed.cdrs) {
     // The file names no release, so the Global records only when and by whom.

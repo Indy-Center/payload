@@ -230,17 +230,18 @@ export async function writeRoutes(
     routes.docs.flatMap((doc) => (doc.adarId ? [[doc.adarId, doc] as const] : [])),
   )
 
+  const added: string[] = []
+  const changed: string[] = []
+  const unchanged: string[] = []
+  const removed: string[] = []
   const records: RecordReport = {
-    added: [],
-    changed: [],
-    unchanged: [],
+    added,
+    changed,
+    unchanged,
     editedByHand: [],
-    removed: [],
+    removed,
     skipped: 0,
   }
-  const added = records.added as string[]
-  const unchanged = records.unchanged as string[]
-  const removed = records.removed!
   const byHand = (id: string, routeString: string | null | undefined) =>
     records.editedByHand.push(`${id}: ${routeString ?? ''}`)
 
@@ -262,7 +263,7 @@ export async function writeRoutes(
     const same = sameRoute(existing, wanted)
     if (same) unchanged.push(record.adarId)
     else {
-      records.changed.push(record.adarId)
+      changed.push(record.adarId)
       if (existing.editedSinceUpload) byHand(record.adarId, existing.routeString)
     }
     if (!dryRun && (!same || existing.editedSinceUpload)) {

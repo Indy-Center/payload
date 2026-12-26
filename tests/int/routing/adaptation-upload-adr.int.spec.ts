@@ -49,6 +49,10 @@ beforeEach(async () => {
     collection: 'users',
     data: { email: 'editor@example.com', password: 'example-password', roles: ['routing:editor'] },
   })
+  // Nor about the fixes the ADRs name: with each one stored, no report notes one that isn't.
+  for (const fixId of ['ZZOOO', 'ZZQQQ', 'ZZSSS', 'ZZTTT', 'ZZWWW', 'ZZXYZ', 'ZZYYY']) {
+    await payload.create({ collection: 'fixes', data: { fixId, region: 'X1' } })
+  }
 })
 
 /** The text of each file sent, under its key. */

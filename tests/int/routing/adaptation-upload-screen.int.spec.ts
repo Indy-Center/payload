@@ -72,6 +72,7 @@ describe('the current release', () => {
         { key: 'adr', name: 'ADR.xml', ...never },
         { key: 'dp', name: 'DP.xml', ...never },
         { key: 'airway', name: 'Airway.xml', ...never },
+        { key: 'fix', name: 'Fix.xml', ...never },
         { key: 'cdrs', name: 'codedswap_db.csv', ...never },
       ],
     })
@@ -107,6 +108,7 @@ describe('the current release', () => {
         { key: 'adr', version: null },
         { key: 'dp', version: null },
         { key: 'airway', version: null },
+        { key: 'fix', version: null },
         { key: 'cdrs', version: null },
       ],
     })

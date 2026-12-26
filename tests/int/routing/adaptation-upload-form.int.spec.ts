@@ -129,10 +129,11 @@ describe('the adaptation upload form', () => {
       ['ADR.xml', false],
       ['DP.xml', false],
       ['Airway.xml', false],
+      ['Fix.xml', false],
       ['codedswap_db.csv', false],
     ])
     expect(inputs.map((input) => input.accept)).toEqual([
-      ...Array(7).fill('.xml,text/xml,application/xml'),
+      ...Array(8).fill('.xml,text/xml,application/xml'),
       '.csv,text/csv',
     ])
   })
