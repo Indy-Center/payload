@@ -593,6 +593,20 @@ describe('the note of fixes named and not stored', () => {
     expect(files.dp!.notes).toEqual([note(['WXFFD', 'WXFFE'])])
   })
 
+  it('is absent where Fix.xml is sent too, even for a fix it lacks', async () => {
+    // fix-first.xml has no ZZQQQ, which an ADR names, and here no WXFFE, which a procedure does.
+    const fix = texts['fix-first.xml'].replaceAll('WXFFE', 'WXFFG')
+    const sent = { ...adrFiles(), dp: texts['dp-first.xml'], fix }
+
+    for (const act of [check, upload]) {
+      const files = filesOf(await act(sent))
+      expect(files.adr).not.toHaveProperty('notes')
+      expect(files.dp).not.toHaveProperty('notes')
+    }
+    const names = await fixNames()
+    expect(names.filter((name) => /ZZQQQ|WXFFE/.test(name))).toEqual([])
+  })
+
   it('is absent where every one is stored', async () => {
     await storeFixes([...ADR_FIXES, ...DP_FIXES])
 

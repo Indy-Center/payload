@@ -29,8 +29,11 @@ beforeAll(async () => {
     'adar-first.xml',
     'adr-first.xml',
     'airport-first.xml',
+    'airway-first.xml',
     'cdrs-first.csv',
     'cdrs-wrong-header.csv',
+    'dp-first.xml',
+    'fix-first.xml',
     'ierrcriteria.xml',
   ]) {
     texts[name] = await readFile(path.join(fixtures, name), 'utf8')
@@ -259,27 +262,51 @@ describe('uploading codedswap_db.csv', () => {
       'IERRCriteria.xml': texts['ierrcriteria.xml'],
       'ADAR.xml': texts['adar-first.xml'],
       'ADR.xml': texts['adr-first.xml'],
+      'DP.xml': texts['dp-first.xml'],
+      'Airway.xml': texts['airway-first.xml'],
+      'Fix.xml': texts['fix-first.xml'],
       ...first(),
     }
-    const keys = ['airport', 'accriteria', 'ierrcriteria', 'adar', 'adr', 'cdrs']
+    const keys = [
+      'airport',
+      'accriteria',
+      'ierrcriteria',
+      'adar',
+      'adr',
+      'dp',
+      'airway',
+      'fix',
+      'cdrs',
+    ] as const
+    const recorded = async () => {
+      const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
+      return keys.filter((key) => global[key]?.uploadedAt)
+    }
 
     const checked = await check(sent)
     expect(checked.status).toBe(200)
     expect(Object.keys(filesOf(checked))).toEqual(keys)
+    expect(await recorded()).toEqual([])
 
     const uploaded = await upload(sent)
 
     expect(uploaded.status).toBe(200)
     expect(Object.keys(filesOf(uploaded))).toEqual(keys)
     expect(await cdrs()).toHaveLength(3)
-    for (const collection of ['airports', 'aircraft-classes', 'nav-criteria', 'routes', 'adrs']) {
-      const { totalDocs } = await payload.count({ collection: collection as 'routes' })
-      expect(totalDocs).toBeGreaterThan(0)
+    for (const collection of [
+      'airports',
+      'aircraft-classes',
+      'nav-criteria',
+      'routes',
+      'adrs',
+      'departure-procedures',
+      'airways',
+      'fixes',
+    ] as const) {
+      const { totalDocs } = await payload.count({ collection })
+      expect(totalDocs, collection).toBeGreaterThan(0)
     }
-    const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
-    for (const key of keys) {
-      expect(global[key as 'cdrs']?.uploadedAt).toBeTruthy()
-    }
+    expect(await recorded()).toEqual(keys)
   })
 
   it('refuses anyone but a routing editor', async () => {
