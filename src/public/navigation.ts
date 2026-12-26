@@ -8,9 +8,9 @@ import type { PayloadRequest } from 'payload'
  *
  * The collections leave optional some fields the contracts don't. The upload, the only writer,
  * refuses a fix whose position it can't read and keeps none without an id and region. It doesn't
- * check a fix's type, an airway's altitudes (which ERAM's format lets a record leave out), a
- * procedure's airport and transition ids, or the fixes a route lists. A missing string is served
- * as `''`, and a missing number as stored, `null`.
+ * check a fix's type, a procedure's airport and transition ids, or the fixes a route lists; a
+ * missing string is served as `''`. An airway with no altitude limits in ERAM's file is served
+ * with nulls.
  */
 
 /** The file the records came from; both null before any upload or when not stated. */
@@ -36,7 +36,14 @@ export type PublicFixes = {
 
 export type PublicAirways = {
   release: Release
-  airways: { id: string; lowerAltitude: number; upperAltitude: number; fixes: FixRef[] }[]
+  airways: {
+    id: string
+    /** Null where ERAM's file gives no limit. */
+    lowerAltitude: number | null
+    /** Null where ERAM's file gives no limit. */
+    upperAltitude: number | null
+    fixes: FixRef[]
+  }[]
 }
 
 export type PublicDepartureProcedures = {
@@ -126,8 +133,8 @@ export async function airwaysDocument(req: PayloadRequest): Promise<PublicAirway
     release,
     airways: docs.map((record) => ({
       id: record.airwayId,
-      lowerAltitude: record.lowerAltitude!,
-      upperAltitude: record.upperAltitude!,
+      lowerAltitude: record.lowerAltitude ?? null,
+      upperAltitude: record.upperAltitude ?? null,
       fixes: fixRefs(record.fixes),
     })),
   }

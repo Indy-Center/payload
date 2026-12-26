@@ -85,20 +85,20 @@ describe('the fixes served', () => {
     })
     await make('fixes', {
       fixId: 'EXFIXA',
-      region: 'X2',
-      kind: 'EXKIND-A2',
-      latitude: -10.125,
-      longitude: 20.75,
-      inArea: false,
-    })
-    await make('fixes', {
-      fixId: 'EXFIXA',
       region: 'X1',
       kind: 'EXKIND-A1',
       name: 'EXNAME-A',
       latitude: 39,
       longitude: -84,
       inArea: true,
+    })
+    await make('fixes', {
+      fixId: 'EXFIXA',
+      region: 'X2',
+      kind: 'EXKIND-A2',
+      latitude: -10.125,
+      longitude: 20.75,
+      inArea: false,
     })
 
     const { body } = await read('fixes')
@@ -157,6 +157,7 @@ describe('the airways served', () => {
       upperAltitude: 17999,
       fixes: [stored('EXFIXB')],
     })
+    await make('airways', { airwayId: 'EXAW3', lowerAltitude: 100, upperAltitude: 200 })
 
     const { body } = await read('airways')
 
@@ -168,6 +169,7 @@ describe('the airways served', () => {
         upperAltitude: 45000,
         fixes: [served('EXFIXC'), served('EXFIXA', 'X2'), served('EXFIXB')],
       },
+      { id: 'EXAW3', lowerAltitude: 100, upperAltitude: 200, fixes: [] },
     ])
   })
 
@@ -204,6 +206,7 @@ describe('the departure procedures served', () => {
       ],
     })
     await make('departure-procedures', { procedureId: 'EXDP1' })
+    await make('departure-procedures', { procedureId: 'EXDP3' })
 
     const { body } = await read('departure-procedures')
 
@@ -228,6 +231,7 @@ describe('the departure procedures served', () => {
           { id: 'EXTR1', fixes: [served('EXFIXI')] },
         ],
       },
+      { id: 'EXDP3', navCriteria: [], commonRoute: [], airports: [], transitions: [] },
     ])
   })
 

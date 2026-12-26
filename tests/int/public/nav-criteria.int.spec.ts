@@ -34,6 +34,7 @@ describe('GET /api/public/v1/nav-criteria', () => {
       equipmentAnyOf: ['G', 'I'],
       qualificationJoin: 'all',
     })
+    await make({ eramId: 'EXAMPLE-ARRIVAL', qualificationJoin: 'all' })
     await make({
       eramId: 'EXAMPLE-DEPARTURE',
       group: 'EXGROUP-2',
@@ -45,7 +46,6 @@ describe('GET /api/public/v1/nav-criteria', () => {
         { navClass: 'RNP', phase: 'DEPARTURE', level: 2 },
       ],
     })
-    await make({ eramId: 'EXAMPLE-ARRIVAL', qualificationJoin: 'all' })
 
     const { body } = await read()
 

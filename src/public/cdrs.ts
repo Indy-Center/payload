@@ -16,7 +16,7 @@ export type PublicCdrs = {
 }
 
 export type PublicCdr = {
-  /** The FAA's eight-character code, such as ABECLTGV. */
+  /** The FAA's eight-character code, such as XAAXBBQ1. */
   code: string
   /** Airport codes as the FAA gives them (ICAO). */
   departure: string
