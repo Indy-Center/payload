@@ -89,7 +89,7 @@ export function AdaptationUploadForm() {
             </span>
             <input
               type="file"
-              accept=".xml,text/xml,application/xml"
+              accept={name.endsWith('.csv') ? '.csv,text/csv' : '.xml,text/xml,application/xml'}
               name={name}
               onChange={(event) => {
                 const file = event.target.files?.[0]
@@ -226,17 +226,25 @@ function FileReportView({
       <Codes label="Added" codes={records.added} />
       <Codes label="Changed" codes={records.changed} />
       <Codes label="Unchanged" codes={records.unchanged} />
-      {records.removed && <Codes label="Removed" codes={records.removed} />}
+      {records.removed !== undefined && <Codes label="Removed" codes={records.removed} />}
       {records.editedByHand.length > 0 && (
         <Codes
-          label={`Edited by hand, ${dryRun ? 'will be ' : ''}overwritten${records.removed ? ' or removed' : ''}`}
+          label={`Edited by hand, ${dryRun ? 'will be ' : ''}overwritten${records.removed !== undefined ? ' or removed' : ''}`}
           codes={records.editedByHand}
         />
       )}
       {report.airportsCreated && report.airportsCreated.length > 0 && (
         <Codes label="Airports created with no details" codes={report.airportsCreated} />
       )}
-      {!records.removed && <p>Skipped: {records.skipped}</p>}
+      {/* Every record of these two is kept, so they have no count of skipped ones. */}
+      {name !== 'ADAR.xml' && name !== 'ADR.xml' && <p>Skipped: {records.skipped}</p>}
+      {report.notes && report.notes.length > 0 && (
+        <ul>
+          {report.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

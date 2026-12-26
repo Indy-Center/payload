@@ -25,17 +25,43 @@ export const FETCH_FAILED_MESSAGE =
 export const ADAPTATION_FILES = [
   { key: 'airport', name: 'Airport.xml' },
   { key: 'accriteria', name: 'ACCriteria.xml' },
+  { key: 'ierrcriteria', name: 'IERRCriteria.xml' },
   { key: 'adar', name: 'ADAR.xml' },
+  { key: 'adr', name: 'ADR.xml' },
+  { key: 'dp', name: 'DP.xml' },
+  { key: 'airway', name: 'Airway.xml' },
+  { key: 'fix', name: 'Fix.xml' },
+  { key: 'cdrs', name: 'codedswap_db.csv' },
 ] as const
 
-/** The most one upload request may carry (the airports file alone is about 24 MB). */
-export const UPLOAD_LIMIT_BYTES = 40 * 1024 * 1024
-export const TOO_LARGE_MESSAGE = 'That upload is larger than 40 MB.'
+/** The most one file may weigh (ERAM's fixes file alone is about 61 MB). */
+export const UPLOAD_LIMIT_BYTES = 100 * 1024 * 1024
+export const TOO_LARGE_MESSAGE = 'That upload is larger than 100 MB.'
+/** The most the files of one upload may weigh together (all nine are about 113 MB). */
+export const REQUEST_LIMIT_BYTES = 250 * 1024 * 1024
+export const REQUEST_TOO_LARGE_MESSAGE = 'Those files are larger than 250 MB together.'
+
+/** Why files of these sizes can't be uploaded together, or null where they can. */
+export function sizeRefusal(sizes: readonly number[]): string | null {
+  if (sizes.some((size) => size > UPLOAD_LIMIT_BYTES)) return TOO_LARGE_MESSAGE
+  const total = sizes.reduce((sum, size) => sum + size, 0)
+  return total > REQUEST_LIMIT_BYTES ? REQUEST_TOO_LARGE_MESSAGE : null
+}
 
 export type AdaptationFileKey = (typeof ADAPTATION_FILES)[number]['key']
 
 /** The keys of every file the `adaptation-data` Global records a release for. */
-export const RELEASE_KEYS = ['accriteria', 'airport', 'adar'] as const
+export const RELEASE_KEYS = [
+  'accriteria',
+  'airport',
+  'adar',
+  'ierrcriteria',
+  'adr',
+  'dp',
+  'airway',
+  'fix',
+  'cdrs',
+] as const
 
 export const NOT_ALLOWED_MESSAGE = 'Only a routing editor may upload adaptation data.'
 export const NO_FILE_MESSAGE = 'Choose at least one file.'
@@ -47,14 +73,17 @@ export type Release = { version: string | null; date: string | null }
 export type RecordReport = {
   /** Codes of records the file adds; for a file with many records, only how many. */
   added: string[] | number
-  /** Codes of records whose stored values the file replaces. */
-  changed: string[]
+  /** Codes of records whose stored values the file replaces; for fixes, how many. */
+  changed: string[] | number
   /** Codes of records the file leaves as they are; for a file with many records, how many. */
   unchanged: string[] | number
   /** Of `changed`, the codes of records edited by hand since the last upload. */
   editedByHand: string[]
-  /** Codes of records the file no longer has, which an upload deletes (ADAR.xml only). */
-  removed?: string[]
+  /**
+   * Codes of records the file no longer has, which an upload deletes; for fixes, how many. Absent
+   * for a file that never deletes.
+   */
+  removed?: string[] | number
   /** How many of the file's records are not kept. */
   skipped: number
 }
@@ -62,8 +91,10 @@ export type RecordReport = {
 export type FileReport = {
   release: Release
   records: RecordReport
-  /** Airports ADAR.xml names that the CMS lacked, created with no details. */
+  /** Airports ADAR.xml or ADR.xml names that the CMS lacked, created with no details. */
   airportsCreated?: string[]
+  /** What the file holds that the reader should know of, a line each; absent where nothing. */
+  notes?: string[]
 }
 
 /** What the OurAirports lookup did, for an upload of Airport.xml and for Fill missing details. */

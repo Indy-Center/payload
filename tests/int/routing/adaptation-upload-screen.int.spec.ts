@@ -67,7 +67,13 @@ describe('the current release', () => {
       releases: [
         { key: 'airport', name: 'Airport.xml', ...never },
         { key: 'accriteria', name: 'ACCriteria.xml', ...never },
+        { key: 'ierrcriteria', name: 'IERRCriteria.xml', ...never },
         { key: 'adar', name: 'ADAR.xml', ...never },
+        { key: 'adr', name: 'ADR.xml', ...never },
+        { key: 'dp', name: 'DP.xml', ...never },
+        { key: 'airway', name: 'Airway.xml', ...never },
+        { key: 'fix', name: 'Fix.xml', ...never },
+        { key: 'cdrs', name: 'codedswap_db.csv', ...never },
       ],
     })
   })
@@ -97,7 +103,13 @@ describe('the current release', () => {
           date: '2027-01-15',
           uploadedBy: 'uploader@example.com',
         },
+        { key: 'ierrcriteria', version: null },
         { key: 'adar', version: null },
+        { key: 'adr', version: null },
+        { key: 'dp', version: null },
+        { key: 'airway', version: null },
+        { key: 'fix', version: null },
+        { key: 'cdrs', version: null },
       ],
     })
     if (!('releases' in opening)) throw new Error('refused')

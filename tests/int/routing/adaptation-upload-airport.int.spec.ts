@@ -5,7 +5,7 @@ import type { Payload } from 'payload'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/payload-types'
 import { parseCoordinate } from '@/routing/adaptation/airport'
-import { UPLOAD_LIMIT_BYTES } from '@/routing/adaptation/form'
+import { REQUEST_LIMIT_BYTES, sizeRefusal, UPLOAD_LIMIT_BYTES } from '@/routing/adaptation/form'
 import { callEndpoint, resetDatabase, testPayload } from '../courseware/helpers'
 import { removeUploads, svg, upload as uploadMedia } from '../partners/helpers'
 import { listOf, stubList } from './ourairports'
@@ -220,13 +220,26 @@ describe('uploading Airport.xml', () => {
     })
   })
 
-  it('refuses an upload larger than 40 MB', async () => {
+  it('refuses an upload larger than 100 MB', async () => {
+    expect(UPLOAD_LIMIT_BYTES).toBe(104_857_600)
     const big = new Blob([new Uint8Array(UPLOAD_LIMIT_BYTES + 1)])
 
     const refused = await upload({ airport: big })
 
     expect(refused.status).toBe(413)
-    expect(refused.body).toEqual({ errors: [{ message: 'That upload is larger than 40 MB.' }] })
+    expect(refused.body).toEqual({ errors: [{ message: 'That upload is larger than 100 MB.' }] })
+  })
+
+  it('holds the files of one upload to 250 MB together, each to 100 MB', () => {
+    const mb = 1024 * 1024
+    expect(REQUEST_LIMIT_BYTES).toBe(250 * mb)
+    // March's nine files: about 113 MB, the largest 61 MB.
+    expect(sizeRefusal([61 * mb, 24 * mb, 12 * mb, 9 * mb, 5 * mb, 2 * mb])).toBeNull()
+    expect(sizeRefusal([100 * mb, 100 * mb, 50 * mb])).toBeNull()
+    expect(sizeRefusal([100 * mb, 100 * mb, 50 * mb, 1])).toBe(
+      'Those files are larger than 250 MB together.',
+    )
+    expect(sizeRefusal([100 * mb + 1])).toBe('That upload is larger than 100 MB.')
   })
 
   it('refuses a user with no role', async () => {

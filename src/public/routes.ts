@@ -42,14 +42,15 @@ export type PublicRoute = {
   event: { name: string; start: string; end: string } | null
 }
 
-const upper = (value: unknown): string | null =>
+/** An airport code from the query, upper-cased; null when none is given. */
+export const upper = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value.trim().toUpperCase() : null
 
 /**
  * The ids of the airports whose ICAO or FAA identifier is `code`; an empty list when none has it,
- * which leaves no route to serve.
+ * which leaves nothing to serve.
  */
-async function airportIds(req: PayloadRequest, code: string): Promise<string[]> {
+export async function airportIds(req: PayloadRequest, code: string): Promise<string[]> {
   const { docs } = await req.payload.find({
     collection: 'airports',
     where: { or: [{ icao: { equals: code } }, { faa: { equals: code } }] },
@@ -60,6 +61,18 @@ async function airportIds(req: PayloadRequest, code: string): Promise<string[]> 
   })
   return docs.map((airport) => airport.id)
 }
+
+/** The codes of a record's populated airports. */
+export const airportCodes = (airports: unknown): string[] =>
+  ((airports ?? []) as (string | AirportIdentifiers)[])
+    .filter((airport) => typeof airport === 'object')
+    .map((airport) => airportCode(airport as AirportIdentifiers))
+
+/** The codes of a record's populated aircraft classes. */
+export const classCodes = (classes: unknown): string[] =>
+  ((classes ?? []) as { code?: string }[])
+    .filter((aircraftClass) => typeof aircraftClass === 'object')
+    .map((aircraftClass) => aircraftClass.code ?? '')
 
 const ended = (end: string, now: Date) => new Date(end).getTime() < now.getTime()
 
@@ -121,24 +134,17 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
     req,
   })
 
-  const codes = (airports: unknown): string[] =>
-    ((airports ?? []) as (string | AirportIdentifiers)[])
-      .filter((airport) => typeof airport === 'object')
-      .map((airport) => airportCode(airport as AirportIdentifiers))
-
   const routes = docs
     .filter((route) => !route.event?.end || !ended(route.event.end, now))
     .map((route): PublicRoute => ({
       id: route.adarId || route.publicId || '',
       source: route.source,
       routeString: route.routeString,
-      departures: codes(route.departures),
-      arrivals: codes(route.arrivals),
+      departures: airportCodes(route.departures),
+      arrivals: airportCodes(route.arrivals),
       lowerAltitude: route.lowerAltitude,
       upperAltitude: route.upperAltitude,
-      aircraftClasses: ((route.aircraftClasses ?? []) as { code?: string }[])
-        .filter((aircraftClass) => typeof aircraftClass === 'object')
-        .map((aircraftClass) => aircraftClass.code ?? ''),
+      aircraftClasses: classCodes(route.aircraftClasses),
       navRequirements: (route.navRequirements ?? []).map((requirement) => ({
         criteria: requirement.criteria,
         priority: requirement.priority ?? null,

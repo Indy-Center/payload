@@ -86,6 +86,12 @@ export interface Config {
     airports: Airport;
     'aircraft-classes': AircraftClass;
     routes: Route;
+    cdrs: Cdr;
+    'nav-criteria': NavCriterion;
+    adrs: Adr;
+    fixes: Fix;
+    airways: Airway;
+    'departure-procedures': DepartureProcedure;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -117,6 +123,12 @@ export interface Config {
     airports: AirportsSelect<false> | AirportsSelect<true>;
     'aircraft-classes': AircraftClassesSelect<false> | AircraftClassesSelect<true>;
     routes: RoutesSelect<false> | RoutesSelect<true>;
+    cdrs: CdrsSelect<false> | CdrsSelect<true>;
+    'nav-criteria': NavCriteriaSelect<false> | NavCriteriaSelect<true>;
+    adrs: AdrsSelect<false> | AdrsSelect<true>;
+    fixes: FixesSelect<false> | FixesSelect<true>;
+    airways: AirwaysSelect<false> | AirwaysSelect<true>;
+    'departure-procedures': DepartureProceduresSelect<false> | DepartureProceduresSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -1019,6 +1031,280 @@ export interface Route {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "cdrs".
+ */
+export interface Cdr {
+  id: string;
+  code: string;
+  origin: string;
+  destination: string;
+  departureFix?: string | null;
+  routeString: string;
+  departureCenter?: string | null;
+  arrivalCenter?: string | null;
+  traversedCenters?: string | null;
+  coordinationRequired: boolean;
+  play?: string | null;
+  /**
+   * 1 basic navigation, 2 RNAV departure or arrival procedures, 3 Q-routes or pitch and catch points.
+   */
+  navEquipment?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "nav-criteria".
+ */
+export interface NavCriterion {
+  id: string;
+  eramId: string;
+  group?: string | null;
+  /**
+   * Item 10a letters.
+   */
+  equipmentAnyOf?: string[] | null;
+  /**
+   * Item 10a letters.
+   */
+  equipmentAllOf?: string[] | null;
+  /**
+   * Item 10b codes, as the file writes them.
+   */
+  surveillanceAnyOf?: string[] | null;
+  qualificationJoin?: ('all' | 'any') | null;
+  qualifications?:
+    | {
+        navClass?: string | null;
+        phase?: string | null;
+        level?: number | null;
+        method?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "adrs".
+ */
+export interface Adr {
+  id: string;
+  adrId: string;
+  /**
+   * The departure airports it applies to.
+   */
+  airports: (string | Airport)[];
+  /**
+   * In ERAM's dotted form. Empty on a silent record.
+   */
+  routeString?: string | null;
+  /**
+   * Set in place of the route string on a silent record.
+   */
+  silentRouteString?: string | null;
+  clearanceText?: string | null;
+  /**
+   * The departure procedure the route string uses.
+   */
+  procedure?: string | null;
+  lowerAltitude: number;
+  upperAltitude: number;
+  /**
+   * Lower is preferred.
+   */
+  order: number;
+  autoRouteLimit?: number | null;
+  /**
+   * Empty means any aircraft.
+   */
+  aircraftClasses?: (string | AircraftClass)[] | null;
+  navRequirements?:
+    | {
+        criteria: 'rnav-departure' | 'rnav-arrival' | 'point-to-point';
+        priority?: number | null;
+        id?: string | null;
+      }[]
+    | null;
+  contentCriteria?: string[] | null;
+  protectedAreaOverwrite?: string | null;
+  /**
+   * Where the ADR may end and the filed route carry on.
+   */
+  transitionFixes?:
+    | {
+        fix?: string | null;
+        region?: string | null;
+        kind?: ('explicit' | 'implicit' | 'append') | null;
+        index?: number | null;
+        procedure?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * A filed route that crosses a line is treated as going to its transition fix.
+   */
+  crossingLines?:
+    | {
+        lineId?: string | null;
+        transitionFix?: string | null;
+        region?: string | null;
+        /**
+         * Nautical miles along the route from the airport.
+         */
+        distance?: number | null;
+        lowerAltitude?: number | null;
+        upperAltitude?: number | null;
+        airports?: string[] | null;
+        /**
+         * Empty means any aircraft.
+         */
+        aircraftClasses?: string[] | null;
+        applicability?: ('direct' | 'adapted' | 'direct-or-adapted') | null;
+        /**
+         * The line is preferred over a transition fix found in the filed route.
+         */
+        prefersLine?: boolean | null;
+        routeListKind?: ('required' | 'prohibited') | null;
+        routeList?:
+          | {
+              type?: string | null;
+              routeId?: string | null;
+              id?: string | null;
+            }[]
+          | null;
+        /**
+         * Decimal degrees, north and east positive.
+         */
+        points?:
+          | {
+              latitude?: number | null;
+              longitude?: number | null;
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  faaComment?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "fixes".
+ */
+export interface Fix {
+  id: string;
+  fixId: string;
+  /**
+   * The ICAO region code.
+   */
+  region?: string | null;
+  /**
+   * As the file gives it, such as WAYPOINT or VOR.
+   */
+  kind?: string | null;
+  name?: string | null;
+  /**
+   * Decimal degrees, north positive.
+   */
+  latitude?: number | null;
+  /**
+   * Decimal degrees, east positive.
+   */
+  longitude?: number | null;
+  /**
+   * Inside ERAM's area of interest: Indy Center and a margin around it.
+   */
+  inArea?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airways".
+ */
+export interface Airway {
+  id: string;
+  airwayId: string;
+  lowerAltitude?: number | null;
+  upperAltitude?: number | null;
+  /**
+   * Every fix of the airway, in route order, whether or not the CMS stores it.
+   */
+  fixes?:
+    | {
+        fixId?: string | null;
+        region?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "departure-procedures".
+ */
+export interface DepartureProcedure {
+  id: string;
+  procedureId: string;
+  /**
+   * ERAM ids, as the file gives them.
+   */
+  navCriteria?: string[] | null;
+  /**
+   * The fixes every departure flies, in route order.
+   */
+  commonRoute?:
+    | {
+        fixId?: string | null;
+        region?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  airports?:
+    | {
+        airport?: string | null;
+        runwayTransitions?:
+          | {
+              transitionId?: string | null;
+              fixes?:
+                | {
+                    fixId?: string | null;
+                    region?: string | null;
+                    id?: string | null;
+                  }[]
+                | null;
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * From the common route to where the procedure ends.
+   */
+  transitions?:
+    | {
+        transitionId?: string | null;
+        fixes?:
+          | {
+              fixId?: string | null;
+              region?: string | null;
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1217,6 +1503,30 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'routes';
         value: string | Route;
+      } | null)
+    | ({
+        relationTo: 'cdrs';
+        value: string | Cdr;
+      } | null)
+    | ({
+        relationTo: 'nav-criteria';
+        value: string | NavCriterion;
+      } | null)
+    | ({
+        relationTo: 'adrs';
+        value: string | Adr;
+      } | null)
+    | ({
+        relationTo: 'fixes';
+        value: string | Fix;
+      } | null)
+    | ({
+        relationTo: 'airways';
+        value: string | Airway;
+      } | null)
+    | ({
+        relationTo: 'departure-procedures';
+        value: string | DepartureProcedure;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -1780,6 +2090,199 @@ export interface RoutesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "cdrs_select".
+ */
+export interface CdrsSelect<T extends boolean = true> {
+  code?: T;
+  origin?: T;
+  destination?: T;
+  departureFix?: T;
+  routeString?: T;
+  departureCenter?: T;
+  arrivalCenter?: T;
+  traversedCenters?: T;
+  coordinationRequired?: T;
+  play?: T;
+  navEquipment?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "nav-criteria_select".
+ */
+export interface NavCriteriaSelect<T extends boolean = true> {
+  eramId?: T;
+  group?: T;
+  equipmentAnyOf?: T;
+  equipmentAllOf?: T;
+  surveillanceAnyOf?: T;
+  qualificationJoin?: T;
+  qualifications?:
+    | T
+    | {
+        navClass?: T;
+        phase?: T;
+        level?: T;
+        method?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "adrs_select".
+ */
+export interface AdrsSelect<T extends boolean = true> {
+  adrId?: T;
+  airports?: T;
+  routeString?: T;
+  silentRouteString?: T;
+  clearanceText?: T;
+  procedure?: T;
+  lowerAltitude?: T;
+  upperAltitude?: T;
+  order?: T;
+  autoRouteLimit?: T;
+  aircraftClasses?: T;
+  navRequirements?:
+    | T
+    | {
+        criteria?: T;
+        priority?: T;
+        id?: T;
+      };
+  contentCriteria?: T;
+  protectedAreaOverwrite?: T;
+  transitionFixes?:
+    | T
+    | {
+        fix?: T;
+        region?: T;
+        kind?: T;
+        index?: T;
+        procedure?: T;
+        id?: T;
+      };
+  crossingLines?:
+    | T
+    | {
+        lineId?: T;
+        transitionFix?: T;
+        region?: T;
+        distance?: T;
+        lowerAltitude?: T;
+        upperAltitude?: T;
+        airports?: T;
+        aircraftClasses?: T;
+        applicability?: T;
+        prefersLine?: T;
+        routeListKind?: T;
+        routeList?:
+          | T
+          | {
+              type?: T;
+              routeId?: T;
+              id?: T;
+            };
+        points?:
+          | T
+          | {
+              latitude?: T;
+              longitude?: T;
+              id?: T;
+            };
+        id?: T;
+      };
+  faaComment?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "fixes_select".
+ */
+export interface FixesSelect<T extends boolean = true> {
+  fixId?: T;
+  region?: T;
+  kind?: T;
+  name?: T;
+  latitude?: T;
+  longitude?: T;
+  inArea?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airways_select".
+ */
+export interface AirwaysSelect<T extends boolean = true> {
+  airwayId?: T;
+  lowerAltitude?: T;
+  upperAltitude?: T;
+  fixes?:
+    | T
+    | {
+        fixId?: T;
+        region?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "departure-procedures_select".
+ */
+export interface DepartureProceduresSelect<T extends boolean = true> {
+  procedureId?: T;
+  navCriteria?: T;
+  commonRoute?:
+    | T
+    | {
+        fixId?: T;
+        region?: T;
+        id?: T;
+      };
+  airports?:
+    | T
+    | {
+        airport?: T;
+        runwayTransitions?:
+          | T
+          | {
+              transitionId?: T;
+              fixes?:
+                | T
+                | {
+                    fixId?: T;
+                    region?: T;
+                    id?: T;
+                  };
+              id?: T;
+            };
+        id?: T;
+      };
+  transitions?:
+    | T
+    | {
+        transitionId?: T;
+        fixes?:
+          | T
+          | {
+              fixId?: T;
+              region?: T;
+              id?: T;
+            };
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv_select".
  */
 export interface PayloadKvSelect<T extends boolean = true> {
@@ -1929,6 +2432,78 @@ export interface AdaptationDatum {
     uploadedAt?: string | null;
     uploadedBy?: (string | null) | User;
   };
+  ierrcriteria?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  adr?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  dp?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  airway?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  fix?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
+  cdrs?: {
+    /**
+     * Unknown when empty.
+     */
+    releaseVersion?: string | null;
+    /**
+     * As the file states it, year first. Unknown when empty.
+     */
+    releaseDate?: string | null;
+    uploadedAt?: string | null;
+    uploadedBy?: (string | null) | User;
+  };
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -1991,6 +2566,54 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         uploadedBy?: T;
       };
   adar?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  ierrcriteria?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  adr?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  dp?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  airway?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  fix?:
+    | T
+    | {
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+      };
+  cdrs?:
     | T
     | {
         releaseVersion?: T;

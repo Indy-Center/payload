@@ -9,6 +9,12 @@ const LABELS: Record<(typeof RELEASE_KEYS)[number], string> = {
   accriteria: 'ACCriteria.xml',
   airport: 'Airport.xml',
   adar: 'ADAR.xml',
+  ierrcriteria: 'IERRCriteria.xml',
+  adr: 'ADR.xml',
+  dp: 'DP.xml',
+  airway: 'Airway.xml',
+  fix: 'Fix.xml',
+  cdrs: 'codedswap_db.csv',
 }
 
 const releaseOf = (key: (typeof RELEASE_KEYS)[number]): Field => ({

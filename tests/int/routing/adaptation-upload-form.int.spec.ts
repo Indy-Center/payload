@@ -124,8 +124,50 @@ describe('the adaptation upload form', () => {
     expect(inputs.map((input) => [input.name, input.required])).toEqual([
       ['Airport.xml', false],
       ['ACCriteria.xml', false],
+      ['IERRCriteria.xml', false],
       ['ADAR.xml', false],
+      ['ADR.xml', false],
+      ['DP.xml', false],
+      ['Airway.xml', false],
+      ['Fix.xml', false],
+      ['codedswap_db.csv', false],
     ])
+    expect(inputs.map((input) => input.accept)).toEqual([
+      ...Array(8).fill('.xml,text/xml,application/xml'),
+      '.csv,text/csv',
+    ])
+  })
+
+  it('lists a file’s notes under its counts, and nothing where there are none', async () => {
+    const records = {
+      added: ['FAKE1', 'FAKE2'],
+      changed: [],
+      unchanged: [],
+      editedByHand: [],
+      removed: [],
+      skipped: 0,
+    }
+    const release = { version: null, date: null }
+    const notes = ['The first made-up note.', 'The second made-up note.']
+    answer = () =>
+      Response.json({
+        dryRun: true,
+        files: { adar: { release, records }, adr: { release, records, notes } },
+      })
+    choose('ADR.xml', '<ADR_Records/>')
+    await press('Check')
+
+    const part = document.querySelector('[data-file="ADR.xml"]')!
+    expect([...part.querySelectorAll('li')].map((item) => item.textContent)).toEqual(notes)
+    expect(part.lastElementChild?.tagName).toBe('UL')
+    expect([...part.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'Release unknown',
+      'Added: 2 (FAKE1, FAKE2)',
+      'Changed: 0',
+      'Unchanged: 0',
+      'Removed: 0',
+    ])
+    expect(document.querySelector('[data-file="ADAR.xml"] ul')).toBeNull()
   })
 
   it('reports airports by count, with codes only for those changed', async () => {
@@ -149,6 +191,43 @@ describe('the adaptation upload form', () => {
       'Unchanged: 30',
       'Skipped: 7',
     ])
+  })
+
+  it('reports fixes by count alone, with a line for a count of none', async () => {
+    answer = () =>
+      Response.json({
+        dryRun: true,
+        files: {
+          fix: {
+            release: { version: 'f1', date: '2027-01-15' },
+            records: {
+              added: 4,
+              changed: 0,
+              unchanged: 0,
+              editedByHand: [],
+              removed: 0,
+              skipped: 8,
+            },
+          },
+        },
+      })
+    choose('Fix.xml', '<Fix_Records/>')
+    await press('Check')
+
+    // The whole text, so that nothing shows outside the lines.
+    const part = document.querySelector('[data-file="Fix.xml"]')!
+    expect([...part.children].map((child) => child.textContent)).toEqual([
+      'Fix.xml',
+      'Release f1, 2027-01-15',
+      'Added: 4',
+      'Changed: 0',
+      'Unchanged: 0',
+      'Removed: 0',
+      'Skipped: 8',
+    ])
+    expect(part.textContent).toBe(
+      'Fix.xmlRelease f1, 2027-01-15Added: 4Changed: 0Unchanged: 0Removed: 0Skipped: 8',
+    )
   })
 
   it('offers Upload only after a Check, and shows the check’s report as the confirmation', async () => {

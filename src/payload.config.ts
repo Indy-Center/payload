@@ -21,8 +21,14 @@ import { Scenarios } from './collections/courseware/Scenarios'
 import { Positions } from './collections/courseware/Positions'
 import { PartnerCategories } from './collections/partners/PartnerCategories'
 import { Partners } from './collections/partners/Partners'
+import { Adrs } from './collections/routing/Adrs'
 import { AircraftClasses } from './collections/routing/AircraftClasses'
 import { Airports } from './collections/routing/Airports'
+import { Airways } from './collections/routing/Airways'
+import { Cdrs } from './collections/routing/Cdrs'
+import { DepartureProcedures } from './collections/routing/DepartureProcedures'
+import { Fixes } from './collections/routing/Fixes'
+import { NavCriteria } from './collections/routing/NavCriteria'
 import { Routes } from './collections/routing/Routes'
 import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
@@ -88,6 +94,12 @@ export default buildConfig({
     Airports,
     AircraftClasses,
     Routes,
+    Cdrs,
+    NavCriteria,
+    Adrs,
+    Fixes,
+    Airways,
+    DepartureProcedures,
   ],
   globals: [TeacherResources, AdaptationData],
   endpoints: [
