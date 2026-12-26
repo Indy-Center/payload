@@ -118,6 +118,24 @@ describe('the fixes kept', () => {
     expect(fixNames(read())).not.toContain('WXFFA X2')
   })
 
+  it('leave out one outside the area whose name one inside it has under another id', () => {
+    const tables = madeUpTables()
+    // Far away, and called what the VOR in the area is called.
+    tables['NAV_BASE.csv'].push({
+      NAV_ID: 'WXW',
+      NAV_TYPE: 'DME',
+      STATE_CODE: 'XB',
+      NAV_STATUS: 'OPERATIONAL IFR',
+      NAME: 'WEXVILLE',
+      LAT_DECIMAL: 32,
+      LONG_DECIMAL: 42,
+    })
+
+    expect(fixNames(read(tables, ['WEXVILLE']))).not.toContain('WXW X2')
+    // Named by its own id as well, which no fix in the area answers to, it is kept.
+    expect(fixOf(read(tables, ['WEXVILLE', 'WXW']), 'WXW X2')).toMatchObject({ inArea: false })
+  })
+
   it('are counted against every fix and navaid row', () => {
     const { kept, skipped } = read().fixes
 

@@ -411,9 +411,9 @@ export const fixesOfProcedures = (
 
 /**
  * The fixes kept: every one in the area, and every one, wherever it is, that `named` holds under
- * its id or its name. A name gives no region that is matched, so where fixes share an id those in
- * the area are kept, or all of them where none is. Of two with one id and region the first is kept.
- * Refuses a bundle with none to keep.
+ * its id or its name. A name there gives no region, so where several fixes answer to one, by id or
+ * by name, those in the area are kept for it, or all of them where none is. Of two with one id and
+ * region the first is kept. Refuses a bundle with none to keep.
  */
 function fixesOf(
   candidates: readonly Candidate[],
@@ -426,11 +426,13 @@ function fixesOf(
     const key = fixKey(candidate)
     if (held.has(key)) continue
     const within = isPosition(candidate) && inArea(candidate, boundary)
-    if (!within && !named.has(candidate.fixId) && !named.has(candidate.name)) continue
+    if (!within && namesOf(candidate).length === 0) continue
     held.set(key, { ...candidate, inArea: within })
   }
-  const inAreaIds = new Set([...held.values()].flatMap((fix) => (fix.inArea ? [fix.fixId] : [])))
-  const kept = [...held.values()].filter((fix) => fix.inArea || !inAreaIds.has(fix.fixId))
+  const fixes = [...held.values()]
+  // A name some fix in the area answers to brings in none outside it.
+  const answered = new Set(fixes.flatMap((fix) => (fix.inArea ? [fix.fixId, fix.name] : [])))
+  const kept = fixes.filter((fix) => fix.inArea || namesOf(fix).some((each) => !answered.has(each)))
   if (kept.length === 0) throw new NotThatFile(NOTHING_FOR_CENTRE)
   return { kept, skipped: total - kept.length }
 }
