@@ -36,6 +36,23 @@ export const ADAPTATION_FILES = [
   { key: 'cdrs', name: 'codedswap_db.csv', accept: '.csv,text/csv' },
 ] as const
 
+/**
+ * The files of the NASR bundle the CMS reads, in the order a missing one is reported. The screen
+ * sends a zip of only these.
+ */
+export const NASR_FILES = [
+  'FIX_BASE.csv',
+  'NAV_BASE.csv',
+  'APT_BASE.csv',
+  'ARB_SEG.csv',
+  'AWY_SEG_ALT.csv',
+  'DP_BASE.csv',
+  'DP_RTE.csv',
+  'DP_APT.csv',
+  'STAR_BASE.csv',
+  'CDR.csv',
+] as const
+
 /** The most one file may weigh (the NASR bundle is about 22 MB, `Airport.xml` 24 MB). */
 export const UPLOAD_LIMIT_BYTES = 100 * 1024 * 1024
 export const TOO_LARGE_MESSAGE = 'That upload is larger than 100 MB.'

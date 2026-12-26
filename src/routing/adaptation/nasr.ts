@@ -2,7 +2,7 @@ import { inArea, isPosition, type ReadPosition, type Rings } from './area'
 import { cdrsOf, type CdrFile } from './cdrs'
 import { CENTER } from './center'
 import { csvFields, csvLines } from './csv'
-import type { Release } from './form'
+import { NASR_FILES, type Release } from './form'
 import { NotThatFile } from './not-that-file'
 import { NotAZip, openZip } from './zip'
 
@@ -14,19 +14,7 @@ import { NotAZip, openZip } from './zip'
  * by `./cdrs`, in column order). Everything else in it is ignored.
  */
 
-/** The files read, in the order a missing one is reported. */
-const FILES = [
-  'FIX_BASE.csv',
-  'NAV_BASE.csv',
-  'APT_BASE.csv',
-  'ARB_SEG.csv',
-  'AWY_SEG_ALT.csv',
-  'DP_BASE.csv',
-  'DP_RTE.csv',
-  'DP_APT.csv',
-  'STAR_BASE.csv',
-  'CDR.csv',
-] as const
+const FILES = NASR_FILES
 type FileName = (typeof FILES)[number]
 
 const notABundle = (why: string) => new NotThatFile(`That is not a NASR CSV bundle: ${why}`)

@@ -5,12 +5,14 @@ import { Button, useStepNav } from '@payloadcms/ui'
 import {
   ADAPTATION_ENDPOINTS,
   ADAPTATION_FILES,
+  NASR_FILES,
   titledReports,
   type AdaptationFileKey,
   type AdaptationReport,
   type DetailsReport,
   type FileReport,
 } from '@/routing/adaptation/form'
+import { slimZip } from '@/routing/adaptation/slim-zip'
 import { LeaveGuard } from '../LeaveGuard'
 import { useEndpoint } from '../useEndpoint'
 
@@ -21,6 +23,15 @@ export function AdaptationUploadStepNav() {
   const { setStepNav } = useStepNav()
   useEffect(() => setStepNav([{ label: 'Adaptation upload' }]), [setStepNav])
   return null
+}
+
+/**
+ * The NASR bundle as it is sent: a zip of only the files the CMS reads, a quarter of the size. A
+ * file that can't be cut down goes as it is, for the CMS to say what is wrong with it.
+ */
+async function bundleToSend(file: File): Promise<File> {
+  const slim = slimZip(new Uint8Array(await file.arrayBuffer()), NASR_FILES)
+  return slim ? new File([slim as BlobPart], file.name, { type: 'application/zip' }) : file
 }
 
 /**
@@ -40,13 +51,12 @@ export function AdaptationUploadForm() {
   const [filled, setFilled] = useState<DetailsReport | null>(null)
 
   const send = async (which: 'check' | 'upload') => {
+    setBusy(which)
     const form = new FormData()
     for (const { key, name } of ADAPTATION_FILES) {
       const file = files[key]
-      if (file) form.append(name, file)
+      if (file) form.append(name, key === 'nasr' ? await bundleToSend(file) : file)
     }
-
-    setBusy(which)
     setErrors([])
     const answer = await call(ADAPTATION_ENDPOINTS[which], 'post', form)
     if (answer.ok) {
