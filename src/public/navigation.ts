@@ -1,13 +1,13 @@
 import type { PayloadRequest } from 'payload'
 
 /**
- * What `GET /api/public/v1/fixes`, `/airways` and `/departure-procedures` serve: the navigation
- * data of Indy Center's area, from the FAA's NASR bundle, each with the cycle it was uploaded from.
- * Contracts with apps we don't deploy: they are written here, not taken from `payload-types`
- * (payload decision 0005, ict decisions 0008, 0018, 0020 and 0024).
+ * What `GET /api/public/v1/fixes`, `/airways` and `/departure-procedures` serve: navigation data
+ * from the FAA's NASR bundle, each with the cycle it was uploaded from. Contracts with apps we don't
+ * deploy: they are written here, not taken from `payload-types` (payload decision 0005, ict
+ * decisions 0008, 0018, 0020, 0024 and 0027).
  *
  * The collections leave optional some fields the contracts don't. The upload, the only writer,
- * refuses a fix whose position it can't read and keeps none without an id and region. It doesn't
+ * refuses a fix whose position it can't read and keeps none without an id, region and position. It doesn't
  * check a procedure's airport and transition ids, or the fixes a route lists; a missing string is
  * served as `''`.
  */
@@ -29,7 +29,7 @@ export type PublicFixes = {
     latitude: number
     /** East positive. */
     longitude: number
-    /** True inside ZID's boundary or within `AREA_MARGIN_NMI` of it; false for a fix kept because a route names it. */
+    /** True inside ZID's boundary or within `AREA_MARGIN_NMI` of it. */
     inArea: boolean
   }[]
 }
@@ -76,11 +76,15 @@ const transitions = (
     fixes: fixRefs(transition.fixes),
   }))
 
-/** Every fix. */
+/**
+ * Every fix, or with `?inArea=true` only those in ZID's area. Any other value of it is as none:
+ * every fix, and no refusal (ict 0027).
+ */
 export async function fixesDocument(req: PayloadRequest): Promise<PublicFixes> {
   const release = await releaseOf(req, 'fixes')
   const { docs } = await req.payload.find({
     collection: 'fixes',
+    ...(req.query?.inArea === 'true' && { where: { inArea: { equals: true } } }),
     pagination: false,
     sort: ['fixId', 'region'],
     select: {

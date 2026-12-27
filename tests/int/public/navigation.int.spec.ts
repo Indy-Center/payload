@@ -110,7 +110,7 @@ describe('the fixes served', () => {
         longitude: -84,
         inArea: true,
       },
-      // Kept because a route names it, though outside the area.
+      // Outside the area.
       {
         fix: 'EXFIXA',
         region: 'X2',
