@@ -239,10 +239,44 @@ describe('uploading the NASR bundle', () => {
       airports: [{ airport: 'KXAA' }, { airport: 'XB1' }],
       transitions: [],
     })
-    // Arrivals are the country's, by name.
+    // Arrivals are the country's, each with its common route and transitions.
     expect(await arrivals()).toMatchObject([
-      { procedureId: 'WXARR2', rnav: true, airports: ['XAA', 'XB1'] },
-      { procedureId: 'WXARS1', rnav: false, airports: ['QQQ'] },
+      {
+        procedureId: 'WXARR2',
+        rnav: true,
+        airports: ['XAA', 'XB1'],
+        commonRoute: [
+          { fixId: 'WXFFA', region: 'X1' },
+          { fixId: 'WXFFB', region: 'X1' },
+        ],
+        transitions: [
+          {
+            transitionId: 'QXENA',
+            fixes: [
+              { fixId: 'QXENA', region: 'X7' },
+              { fixId: 'QXMID', region: 'X7' },
+              { fixId: 'WXFFA', region: 'X1' },
+            ],
+          },
+          {
+            transitionId: 'WXR',
+            fixes: [
+              { fixId: 'WXR', region: 'X2' },
+              { fixId: 'WXFFA', region: 'X1' },
+            ],
+          },
+        ],
+      },
+      {
+        procedureId: 'WXARS1',
+        rnav: false,
+        airports: ['QQQ'],
+        commonRoute: [
+          { fixId: 'WXFFC', region: 'X1' },
+          { fixId: 'WXFFD', region: 'X1' },
+        ],
+        transitions: [],
+      },
     ])
     // A procedure creates no airport.
     expect((await payload.count({ collection: 'airports' })).totalDocs).toBe(0)
@@ -349,6 +383,22 @@ describe('uploading the NASR bundle', () => {
       ['WXONE2', true],
     ])
     expect(await arrivals()).toMatchObject([{ procedureId: 'WXARR2', airports: ['XAA'] }])
+  })
+
+  it('counts an arrival whose transition changed as changed, and stores the new one', async () => {
+    await upload({ nasr: madeUpTables() })
+    const tables = madeUpTables()
+    tables['STAR_RTE.csv'].find((row) => row.POINT === 'QXMID')!.POINT = 'QXNEW'
+    const expected = { records: counts({ changed: 1, unchanged: 1, skipped: 1 }) }
+
+    expect(filesOf(await check({ nasr: tables })).nasr!.arrivalProcedures).toEqual(expected)
+    expect(filesOf(await upload({ nasr: tables })).nasr!.arrivalProcedures).toEqual(expected)
+    const [first] = await arrivals()
+    expect(first.transitions![0].fixes!.map(({ fixId }) => fixId)).toEqual([
+      'QXENA',
+      'QXNEW',
+      'WXFFA',
+    ])
   })
 
   it('removes an airway the contiguous US no longer has', async () => {

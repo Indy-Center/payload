@@ -1,10 +1,11 @@
 import type { PayloadRequest } from 'payload'
 
 /**
- * What `GET /api/public/v1/fixes`, `/airways` and `/departure-procedures` serve: navigation data
- * from the FAA's NASR bundle, each with the cycle it was uploaded from. Contracts with apps we don't
- * deploy: they are written here, not taken from `payload-types` (payload decision 0005, ict
- * decisions 0008, 0018, 0020, 0024 and 0027).
+ * What `GET /api/public/v1/fixes`, `/airways` and `/departure-procedures` serve, with their guarded
+ * twins and the guarded-only `/api/routing/v1/arrival-procedures`: navigation data from the FAA's
+ * NASR bundle, each with the cycle it was uploaded from. Contracts with apps we don't deploy: they
+ * are written here, not taken from `payload-types` (payload decision 0005, ict decisions 0008, 0018,
+ * 0020, 0024 and 0027).
  *
  * The collections leave optional some fields the contracts don't. The upload, the only writer,
  * refuses a fix whose position it can't read and keeps none without an id, region and position. It doesn't
@@ -51,10 +52,23 @@ export type PublicDepartureProcedures = {
   }[]
 }
 
+/** Served to ICT alone: there is no public read of arrivals. */
+export type RoutingArrivalProcedures = {
+  release: Release
+  procedures: {
+    id: string
+    /** NASR's RNAV flag for the procedure. */
+    rnav: boolean
+    airports: string[]
+    commonRoute: FixRef[]
+    transitions: { id: string; fixes: FixRef[] }[]
+  }[]
+}
+
 /** The cycle of the NASR bundle a collection was last uploaded from. */
 async function releaseOf(
   req: PayloadRequest,
-  group: 'fixes' | 'airways' | 'departureProcedures',
+  group: 'fixes' | 'airways' | 'departureProcedures' | 'arrivalProcedures',
 ): Promise<Release> {
   const data = await req.payload.findGlobal({
     slug: 'adaptation-data',
@@ -158,6 +172,38 @@ export async function departureProceduresDocument(
         airport: served.airport ?? '',
         runwayTransitions: transitions(served.runwayTransitions),
       })),
+      transitions: transitions(record.transitions),
+    })),
+  }
+}
+
+/** Every arrival procedure. */
+export async function arrivalProceduresDocument(
+  req: PayloadRequest,
+): Promise<RoutingArrivalProcedures> {
+  const release = await releaseOf(req, 'arrivalProcedures')
+  const fixes = { fixId: true, region: true } as const
+  const { docs } = await req.payload.find({
+    collection: 'arrival-procedures',
+    pagination: false,
+    sort: 'procedureId',
+    select: {
+      procedureId: true,
+      rnav: true,
+      airports: true,
+      commonRoute: fixes,
+      transitions: { transitionId: true, fixes },
+    },
+    depth: 0,
+    req,
+  })
+  return {
+    release,
+    procedures: docs.map((record) => ({
+      id: record.procedureId,
+      rnav: record.rnav ?? false,
+      airports: record.airports ?? [],
+      commonRoute: fixRefs(record.commonRoute),
       transitions: transitions(record.transitions),
     })),
   }

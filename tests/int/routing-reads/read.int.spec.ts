@@ -89,7 +89,7 @@ describe('routingRead', () => {
 })
 
 describe('the guarded routing reads', () => {
-  it('are the nine ICT reads, each a GET under /routing/v1/', () => {
+  it('are the ten ICT reads, each a GET under /routing/v1/', () => {
     expect(routingEndpoints.map(({ path, method }) => ({ path, method }))).toEqual(
       ROUTING_READS.map((name) => ({ path: `/routing/v1/${name}`, method: 'get' })),
     )

@@ -4,7 +4,7 @@ import { routingAccess } from '@/routing/access'
 const readOnly = { readOnly: true }
 
 /** The fields of one fix in a list kept in route order. */
-const fixFields = (): Field[] => [
+export const fixFields = (): Field[] => [
   { name: 'fixId', label: 'Fix ID', type: 'text' },
   { name: 'region', type: 'text' },
 ]

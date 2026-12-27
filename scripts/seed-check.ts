@@ -1040,13 +1040,34 @@ async function seedDepartureProcedures(payload: Payload): Promise<MadeIn> {
   return into
 }
 
-/** Two made-up arrival procedures: one RNAV serving two airports, one with only its id. */
+/** Two made-up arrival procedures: one with every field filled, one with only its id. */
 async function seedArrivalProcedures(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
   await make(payload, into, 'arrival-procedures', 'KKKKK2', {
     procedureId: 'KKKKK2',
     rnav: true,
     airports: ['XAA', 'XBB'],
+    commonRoute: [
+      { fixId: 'IIIII', region: 'X1' },
+      { fixId: 'HHHHH', region: 'X1' },
+    ],
+    transitions: [
+      {
+        transitionId: 'JJJJJ',
+        fixes: [
+          { fixId: 'JJJJJ', region: 'X1' },
+          { fixId: 'IIIII', region: 'X1' },
+        ],
+      },
+      {
+        transitionId: 'XQX',
+        fixes: [
+          { fixId: 'XQX', region: 'X1' },
+          { fixId: 'OOOOO', region: 'X3' },
+          { fixId: 'IIIII', region: 'X1' },
+        ],
+      },
+    ],
   })
   await make(payload, into, 'arrival-procedures', 'LLLLL1', { procedureId: 'LLLLL1' })
   return into

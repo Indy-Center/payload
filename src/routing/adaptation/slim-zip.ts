@@ -1,6 +1,6 @@
 /**
  * A zip cut down to the entries named, for the browser: the FAA's NASR bundle is about 22 MB and
- * the CMS reads ten of its files, 6 MB of it. Each entry is copied as it is packed, so nothing of
+ * the CMS reads eleven of its files, 6 MB of it. Each entry is copied as it is packed, so nothing of
  * the bundle is inflated or deflated here, and the result is a zip like any other. Only the zip's
  * directory and the entries wanted are read from the file, so a large one is not loaded whole.
  *

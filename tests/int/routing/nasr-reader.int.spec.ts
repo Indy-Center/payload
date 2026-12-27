@@ -3,6 +3,7 @@ import { AREA_MARGIN_NMI } from '@/routing/adaptation/area'
 import { NOT_CDR_FILE_MESSAGE } from '@/routing/adaptation/cdrs'
 import { readNasr } from '@/routing/adaptation/nasr'
 import {
+  arrivalRoute,
   bundleOf,
   csvOf,
   CYCLE,
@@ -271,14 +272,97 @@ describe('the departure procedures kept', () => {
 })
 
 describe('the arrival procedures kept', () => {
-  it('are every one in the country, by id, RNAV flag and airports', () => {
-    // The third row repeats the first's id and is skipped.
+  const arrival = (tables: Tables, id: string) =>
+    read(tables).arrivals.kept.find((each) => each.procedureId === id)
+
+  it('are every one in the country, with their transitions and common route', () => {
+    // The third row repeats the first's id and is skipped, with its routes.
     expect(read().arrivals).toEqual({
       kept: [
-        { procedureId: 'WXARR2', rnav: true, airports: ['XAA', 'XB1'] },
-        { procedureId: 'WXARS1', rnav: false, airports: ['QQQ'] },
+        {
+          procedureId: 'WXARR2',
+          rnav: true,
+          airports: ['XAA', 'XB1'],
+          commonRoute: [
+            { fixId: 'WXFFA', region: 'X1' },
+            { fixId: 'WXFFB', region: 'X1' },
+          ],
+          transitions: [
+            {
+              transitionId: 'QXENA',
+              fixes: [
+                { fixId: 'QXENA', region: 'X7' },
+                { fixId: 'QXMID', region: 'X7' },
+                { fixId: 'WXFFA', region: 'X1' },
+              ],
+            },
+            {
+              transitionId: 'WXR',
+              fixes: [
+                // No region in the file: the navaid's, the nearer of two to the first airport.
+                { fixId: 'WXR', region: 'X2' },
+                { fixId: 'WXFFA', region: 'X1' },
+              ],
+            },
+          ],
+        },
+        {
+          procedureId: 'WXARS1',
+          rnav: false,
+          airports: ['QQQ'],
+          // The whole of its one body.
+          commonRoute: [
+            { fixId: 'WXFFC', region: 'X1' },
+            { fixId: 'WXFFD', region: 'X1' },
+          ],
+          transitions: [],
+        },
       ],
       skipped: 1,
+    })
+  })
+
+  it('have an empty common route where the bodies share nothing', () => {
+    const tables = madeUpTables()
+    tables['STAR_RTE.csv'].push(
+      ...arrivalRoute('ZZBBB.WXARS1', 'BODY', 'WXFFE-WXFFD', '', [
+        ['WXFFE', 'X2'],
+        ['WXFFD', 'X1'],
+      ]),
+    )
+    expect(arrival(tables, 'WXARS1')!.commonRoute).toEqual([])
+  })
+
+  it('tell apart two bodies of one name by their sequence', () => {
+    const tables = madeUpTables()
+    tables['STAR_RTE.csv'].push(
+      ...arrivalRoute(
+        'ZZBBB.WXARS1',
+        'BODY',
+        'WXFFC-WXFFD',
+        '',
+        [
+          ['WXFFC', 'X1'],
+          ['WXFFE', 'X2'],
+          ['WXFFD', 'X1'],
+        ],
+        2,
+      ),
+    )
+    expect(arrival(tables, 'WXARS1')!.commonRoute).toEqual([{ fixId: 'WXFFC', region: 'X1' }])
+  })
+
+  it('keep one with no route rows, with both lists empty', () => {
+    const tables = madeUpTables()
+    tables['STAR_RTE.csv'] = tables['STAR_RTE.csv'].filter(
+      (row) => row.STAR_COMPUTER_CODE !== 'ZZBBB.WXARS1',
+    )
+    expect(arrival(tables, 'WXARS1')).toEqual({
+      procedureId: 'WXARS1',
+      rnav: false,
+      airports: ['QQQ'],
+      commonRoute: [],
+      transitions: [],
     })
   })
 })
@@ -340,6 +424,7 @@ describe('a bundle refused', () => {
     ['DP_RTE.csv', 'ROUTE_PORTION_TYPE'],
     ['DP_APT.csv', 'RWY_END_ID'],
     ['STAR_BASE.csv', 'SERVED_ARPT'],
+    ['STAR_RTE.csv', 'TRANSITION_COMPUTER_CODE'],
   ])('is one whose %s has no %s column', (file, column) => {
     const tables = madeUpTables()
     const entries = Object.fromEntries(

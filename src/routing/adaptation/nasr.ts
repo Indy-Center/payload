@@ -8,8 +8,8 @@ import { NotAZip, openZip } from './zip'
 
 /**
  * The FAA's NASR CSV bundle, read for Indy Center's navigation data (ict 0024, 0027): every fix and
- * navaid, every airway of the contiguous US, the departure procedures ZID controls, the name of
- * every arrival procedure, and the CDRs departing ZID. The zip is taken as the FAA publishes it:
+ * navaid, every airway of the contiguous US, the departure procedures ZID controls, every arrival
+ * procedure, and the CDRs departing ZID. The zip is taken as the FAA publishes it:
  * the CSVs at its top level, each with a header row, read by column name (the CDRs, by `./cdrs`, in
  * column order). Everything else in it is ignored.
  */
@@ -61,7 +61,14 @@ export type ProcedureRecord = {
   transitions: Transition[]
 }
 
-export type ArrivalRecord = { procedureId: string; rnav: boolean; airports: string[] }
+export type ArrivalRecord = {
+  procedureId: string
+  rnav: boolean
+  airports: string[]
+  /** The points every body starts with, from the entry toward the airport. */
+  commonRoute: RouteFix[]
+  transitions: Transition[]
+}
 
 /** The records of one collection, and how many the bundle has that are not kept. */
 export type Kept<Item> = { kept: Item[]; skipped: number }
@@ -269,6 +276,62 @@ function commonRouteOf(bodies: readonly RouteFix[][]): RouteFix[] {
   return first.slice(first.length - length)
 }
 
+/** The longest run of points every body starts with: `commonRouteOf` turned round. */
+const commonStartOf = (bodies: readonly RouteFix[][]): RouteFix[] =>
+  commonRouteOf(bodies.map((body) => [...body].reverse())).reverse()
+
+/**
+ * The ICAO region of a point the file gives none: that of the navaid of that id nearest the airport,
+ * or of the first such navaid where the airport has no position.
+ */
+function regionFinder(
+  navaidsById: ReadonlyMap<string, readonly Candidate[]>,
+  airport: Airport | undefined,
+) {
+  return (point: string): string | null => {
+    const named = navaidsById.get(point) ?? []
+    if (!airport || !isPosition(airport)) return named[0]?.region ?? null
+    let nearest: { region: string; distance: number } | null = null
+    for (const navaid of named) {
+      if (!isPosition(navaid)) continue
+      // Only which is nearer matters, so a flat distance in degrees will do.
+      const distance = Math.hypot(
+        navaid.latitude - airport.latitude,
+        navaid.longitude - airport.longitude,
+      )
+      if (!nearest || distance < nearest.distance) nearest = { region: navaid.region, distance }
+    }
+    return nearest?.region ?? named[0]?.region ?? null
+  }
+}
+
+type RouteRow = {
+  ROUTE_PORTION_TYPE: string
+  ROUTE_NAME: string
+  /** Two bodies of an arrival can share a name. */
+  BODY_SEQ?: string
+  TRANSITION_COMPUTER_CODE: string
+  POINT_SEQ: string
+  POINT: string
+  ICAO_REGION_CODE: string
+}
+
+/** Each body and transition of a procedure's rows, with its points in order. */
+const routesOf = (rows: readonly RouteRow[], regionOf: (point: string) => string | null) =>
+  [
+    ...grouped(rows, (row) =>
+      [row.ROUTE_PORTION_TYPE, row.ROUTE_NAME, row.BODY_SEQ, row.TRANSITION_COMPUTER_CODE].join(
+        '\n',
+      ),
+    ).values(),
+  ].map((points) => ({
+    ...points[0],
+    fixes: inSequence(points).map((point): RouteFix => ({
+      fixId: point.POINT,
+      region: point.ICAO_REGION_CODE || regionOf(point.POINT),
+    })),
+  }))
+
 /**
  * The departure procedures ZID controls that are SIDs. A procedure's points come as one `BODY` for
  * each group of runways, running through the route they share, and one `TRANSITION` for each way
@@ -321,37 +384,8 @@ function proceduresOf(
     const airportIds = served.length
       ? [...new Set(served.map((each) => each.ARPT_ID))]
       : airportsServed(row)
-    const origin = airports.get(airportIds[0])
-
-    /** A point's region where the file gives none: that of the navaid nearest the first airport. */
-    const regionOf = (point: string): string | null => {
-      const named = navaidsById.get(point) ?? []
-      if (!origin || !isPosition(origin)) return named[0]?.region ?? null
-      let nearest: { region: string; distance: number } | null = null
-      for (const navaid of named) {
-        if (!isPosition(navaid)) continue
-        // Only which is nearer matters, so a flat distance in degrees will do.
-        const distance = Math.hypot(
-          navaid.latitude - origin.latitude,
-          navaid.longitude - origin.longitude,
-        )
-        if (!nearest || distance < nearest.distance) nearest = { region: navaid.region, distance }
-      }
-      return nearest?.region ?? named[0]?.region ?? null
-    }
-    const groups = [
-      ...grouped(
-        routeRows.get(code) ?? [],
-        (each) =>
-          `${each.ROUTE_PORTION_TYPE}\n${each.ROUTE_NAME}\n${each.TRANSITION_COMPUTER_CODE}`,
-      ).values(),
-    ].map((rows) => ({
-      ...rows[0],
-      fixes: inSequence(rows).map((each): RouteFix => ({
-        fixId: each.POINT,
-        region: each.ICAO_REGION_CODE || regionOf(each.POINT),
-      })),
-    }))
+    const regionOf = regionFinder(navaidsById, airports.get(airportIds[0]))
+    const groups = routesOf(routeRows.get(code) ?? [], regionOf)
     const bodies = groups.filter((group) => group.ROUTE_PORTION_TYPE === 'BODY')
     const commonRoute = commonRouteOf(bodies.map(({ fixes }) => fixes))
 
@@ -445,20 +479,60 @@ function airwaysOf(
   return { kept, skipped: total - kept.length }
 }
 
-/** Every arrival procedure in the country, by name; of two with one id the first is kept. */
-function arrivalsOf(texts: ReadonlyMap<FileName, string>): Kept<ArrivalRecord> {
-  const rows = rowsOf(texts, 'STAR_BASE.csv', ['RNAV_FLAG', 'STAR_COMPUTER_CODE', 'SERVED_ARPT'])
-  const byId = new Map<string, ArrivalRecord>()
-  for (const row of rows) {
+/**
+ * Every arrival procedure in the country; of two with one id the first is kept, with the routes of
+ * its computer code. `STAR_RTE.csv` gives a `TRANSITION` for each way in and a `BODY` for each group
+ * of runways. Only what the bodies share from their start is kept, not the runway branches after it.
+ */
+function arrivalsOf(
+  texts: ReadonlyMap<FileName, string>,
+  airports: ReadonlyMap<string, Airport>,
+  navaids: readonly Candidate[],
+): Kept<ArrivalRecord> {
+  const base = rowsOf(texts, 'STAR_BASE.csv', ['RNAV_FLAG', 'STAR_COMPUTER_CODE', 'SERVED_ARPT'])
+  const byId = new Map<string, (typeof base)[number]>()
+  for (const row of base) {
     const procedureId = afterDot(row.STAR_COMPUTER_CODE)
-    if (!procedureId || byId.has(procedureId)) continue
-    byId.set(procedureId, {
+    if (procedureId && !byId.has(procedureId)) byId.set(procedureId, row)
+  }
+
+  const routeRows = grouped(
+    rowsOf(texts, 'STAR_RTE.csv', [
+      'STAR_COMPUTER_CODE',
+      'ROUTE_PORTION_TYPE',
+      'ROUTE_NAME',
+      'BODY_SEQ',
+      'TRANSITION_COMPUTER_CODE',
+      'POINT_SEQ',
+      'POINT',
+      'ICAO_REGION_CODE',
+    ]),
+    (row) => row.STAR_COMPUTER_CODE,
+  )
+  const navaidsById = grouped(navaids, ({ fixId }) => fixId)
+
+  const kept = [...byId].map(([procedureId, row]): ArrivalRecord => {
+    const served = airportsServed(row)
+    const routes = routesOf(
+      routeRows.get(row.STAR_COMPUTER_CODE) ?? [],
+      regionFinder(navaidsById, airports.get(served[0])),
+    )
+    return {
       procedureId,
       rnav: row.RNAV_FLAG === 'Y',
-      airports: airportsServed(row),
-    })
-  }
-  return { kept: [...byId.values()], skipped: rows.length - byId.size }
+      airports: served,
+      commonRoute: commonStartOf(
+        routes.filter((route) => route.ROUTE_PORTION_TYPE === 'BODY').map(({ fixes }) => fixes),
+      ),
+      transitions: routes
+        .filter((route) => route.ROUTE_PORTION_TYPE === 'TRANSITION')
+        .map(({ TRANSITION_COMPUTER_CODE: transition, fixes }) => ({
+          transitionId: beforeDot(transition),
+          fixes,
+        })),
+    }
+  })
+  return { kept, skipped: base.length - kept.length }
 }
 
 /** Reads the bundle. */
@@ -492,13 +566,14 @@ function* stagesOf(bundle: Uint8Array): Generator<string, NasrFile> {
   yield 'fixes and navaids'
   const { cycle, total, candidates, navaids, regionOfState } = candidatesOf(texts)
   yield 'departure procedures'
-  const procedures = proceduresOf(texts, airportsOf(texts), navaids)
+  const airports = airportsOf(texts)
+  const procedures = proceduresOf(texts, airports, navaids)
   yield `which of ${candidates.length} fixes are in the area`
   const fixes = fixesOf(candidates, total, boundary)
   yield 'airways'
   const airways = airwaysOf(texts, regionOfState)
   yield 'arrivals'
-  const arrivals = arrivalsOf(texts)
+  const arrivals = arrivalsOf(texts, airports, navaids)
   yield 'CDRs'
   const cdrs = cdrsOf(texts.get('CDR.csv')!)
   if (cdrs.cdrs.length === 0) throw new NotThatFile(NOTHING_FOR_CENTER)

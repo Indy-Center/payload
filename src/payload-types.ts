@@ -1318,6 +1318,32 @@ export interface ArrivalProcedure {
    * The airports it serves, as the FAA lists them.
    */
   airports?: string[] | null;
+  /**
+   * The fixes every arrival flies before the runways part, in route order.
+   */
+  commonRoute?:
+    | {
+        fixId?: string | null;
+        region?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * From where the arrival starts to the common route.
+   */
+  transitions?:
+    | {
+        transitionId?: string | null;
+        fixes?:
+          | {
+              fixId?: string | null;
+              region?: string | null;
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2309,6 +2335,26 @@ export interface ArrivalProceduresSelect<T extends boolean = true> {
   procedureId?: T;
   rnav?: T;
   airports?: T;
+  commonRoute?:
+    | T
+    | {
+        fixId?: T;
+        region?: T;
+        id?: T;
+      };
+  transitions?:
+    | T
+    | {
+        transitionId?: T;
+        fixes?:
+          | T
+          | {
+              fixId?: T;
+              region?: T;
+              id?: T;
+            };
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }
