@@ -56,7 +56,7 @@ export const markEdited = ({ data, originalDoc, operation, context, counts }: Ar
 /** How many routes match, each counted once however many of its fields point at the record. */
 export const routesUsing = async (req: PayloadRequest, where: Where): Promise<number> => {
   const found = await req.payload.find({
-    collection: 'routes',
+    collection: 'adars',
     where,
     depth: 0,
     pagination: false,

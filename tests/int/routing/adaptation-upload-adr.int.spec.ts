@@ -298,7 +298,7 @@ describe('uploading ADR.xml', () => {
     }
 
     const routes = async () =>
-      (await payload.find({ collection: 'routes', sort: 'adarId', depth: 0 })).docs
+      (await payload.find({ collection: 'adars', sort: 'adarId', depth: 0 })).docs
     const before = await routes()
     expect(before).toHaveLength(3)
     await upload({ adr: texts['adr-second.xml'] })
@@ -437,6 +437,6 @@ describe('refusals of ADR.xml', () => {
       "Record MADEUP1 names aircraft class NATZ, which the CMS doesn't have and that ACCriteria.xml doesn't define.",
       'Record MADEUP2 names no airport.',
     ])
-    expect((await payload.count({ collection: 'routes' })).totalDocs).toBe(0)
+    expect((await payload.count({ collection: 'adars' })).totalDocs).toBe(0)
   })
 })

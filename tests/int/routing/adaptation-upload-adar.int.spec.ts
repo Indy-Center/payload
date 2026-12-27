@@ -81,7 +81,7 @@ const everything = {
 
 async function routes() {
   const { docs } = await payload.find({
-    collection: 'routes',
+    collection: 'adars',
     sort: 'adarId',
     depth: 1,
     pagination: false,
@@ -202,14 +202,14 @@ describe('uploading ADAR.xml', () => {
     const kind = stored.find((each) => each.code === 'KIND')!
     // A person's own notes, and edits to the two routes the next file changes and drops.
     await payload.update({
-      collection: 'routes',
+      collection: 'adars',
       id: kept.id,
       data: { adminComment: 'Keep this note.', order: 9 },
     })
     const dropped = await routeNamed('TSTB')
-    await payload.update({ collection: 'routes', id: dropped.id, data: { order: 8 } })
+    await payload.update({ collection: 'adars', id: dropped.id, data: { order: 8 } })
     const manual = await payload.create({
-      collection: 'routes',
+      collection: 'adars',
       data: {
         source: 'manual',
         routeString: '..MANUAL.',
@@ -257,7 +257,7 @@ describe('uploading ADAR.xml', () => {
     expect(changed.navRequirements).toMatchObject([{ criteria: 'rnav-arrival', priority: 3 }])
     expect((await routeNamed('TSTD')).editedSinceUpload).toBe(false)
     // The manual route, and every airport and class, are left.
-    expect(await payload.findByID({ collection: 'routes', id: manual.id })).toMatchObject({
+    expect(await payload.findByID({ collection: 'adars', id: manual.id })).toMatchObject({
       routeString: '..MANUAL.',
       source: 'manual',
     })
@@ -270,8 +270,8 @@ describe('uploading ADAR.xml', () => {
   it('writes a route the file leaves as it is only to clear its mark', async () => {
     await upload(everything)
     const route = await routeNamed('TSTC')
-    await payload.update({ collection: 'routes', id: route.id, data: { order: 20 } })
-    await payload.update({ collection: 'routes', id: route.id, data: { order: 7 } })
+    await payload.update({ collection: 'adars', id: route.id, data: { order: 20 } })
+    await payload.update({ collection: 'adars', id: route.id, data: { order: 7 } })
     expect((await routeNamed('TSTC')).editedSinceUpload).toBe(true)
 
     const uploaded = await upload({ adar: 'adar-second.xml' })

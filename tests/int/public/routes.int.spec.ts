@@ -27,7 +27,7 @@ const read = (query = '') => readPublic(payload, `/public/v1/routes${query}`)
 
 const make = (extra: Record<string, unknown> = {}) =>
   payload.create({
-    collection: 'routes',
+    collection: 'adars',
     data: {
       routeString: 'AAA.BBB.CCC',
       departures: [kxaa],

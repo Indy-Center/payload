@@ -205,7 +205,7 @@ describe('checking and uploading IERRCriteria.xml', () => {
       expect(response.body.files.ierrcriteria.records.added).toHaveLength(3)
     }
     expect(await stored()).toHaveLength(3)
-    expect((await payload.count({ collection: 'routes' })).totalDocs).toBe(3)
+    expect((await payload.count({ collection: 'adars' })).totalDocs).toBe(3)
   })
 })
 

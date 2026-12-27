@@ -311,7 +311,7 @@ describe('uploading codedswap_db.csv', () => {
       'airports',
       'aircraft-classes',
       'nav-criteria',
-      'routes',
+      'adars',
       'adrs',
       'departure-procedures',
       'airways',

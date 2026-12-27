@@ -1,5 +1,5 @@
 import { ValidationError, type PayloadRequest } from 'payload'
-import type { Route } from '@/payload-types'
+import type { Adar } from '@/payload-types'
 import { ADAPTATION_UPLOAD, sameValue } from '@/routing/edited-since-upload'
 import {
   NO_ROUTES_MESSAGE,
@@ -187,7 +187,7 @@ function valuesOf(record: AdarRecord, airports: Identifiers, classes: Identifier
 }
 
 /** Whether a stored route already holds these values (the order of its relationships is not one). */
-function sameRoute(stored: Route, wanted: ReturnType<typeof valuesOf>) {
+function sameRoute(stored: Adar, wanted: ReturnType<typeof valuesOf>) {
   const sortedNav = (
     rows: readonly { criteria?: string | null; priority?: number | null }[] | null | undefined,
   ) =>
@@ -221,7 +221,7 @@ export async function writeRoutes(
   const classes = await classesNamed(req, file.records)
 
   const routes = await req.payload.find({
-    collection: 'routes',
+    collection: 'adars',
     where: { source: { equals: 'adar' } },
     pagination: false,
     ...as,
@@ -253,7 +253,7 @@ export async function writeRoutes(
       added.push(record.adarId)
       if (!dryRun) {
         await req.payload.create({
-          collection: 'routes',
+          collection: 'adars',
           data: { ...wanted, source: 'adar', adarId: record.adarId, editedSinceUpload: false },
           ...as,
         })
@@ -268,7 +268,7 @@ export async function writeRoutes(
     }
     if (!dryRun && (!same || existing.editedSinceUpload)) {
       await req.payload.update({
-        collection: 'routes',
+        collection: 'adars',
         id: existing.id,
         data: { ...wanted, editedSinceUpload: false },
         ...as,
@@ -280,7 +280,7 @@ export async function writeRoutes(
   for (const [adarId, route] of byAdarId) {
     removed.push(adarId)
     if (route.editedSinceUpload) byHand(adarId, route.routeString)
-    if (!dryRun) await req.payload.delete({ collection: 'routes', id: route.id, ...as })
+    if (!dryRun) await req.payload.delete({ collection: 'adars', id: route.id, ...as })
   }
 
   return { records, airportsCreated: created }

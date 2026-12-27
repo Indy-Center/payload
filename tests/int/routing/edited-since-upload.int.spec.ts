@@ -29,7 +29,7 @@ beforeEach(async () => {
 
 /** An `adar` route, made the way an upload makes one. */
 const createRoute = (data: Record<string, unknown>, context: Record<string, unknown> = {}) =>
-  payload.create({ collection: 'routes', data: data as never, context })
+  payload.create({ collection: 'adars', data: data as never, context })
 
 const adarRoute = (source: 'adar' | 'manual' = 'adar') =>
   createRoute(
@@ -46,7 +46,7 @@ const adarRoute = (source: 'adar' | 'manual' = 'adar') =>
     { [ADAPTATION_UPLOAD]: true },
   )
 
-const edited = async (collection: 'routes' | 'airports' | 'aircraft-classes', id: string) =>
+const edited = async (collection: 'adars' | 'airports' | 'aircraft-classes', id: string) =>
   (await payload.findByID({ collection, id, depth: 0 })).editedSinceUpload
 
 describe('a route edited since an upload', () => {
@@ -56,8 +56,8 @@ describe('a route edited since an upload', () => {
 
   it('is marked by an edit to a field other than the admin comment', async () => {
     const made = await adarRoute()
-    await payload.update({ collection: 'routes', id: made.id, data: { order: 3 }, ...as() })
-    expect(await edited('routes', made.id)).toBe(true)
+    await payload.update({ collection: 'adars', id: made.id, data: { order: 3 }, ...as() })
+    expect(await edited('adars', made.id)).toBe(true)
   })
 
   it('is marked by a change to its airports, classes or requirements', async () => {
@@ -67,51 +67,51 @@ describe('a route edited since an upload', () => {
       { navRequirements: [{ criteria: 'rnav-arrival' as const }] },
     ]) {
       const made = await adarRoute()
-      await payload.update({ collection: 'routes', id: made.id, data, ...as() })
-      expect(await edited('routes', made.id)).toBe(true)
-      await payload.delete({ collection: 'routes', id: made.id })
+      await payload.update({ collection: 'adars', id: made.id, data, ...as() })
+      expect(await edited('adars', made.id)).toBe(true)
+      await payload.delete({ collection: 'adars', id: made.id })
     }
   })
 
   it('is not marked by an edit to the admin comment alone', async () => {
     const made = await adarRoute()
     await payload.update({
-      collection: 'routes',
+      collection: 'adars',
       id: made.id,
       data: { adminComment: 'Example note' },
       ...as(),
     })
-    expect(await edited('routes', made.id)).toBe(false)
+    expect(await edited('adars', made.id)).toBe(false)
   })
 
   it('is not marked by a save that sends every field back unchanged', async () => {
     const made = await adarRoute()
-    const read = await payload.findByID({ collection: 'routes', id: made.id, depth: 0 })
+    const read = await payload.findByID({ collection: 'adars', id: made.id, depth: 0 })
     await payload.update({
-      collection: 'routes',
+      collection: 'adars',
       id: made.id,
       data: { ...read, adminComment: 'Example note' },
       ...as(),
     })
-    expect(await edited('routes', made.id)).toBe(false)
+    expect(await edited('adars', made.id)).toBe(false)
   })
 
   it('is not marked by a save carrying the upload flag', async () => {
     const made = await adarRoute()
     await payload.update({
-      collection: 'routes',
+      collection: 'adars',
       id: made.id,
       data: { order: 3 },
       context: { [ADAPTATION_UPLOAD]: true },
       ...as(),
     })
-    expect(await edited('routes', made.id)).toBe(false)
+    expect(await edited('adars', made.id)).toBe(false)
   })
 
   it('is not marked when it is a manual route', async () => {
     const made = await adarRoute('manual')
-    await payload.update({ collection: 'routes', id: made.id, data: { order: 3 }, ...as() })
-    expect(await edited('routes', made.id)).toBe(false)
+    await payload.update({ collection: 'adars', id: made.id, data: { order: 3 }, ...as() })
+    expect(await edited('adars', made.id)).toBe(false)
   })
 })
 
@@ -258,8 +258,8 @@ describe('deleting an airport or class that routes use', () => {
 
   it('lets an airport go once its routes no longer use it', async () => {
     await useBoth()
-    const { docs } = await payload.find({ collection: 'routes', depth: 0 })
-    for (const doc of docs) await payload.delete({ collection: 'routes', id: doc.id })
+    const { docs } = await payload.find({ collection: 'adars', depth: 0 })
+    for (const doc of docs) await payload.delete({ collection: 'adars', id: doc.id })
     await payload.delete({ collection: 'airports', id: from, ...as() })
     await payload.delete({ collection: 'aircraft-classes', id: jets, ...as() })
   })
