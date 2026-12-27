@@ -32,7 +32,7 @@ describe('a bundle cut down', () => {
   it('reads as the whole bundle does', async () => {
     const bundle = bundleOf(madeUpTables())
 
-    expect(readNasr(await slim(bundle), new Set())).toEqual(readNasr(bundle, new Set()))
+    expect(readNasr(await slim(bundle))).toEqual(readNasr(bundle))
   })
 
   it('holds the files the CMS reads and nothing else', async () => {

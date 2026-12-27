@@ -2,13 +2,14 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Payload } from 'payload'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/payload-types'
 import {
   NOT_ALLOWED_MESSAGE,
   type AdaptationReport,
   type RecordReport,
 } from '@/routing/adaptation/form'
+import { fixInserts } from '@/routing/adaptation/navigation-upload'
 import { callEndpoint, resetDatabase, testPayload } from '../courseware/helpers'
 import { bundleOf, CYCLE, madeUpTables, withProcedureRenamed, type Tables } from './nasr-bundle'
 
@@ -87,17 +88,20 @@ const cdrCodes = async () =>
     ({ code }) => code,
   )
 
-/** The fixes the made-up bundle keeps with no ADR stored. */
+/** The fixes the made-up bundle keeps. */
 const KEPT = [
   'WXFFA X1',
+  'WXFFA X2',
   'WXFFB X1',
   'WXFFC X1',
+  'WXFFD X1',
   'WXFFE X2',
   'WXN X2',
   'WXR X1',
   'WXR X2',
   'WXT X1',
   'WXV X1',
+  'ZZTTT X2',
 ]
 
 /** `adr-first.xml` with the classes it needs. */
@@ -132,8 +136,10 @@ describe('uploading the NASR bundle', () => {
   const firstReport = {
     nasr: {
       release: { version: null, date: CYCLE },
-      fixes: { records: counts({ added: 9, skipped: 10 }) },
-      airways: { records: records({ added: 1, skipped: 3 }) },
+      // Skipped: one with no position, one with no region, a second WXV in X1, and four navaids of
+      // kinds or states the reader doesn't take.
+      fixes: { records: counts({ added: 12, skipped: 7 }) },
+      airways: { records: records({ added: 3, skipped: 1 }) },
       departureProcedures: { records: records({ added: 3, skipped: 2 }) },
       arrivalProcedures: { records: counts({ added: 2, skipped: 1 }) },
       cdrs: { records: records({ added: 2, skipped: 1 }) },
@@ -166,7 +172,13 @@ describe('uploading the NASR bundle', () => {
       longitude: 20.5,
       inArea: true,
     })
-    expect((await fixes()).find(({ fixId }) => fixId === 'WXFFE')).toMatchObject({ inArea: false })
+    // Far outside the boundary, and named by nothing.
+    expect((await fixes()).find(({ fixId }) => fixId === 'ZZTTT')).toMatchObject({
+      region: 'X2',
+      latitude: 31,
+      longitude: 41,
+      inArea: false,
+    })
     expect(await airways()).toMatchObject([
       {
         airwayId: 'WX901',
@@ -174,6 +186,21 @@ describe('uploading the NASR bundle', () => {
           { fixId: 'WXFFA', region: 'X1' },
           { fixId: 'WXV', region: 'X1' },
           { fixId: 'ZZFAR', region: 'X2' },
+        ],
+      },
+      // Neither has a fix in the area.
+      {
+        airwayId: 'WX902',
+        fixes: [
+          { fixId: 'ZZFAR', region: 'X2' },
+          { fixId: 'ZZFAS', region: 'X2' },
+        ],
+      },
+      {
+        airwayId: 'WX903',
+        fixes: [
+          { fixId: 'WXFFA', region: 'X2' },
+          { fixId: 'ZZFAS', region: 'X2' },
         ],
       },
     ])
@@ -212,10 +239,44 @@ describe('uploading the NASR bundle', () => {
       airports: [{ airport: 'KXAA' }, { airport: 'XB1' }],
       transitions: [],
     })
-    // Arrivals are the country's, by name.
+    // Arrivals are the country's, each with its common route and transitions.
     expect(await arrivals()).toMatchObject([
-      { procedureId: 'WXARR2', rnav: true, airports: ['XAA', 'XB1'] },
-      { procedureId: 'WXARS1', rnav: false, airports: ['QQQ'] },
+      {
+        procedureId: 'WXARR2',
+        rnav: true,
+        airports: ['XAA', 'XB1'],
+        commonRoute: [
+          { fixId: 'WXFFA', region: 'X1' },
+          { fixId: 'WXFFB', region: 'X1' },
+        ],
+        transitions: [
+          {
+            transitionId: 'QXENA',
+            fixes: [
+              { fixId: 'QXENA', region: 'X7' },
+              { fixId: 'QXMID', region: 'X7' },
+              { fixId: 'WXFFA', region: 'X1' },
+            ],
+          },
+          {
+            transitionId: 'WXR',
+            fixes: [
+              { fixId: 'WXR', region: 'X2' },
+              { fixId: 'WXFFA', region: 'X1' },
+            ],
+          },
+        ],
+      },
+      {
+        procedureId: 'WXARS1',
+        rnav: false,
+        airports: ['QQQ'],
+        commonRoute: [
+          { fixId: 'WXFFC', region: 'X1' },
+          { fixId: 'WXFFD', region: 'X1' },
+        ],
+        transitions: [],
+      },
     ])
     // A procedure creates no airport.
     expect((await payload.count({ collection: 'airports' })).totalDocs).toBe(0)
@@ -246,8 +307,8 @@ describe('uploading the NASR bundle', () => {
     expect(filesOf(await upload({ nasr: madeUpTables() }))).toEqual({
       nasr: {
         release: { version: null, date: CYCLE },
-        fixes: { records: counts({ unchanged: 9, skipped: 10 }) },
-        airways: { records: records({ unchanged: 1, skipped: 3 }) },
+        fixes: { records: counts({ unchanged: 12, skipped: 7 }) },
+        airways: { records: records({ unchanged: 3, skipped: 1 }) },
         departureProcedures: { records: records({ unchanged: 3, skipped: 2 }) },
         arrivalProcedures: { records: counts({ unchanged: 2, skipped: 1 }) },
         cdrs: { records: records({ unchanged: 2, skipped: 1 }) },
@@ -285,19 +346,21 @@ describe('uploading the NASR bundle', () => {
     await upload({ nasr: madeUpTables() })
     const before = await fixes()
 
-    // WXFFB leaves the bundle, WXFFC moves, WXFFD comes into the margin; an arrival goes and one
-    // changes; the single-body procedure turns RNAV and the vectored one leaves ZID.
+    // WXFFB leaves the bundle, WXFFC moves, WXFFD comes into the margin and WXFFZ gains a latitude;
+    // an arrival goes and one changes; the single-body procedure turns RNAV and the vectored one
+    // leaves ZID.
     const tables = madeUpTables()
     tables['FIX_BASE.csv'] = tables['FIX_BASE.csv'].filter((row) => row.FIX_ID !== 'WXFFB')
     tables['FIX_BASE.csv'].find((row) => row.FIX_ID === 'WXFFC')!.LONG_DECIMAL = 21.25
     tables['FIX_BASE.csv'].find((row) => row.FIX_ID === 'WXFFD')!.LAT_DECIMAL = 12.5
+    tables['FIX_BASE.csv'].find((row) => row.FIX_ID === 'WXFFZ')!.LAT_DECIMAL = 50
     tables['STAR_BASE.csv'] = tables['STAR_BASE.csv'].slice(0, 1)
     tables['STAR_BASE.csv'][0].SERVED_ARPT = 'XAA'
     tables['DP_BASE.csv'][1].RNAV_FLAG = 'Y'
     tables['DP_BASE.csv'][2].ARTCC = 'ZXX'
     const expected = {
-      fixes: { records: counts({ added: 1, changed: 1, unchanged: 7, removed: 1, skipped: 9 }) },
-      airways: { records: records({ unchanged: 1, skipped: 3 }) },
+      fixes: { records: counts({ added: 1, changed: 2, unchanged: 9, removed: 1, skipped: 6 }) },
+      airways: { records: records({ unchanged: 3, skipped: 1 }) },
       departureProcedures: {
         records: records({ changed: ['WXONE2'], unchanged: 1, removed: ['WXVEC3'], skipped: 3 }),
       },
@@ -309,8 +372,9 @@ describe('uploading the NASR bundle', () => {
 
     expect(filesOf(await upload({ nasr: tables })).nasr).toMatchObject(expected)
     expect(await fixNames()).toEqual(
-      [...KEPT.filter((name) => name !== 'WXFFB X1'), 'WXFFD X1'].sort(),
+      [...KEPT.filter((name) => name !== 'WXFFB X1'), 'WXFFZ X2'].sort(),
     )
+    expect((await fixes()).find(({ fixId }) => fixId === 'WXFFD')).toMatchObject({ inArea: true })
     const moved = (await fixes()).find(({ fixId }) => fixId === 'WXFFC')!
     expect(moved.longitude).toBe(21.25)
     expect(moved.id).toBe(before.find(({ fixId }) => fixId === 'WXFFC')!.id)
@@ -321,18 +385,34 @@ describe('uploading the NASR bundle', () => {
     expect(await arrivals()).toMatchObject([{ procedureId: 'WXARR2', airports: ['XAA'] }])
   })
 
-  it('removes an airway whose fixes are no longer kept', async () => {
+  it('counts an arrival whose transition changed as changed, and stores the new one', async () => {
     await upload({ nasr: madeUpTables() })
     const tables = madeUpTables()
-    // WX901 keeps only the point that isn't a kept fix; Hawaii's WX901 goes with the rest.
+    tables['STAR_RTE.csv'].find((row) => row.POINT === 'QXMID')!.POINT = 'QXNEW'
+    const expected = { records: counts({ changed: 1, unchanged: 1, skipped: 1 }) }
+
+    expect(filesOf(await check({ nasr: tables })).nasr!.arrivalProcedures).toEqual(expected)
+    expect(filesOf(await upload({ nasr: tables })).nasr!.arrivalProcedures).toEqual(expected)
+    const [first] = await arrivals()
+    expect(first.transitions![0].fixes!.map(({ fixId }) => fixId)).toEqual([
+      'QXENA',
+      'QXNEW',
+      'WXFFA',
+    ])
+  })
+
+  it('removes an airway the contiguous US no longer has', async () => {
+    await upload({ nasr: madeUpTables() })
+    const tables = madeUpTables()
+    // Hawaii's WX901 stays.
     tables['AWY_SEG_ALT.csv'] = tables['AWY_SEG_ALT.csv'].filter(
-      (row) => row.AWY_ID !== 'WX901' || row.FROM_POINT === 'ZZFAR',
+      (row) => row.AWY_ID !== 'WX901' || row.AWY_LOCATION === 'H',
     )
 
     expect(filesOf(await upload({ nasr: tables })).nasr!.airways.records).toEqual(
-      records({ removed: ['WX901'], skipped: 3 }),
+      records({ unchanged: 2, removed: ['WX901'], skipped: 1 }),
     )
-    expect(await airways()).toEqual([])
+    expect((await airways()).map(({ airwayId }) => airwayId)).toEqual(['WX902', 'WX903'])
   })
 
   it('replaces the rows the ERAM files left', async () => {
@@ -362,8 +442,8 @@ describe('uploading the NASR bundle', () => {
     })
 
     expect(filesOf(await upload({ nasr: madeUpTables() })).nasr).toMatchObject({
-      fixes: { records: counts({ added: 8, changed: 1, removed: 1, skipped: 10 }) },
-      airways: { records: records({ added: 1, removed: ['WXLOC1'], skipped: 3 }) },
+      fixes: { records: counts({ added: 11, changed: 1, removed: 1, skipped: 7 }) },
+      airways: { records: records({ added: 3, removed: ['WXLOC1'], skipped: 1 }) },
       departureProcedures: {
         records: records({ added: 2, changed: ['WXVEC3'], removed: ['WXLOC7'], skipped: 2 }),
       },
@@ -373,30 +453,83 @@ describe('uploading the NASR bundle', () => {
     expect(fix).toMatchObject({ fixId: 'WXFFA', latitude: 11, longitude: 21 })
     const procedure = (await procedures()).find(({ id }) => id === renumbered.id)!
     expect(procedure.commonRoute).toEqual([])
-    expect((await airways()).map(({ airwayId }) => airwayId)).toEqual(['WX901'])
+    expect((await airways()).map(({ airwayId }) => airwayId)).toEqual(['WX901', 'WX902', 'WX903'])
   })
 })
 
-describe('a fix outside the area that an ADR names', () => {
-  it('is kept where the ADR is stored, as a transition fix or a line’s', async () => {
-    await upload(adrFiles())
-
-    const { nasr } = filesOf(await upload({ nasr: madeUpTables() }))
-    expect(nasr!.fixes.records).toEqual(counts({ added: 10, skipped: 9 }))
-    expect((await fixes()).find(({ fixId }) => fixId === 'ZZTTT')).toMatchObject({
-      region: 'X2',
-      inArea: false,
-    })
+describe('new fixes, written in batches', () => {
+  const { batchSize } = fixInserts
+  /** The rows of each batch the fixes' table is given. */
+  const batches = () => {
+    const insert = vi.spyOn(payload.db as unknown as { insert: () => unknown }, 'insert')
+    return () =>
+      (insert.mock.calls as unknown as [{ tableName: string; values: unknown[] }][]).flatMap(
+        ([{ tableName, values }]) => (tableName === 'fixes' ? [values.length] : []),
+      )
+  }
+  afterEach(() => {
+    fixInserts.batchSize = batchSize
+    vi.restoreAllMocks()
   })
 
-  it('is kept where the ADR comes in the same upload, and dropped once no ADR names it', async () => {
-    await upload({ ...adrFiles(), nasr: madeUpTables() })
-    expect(await fixNames()).toContain('ZZTTT X2')
+  it('are all stored, each whole, and the same bundle again changes nothing', async () => {
+    fixInserts.batchSize = 5
+    const sizes = batches()
+    const { nasr } = filesOf(await upload({ nasr: madeUpTables() }))
 
-    const adr = texts['adr-first.xml'].replaceAll('ZZTTT', 'ZZNOT')
-    const { nasr } = filesOf(await upload({ ...adrFiles(), adr, nasr: madeUpTables() }))
-    expect(nasr!.fixes.records).toEqual(counts({ unchanged: 9, removed: 1, skipped: 10 }))
-    expect(await fixNames()).toEqual(KEPT)
+    expect(nasr!.fixes.records).toEqual(counts({ added: 12, skipped: 7 }))
+    expect(sizes()).toEqual([5, 5, 2])
+    const stored = await fixes()
+    expect(
+      stored.map(({ fixId, region, kind, name, latitude, longitude, inArea }) =>
+        [fixId, region, kind, name, latitude, longitude, inArea].join(' '),
+      ),
+    ).toEqual([
+      'WXFFA X1 WAYPOINT WXFFA 11 21 true',
+      'WXFFA X2 WAYPOINT WXFFA 40 50 false',
+      'WXFFB X1 WAYPOINT WXFFB 11 22.5 true',
+      'WXFFC X1 WAYPOINT WXFFC 12.982678 21 true',
+      'WXFFD X1 WAYPOINT WXFFD 13.015989 21 false',
+      'WXFFE X2 WAYPOINT WXFFE 30 40 false',
+      'WXN X2 NDB WEXNORTH 11.5 21.5 true',
+      'WXR X1 VOR WEXRIDGE WEST -30 -40 false',
+      'WXR X2 VOR WEXRIDGE 30.5 40.5 false',
+      'WXT X1 TACAN WEXTOWN 10.2 20.2 true',
+      'WXV X1 VOR WEXVILLE 10.5 20.5 true',
+      'ZZTTT X2 WAYPOINT ZZTTT 31 41 false',
+    ])
+    // Lists fall back on when a record was created, so no two may share it.
+    expect(new Set(stored.map(({ createdAt }) => createdAt)).size).toBe(12)
+
+    const again = filesOf(await upload({ nasr: madeUpTables() }))
+    expect(again.nasr!.fixes.records).toEqual(counts({ unchanged: 12, skipped: 7 }))
+    expect(await fixes()).toEqual(stored)
+  })
+
+  it('are not written by a check, which reports the same', async () => {
+    fixInserts.batchSize = 5
+    const sizes = batches()
+
+    const { nasr } = filesOf(await check({ nasr: madeUpTables() }))
+    expect(nasr!.fixes.records).toEqual(counts({ added: 12, skipped: 7 }))
+    expect(sizes()).toEqual([])
+    expect(await fixes()).toEqual([])
+  })
+
+  it('go with the rest of the upload when a later batch fails', async () => {
+    fixInserts.batchSize = 5
+    const db = payload.db as unknown as { insert: (args: { tableName: string }) => unknown }
+    const insert = db.insert
+    let batch = 0
+    vi.spyOn(db, 'insert').mockImplementation(function (this: unknown, args) {
+      if (args.tableName === 'fixes' && ++batch === 3) throw new Error('The third batch failed.')
+      return insert.call(this, args)
+    })
+
+    await expect(upload({ nasr: madeUpTables() })).rejects.toThrow('The third batch failed.')
+    expect(batch).toBe(3)
+    expect(await fixes()).toEqual([])
+    expect(await airways()).toEqual([])
   })
 })
 
@@ -526,15 +659,18 @@ describe('a bundle refused', () => {
     noProcedure['DP_BASE.csv'] = noProcedure['DP_BASE.csv'].slice(3)
     await refused({ nasr: noProcedure }, [NOTHING])
 
+    // Every row is there, and none has a position.
     const noFix = madeUpTables()
-    noFix['FIX_BASE.csv'] = []
+    for (const file of ['FIX_BASE.csv', 'NAV_BASE.csv'] as const) {
+      noFix[file] = noFix[file].map((row) => ({ ...row, LAT_DECIMAL: '', LONG_DECIMAL: '' }))
+    }
     await refused({ nasr: noFix }, [NOTHING])
   })
 
   it('is one with a kept fix whose position can’t be read, naming each', async () => {
     const tables = madeUpTables()
     tables['FIX_BASE.csv'].find((row) => row.FIX_ID === 'WXFFE')!.LAT_DECIMAL = 'north'
-    tables['NAV_BASE.csv'].find((row) => row.NAV_ID === 'WXT')!.LONG_DECIMAL = ''
+    tables['NAV_BASE.csv'].find((row) => row.NAV_ID === 'WXT')!.LONG_DECIMAL = 'east'
 
     await refused({ nasr: tables }, [
       "Fix WXFFE has a position the CMS can't read.",

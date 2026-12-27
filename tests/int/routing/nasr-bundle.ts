@@ -70,6 +70,18 @@ const COLUMNS = {
   ],
   'DP_APT.csv': ['EFF_DATE', 'DP_COMPUTER_CODE', 'BODY_NAME', 'ARPT_ID', 'RWY_END_ID'],
   'STAR_BASE.csv': ['EFF_DATE', 'ARRIVAL_NAME', 'RNAV_FLAG', 'STAR_COMPUTER_CODE', 'SERVED_ARPT'],
+  'STAR_RTE.csv': [
+    'EFF_DATE',
+    'STAR_COMPUTER_CODE',
+    'ARTCC',
+    'ROUTE_PORTION_TYPE',
+    'ROUTE_NAME',
+    'BODY_SEQ',
+    'TRANSITION_COMPUTER_CODE',
+    'POINT_SEQ',
+    'POINT',
+    'ICAO_REGION_CODE',
+  ],
   // The CDR file's columns in its own order, which is how it is read, and the bundle's `Length`.
   'CDR.csv': [
     'RCode',
@@ -155,6 +167,26 @@ const route = (
     DP_COMPUTER_CODE: code,
     ROUTE_PORTION_TYPE: portion,
     ROUTE_NAME: name,
+    TRANSITION_COMPUTER_CODE: transition,
+    POINT_SEQ: (index + 1) * 10,
+    POINT,
+    ICAO_REGION_CODE: region,
+  }))
+
+/** The points of one body or transition of an arrival, from the entry toward the airport. */
+export const arrivalRoute = (
+  code: string,
+  portion: 'BODY' | 'TRANSITION',
+  name: string,
+  transition: string,
+  points: [string, string][],
+  bodySequence = 1,
+): Row[] =>
+  points.map(([POINT, region], index) => ({
+    STAR_COMPUTER_CODE: code,
+    ROUTE_PORTION_TYPE: portion,
+    ROUTE_NAME: name,
+    BODY_SEQ: bodySequence,
     TRANSITION_COMPUTER_CODE: transition,
     POINT_SEQ: (index + 1) * 10,
     POINT,
@@ -282,6 +314,41 @@ export function madeUpTables(): Tables {
       arrival('ZZARR.WXARR2', 'Y', 'XAA XB1'),
       arrival('ZZBBB.WXARS1', 'N', 'QQQ'),
       arrival('ZZCCC.WXARR2', 'N', 'XAA'),
+    ],
+    'STAR_RTE.csv': [
+      // Two bodies that share their first two points, then part.
+      ...arrivalRoute('ZZARR.WXARR2', 'BODY', 'WXFFA-WXFFE', '', [
+        ['WXFFA', 'X1'],
+        ['WXFFB', 'X1'],
+        ['WXFFE', 'X2'],
+      ]),
+      ...arrivalRoute('ZZARR.WXARR2', 'BODY', 'WXFFA-WXFFC', '', [
+        ['WXFFA', 'X1'],
+        ['WXFFB', 'X1'],
+        ['WXFFC', 'X1'],
+      ]),
+      // QXENA and QXMID are no fix of the bundle; the rows are out of order.
+      ...arrivalRoute('ZZARR.WXARR2', 'TRANSITION', 'QXENA TRANSITION', 'QXENA.WXARR2', [
+        ['QXENA', 'X7'],
+        ['QXMID', 'X7'],
+        ['WXFFA', 'X1'],
+      ]).reverse(),
+      ...arrivalRoute('ZZARR.WXARR2', 'TRANSITION', 'WEXRIDGE TRANSITION', 'WXR.WXARR2', [
+        ['WXR', ''],
+        ['WXFFA', 'X1'],
+      ]),
+      ...arrivalRoute('ZZBBB.WXARS1', 'BODY', 'WXFFC-WXFFD', '', [
+        ['WXFFC', 'X1'],
+        ['WXFFD', 'X1'],
+      ]),
+      // The second arrival of one id: not kept, nor are its routes.
+      ...arrivalRoute('ZZCCC.WXARR2', 'BODY', 'QXNOT-WXFFA', '', [
+        ['QXNOT', 'X9'],
+        ['WXFFA', 'X1'],
+      ]),
+      ...arrivalRoute('ZZCCC.WXARR2', 'TRANSITION', 'QXNOT TRANSITION', 'QXNOT.WXARR2', [
+        ['QXNOT', 'X9'],
+      ]),
     ],
     'CDR.csv': [
       cdr('XAAXBBN1', 'KXAA', 'KXBB', 'WXFFA', 'ZID', 'Y', 2),

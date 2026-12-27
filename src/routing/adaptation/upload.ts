@@ -34,7 +34,6 @@ import {
 import { readNasrInSteps, type NasrFile } from './nasr'
 import { recordProgress, type Progress } from './progress'
 import {
-  adrsAfter,
   fixesOfAdrs,
   notStoredNotes,
   rnavNotes,
@@ -65,11 +64,8 @@ type Parsed = {
 /** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
 const context = { [ADAPTATION_UPLOAD]: true }
 
-/**
- * Each chosen file, read; or a refusal naming every file that is not what it was sent as. Which
- * fixes are kept depends on the ADRs there will be, so the NASR bundle is read after `ADR.xml`.
- */
-async function readFiles(req: PayloadRequest, form: FormData, progress: Progress): Promise<Parsed> {
+/** Each chosen file, read; or a refusal naming every file that is not what it was sent as. */
+async function readFiles(form: FormData, progress: Progress): Promise<Parsed> {
   const chosen = ADAPTATION_FILES.flatMap(({ key, name }) => {
     const entry = form.get(name)
     return entry instanceof Blob && entry.size > 0 ? [{ key, name, blob: entry }] : []
@@ -89,12 +85,9 @@ async function readFiles(req: PayloadRequest, form: FormData, progress: Progress
       if (key === 'adar') parsed.adar = await readAdar(textChunks(blob))
       if (key === 'adr') parsed.adr = await readAdr(textChunks(blob))
       if (key === 'nasr') {
-        const named = new Set(fixesOfAdrs(await adrsAfter(req, parsed.adr)))
         const bytes = new Uint8Array(await blob.arrayBuffer())
-        await progress.step(`unpacking the bundle, ${named.size} fixes named by ADRs`)
-        parsed.nasr = await readNasrInSteps(bytes, named, (stage) =>
-          progress.step(`bundle: ${stage}`),
-        )
+        await progress.step('unpacking the bundle')
+        parsed.nasr = await readNasrInSteps(bytes, (stage) => progress.step(`bundle: ${stage}`))
       }
       if (key === 'cdrs') parsed.cdrs = readCdrs(await blob.text())
     } catch (error) {
@@ -428,7 +421,7 @@ async function checkOrUpload(
   const form = await req.formData?.().catch(() => null)
   if (!form) throw new APIError(NO_FILE_MESSAGE, 400)
 
-  const parsed = await readFiles(req, form, progress)
+  const parsed = await readFiles(form, progress)
   await progress.step('comparing with what is stored')
   if (parsed.ierrcriteria?.faults.length) {
     throw new ValidationError({

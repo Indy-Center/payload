@@ -3,6 +3,7 @@ import { AREA_MARGIN_NMI } from '@/routing/adaptation/area'
 import { NOT_CDR_FILE_MESSAGE } from '@/routing/adaptation/cdrs'
 import { readNasr } from '@/routing/adaptation/nasr'
 import {
+  arrivalRoute,
   bundleOf,
   csvOf,
   CYCLE,
@@ -15,8 +16,7 @@ import {
 
 /** The NASR bundle's reader on a made-up bundle: what it keeps of each table, and what it refuses. */
 
-const read = (tables: Tables = madeUpTables(), named: string[] = []) =>
-  readNasr(bundleOf(tables), new Set(named))
+const read = (tables: Tables = madeUpTables()) => readNasr(bundleOf(tables))
 
 /** The kept fixes as "id region", in the order kept. */
 const fixNames = (file: ReturnType<typeof readNasr>) =>
@@ -33,17 +33,17 @@ describe('the bundle', () => {
   it('is read whether an entry is stored or deflated, and whatever else the zip holds', () => {
     const tables = madeUpTables()
     const entries = Object.fromEntries(FILE_NAMES.map((file) => [file, csvOf(file, tables[file])]))
-    const stored = readNasr(zipOf(entries, FILE_NAMES), new Set())
+    const stored = readNasr(zipOf(entries, FILE_NAMES))
     expect(stored).toEqual(read())
   })
 })
 
 describe('the fixes kept', () => {
-  it('are those inside either ring or within the margin of one', () => {
+  it('are marked in the area inside either ring or within the margin of one', () => {
     expect(AREA_MARGIN_NMI).toBe(60)
     const file = read()
 
-    // In the high ring, in the low ring only, and 59 nmi north of both; 61 nmi north is left out.
+    // In the high ring, in the low ring only, and 59 nmi north of both; 61 nmi north is outside.
     expect(fixOf(file, 'WXFFA X1')).toEqual({
       fixId: 'WXFFA',
       region: 'X1',
@@ -55,7 +55,7 @@ describe('the fixes kept', () => {
     })
     expect(fixOf(file, 'WXFFB X1')).toMatchObject({ inArea: true })
     expect(fixOf(file, 'WXFFC X1')).toMatchObject({ inArea: true, latitude: 12.982678 })
-    expect(fixNames(file)).not.toContain('WXFFD X1')
+    expect(fixOf(file, 'WXFFD X1')).toMatchObject({ inArea: false })
   })
 
   it('include a navaid, with its kind and the region of its state', () => {
@@ -87,54 +87,28 @@ describe('the fixes kept', () => {
     expect(fixOf(file, 'WXV X1')).toMatchObject({ kind: 'VOR', name: 'WEXVILLE' })
   })
 
-  it('include one outside the area that a kept procedure names', () => {
+  it('include those far outside the area, namesakes of one inside it too', () => {
     const file = read()
 
-    expect(fixOf(file, 'WXFFE X2')).toMatchObject({ inArea: false, latitude: 30, longitude: 40 })
-    // Named by a transition with no region: both navaids of the name, neither in the area.
-    expect(fixOf(file, 'WXR X1')).toMatchObject({ inArea: false })
-    expect(fixOf(file, 'WXR X2')).toMatchObject({ inArea: false })
+    // No procedure names ZZTTT, and WXFFA is in the area in X1.
+    expect(fixOf(file, 'ZZTTT X2')).toMatchObject({ inArea: false, latitude: 31, longitude: 41 })
+    expect(fixOf(file, 'WXFFA X2')).toMatchObject({ inArea: false, latitude: 40, longitude: 50 })
+    expect(fixOf(file, 'WXR X1')).toMatchObject({ inArea: false, kind: 'VOR' })
+    expect(fixOf(file, 'WXR X2')).toMatchObject({ inArea: false, kind: 'VOR' })
   })
 
-  it('include one outside the area that an ADR names, by its id or its name', () => {
-    expect(fixNames(read())).not.toContain('ZZTTT X2')
-
-    expect(fixOf(read(madeUpTables(), ['ZZTTT']), 'ZZTTT X2')).toMatchObject({ inArea: false })
+  it('leave out one with no position, and hold a later row of its id and region that has one', () => {
+    // WXFFZ has no latitude.
+    expect(fixNames(read())).not.toContain('WXFFZ X2')
 
     const tables = madeUpTables()
-    tables['NAV_BASE.csv'].push({
-      NAV_ID: 'WXW',
-      NAV_TYPE: 'DME',
-      STATE_CODE: 'XB',
-      NAV_STATUS: 'OPERATIONAL IFR',
-      NAME: 'WEXWAY',
-      LAT_DECIMAL: 32,
-      LONG_DECIMAL: 42,
-    })
-    expect(fixOf(read(tables, ['WEXWAY']), 'WXW X2')).toMatchObject({ kind: 'DME', inArea: false })
-  })
-
-  it('leave out a namesake outside the area of one inside it, though it is named', () => {
-    // WXFFA is in the area in X1; the procedures name WXFFA, and X2's is far away.
-    expect(fixNames(read())).not.toContain('WXFFA X2')
-  })
-
-  it('leave out one outside the area whose name one inside it has under another id', () => {
-    const tables = madeUpTables()
-    // Far away, and called what the VOR in the area is called.
-    tables['NAV_BASE.csv'].push({
-      NAV_ID: 'WXW',
-      NAV_TYPE: 'DME',
-      STATE_CODE: 'XB',
-      NAV_STATUS: 'OPERATIONAL IFR',
-      NAME: 'WEXVILLE',
-      LAT_DECIMAL: 32,
-      LONG_DECIMAL: 42,
-    })
-
-    expect(fixNames(read(tables, ['WEXVILLE']))).not.toContain('WXW X2')
-    // Named by its own id as well, which no fix in the area answers to, it is kept.
-    expect(fixOf(read(tables, ['WEXVILLE', 'WXW']), 'WXW X2')).toMatchObject({ inArea: false })
+    const blank = tables['FIX_BASE.csv'].find((row) => row.FIX_ID === 'WXFFZ')!
+    tables['FIX_BASE.csv'].push({ ...blank, LAT_DECIMAL: 50 })
+    tables['NAV_BASE.csv'].find((row) => row.NAV_ID === 'WXT')!.LONG_DECIMAL = ''
+    const file = read(tables)
+    expect(fixOf(file, 'WXFFZ X2')).toMatchObject({ latitude: 50, longitude: 51 })
+    expect(fixNames(file)).not.toContain('WXT X1')
+    expect(file.faults).toEqual([])
   })
 
   it('are counted against every fix and navaid row', () => {
@@ -142,16 +116,20 @@ describe('the fixes kept', () => {
 
     expect(fixNames(read()).sort()).toEqual([
       'WXFFA X1',
+      'WXFFA X2',
       'WXFFB X1',
       'WXFFC X1',
+      'WXFFD X1',
       'WXFFE X2',
       'WXN X2',
       'WXR X1',
       'WXR X2',
       'WXT X1',
       'WXV X1',
+      'ZZTTT X2',
     ])
-    expect(kept.length + skipped).toBe(19)
+    expect(kept).toHaveLength(12)
+    expect(skipped).toBe(7)
   })
 
   it('give a fault for each kept fix whose position is not a number', () => {
@@ -159,20 +137,16 @@ describe('the fixes kept', () => {
 
     const tables = madeUpTables()
     tables['FIX_BASE.csv'].find((row) => row.FIX_ID === 'WXFFE')!.LONG_DECIMAL = 'east'
-    // WXFFZ has no latitude, and is kept only once something names it.
-    expect(read(tables, ['WXFFZ']).faults).toEqual([
-      "Fix WXFFE has a position the CMS can't read.",
-      "Fix WXFFZ has a position the CMS can't read.",
-    ])
+    expect(read(tables).faults).toEqual(["Fix WXFFE has a position the CMS can't read."])
   })
 })
 
 describe('the airways kept', () => {
-  it('are those of the contiguous US with a kept fix, whole, without the border rows', () => {
+  it('are every one of the contiguous US, whole, without the border rows', () => {
     const { kept, skipped } = read().airways
 
-    // The rows are out of order in the file; the navaid has its state's region; Hawaii's WX901,
-    // WX902 (no kept fix) and WX903 (a namesake in another region) are not kept.
+    // The rows are out of order in the file; the navaid has its state's region; no fix of WX902 or
+    // WX903 is in the area; Hawaii's WX901 is not kept.
     expect(kept).toEqual([
       {
         airwayId: 'WX901',
@@ -182,8 +156,22 @@ describe('the airways kept', () => {
           { fixId: 'ZZFAR', region: 'X2' },
         ],
       },
+      {
+        airwayId: 'WX902',
+        fixes: [
+          { fixId: 'ZZFAR', region: 'X2' },
+          { fixId: 'ZZFAS', region: 'X2' },
+        ],
+      },
+      {
+        airwayId: 'WX903',
+        fixes: [
+          { fixId: 'WXFFA', region: 'X2' },
+          { fixId: 'ZZFAS', region: 'X2' },
+        ],
+      },
     ])
-    expect(skipped).toBe(3)
+    expect(skipped).toBe(1)
   })
 })
 
@@ -284,14 +272,97 @@ describe('the departure procedures kept', () => {
 })
 
 describe('the arrival procedures kept', () => {
-  it('are every one in the country, by id, RNAV flag and airports', () => {
-    // The third row repeats the first's id and is skipped.
+  const arrival = (tables: Tables, id: string) =>
+    read(tables).arrivals.kept.find((each) => each.procedureId === id)
+
+  it('are every one in the country, with their transitions and common route', () => {
+    // The third row repeats the first's id and is skipped, with its routes.
     expect(read().arrivals).toEqual({
       kept: [
-        { procedureId: 'WXARR2', rnav: true, airports: ['XAA', 'XB1'] },
-        { procedureId: 'WXARS1', rnav: false, airports: ['QQQ'] },
+        {
+          procedureId: 'WXARR2',
+          rnav: true,
+          airports: ['XAA', 'XB1'],
+          commonRoute: [
+            { fixId: 'WXFFA', region: 'X1' },
+            { fixId: 'WXFFB', region: 'X1' },
+          ],
+          transitions: [
+            {
+              transitionId: 'QXENA',
+              fixes: [
+                { fixId: 'QXENA', region: 'X7' },
+                { fixId: 'QXMID', region: 'X7' },
+                { fixId: 'WXFFA', region: 'X1' },
+              ],
+            },
+            {
+              transitionId: 'WXR',
+              fixes: [
+                // No region in the file: the navaid's, the nearer of two to the first airport.
+                { fixId: 'WXR', region: 'X2' },
+                { fixId: 'WXFFA', region: 'X1' },
+              ],
+            },
+          ],
+        },
+        {
+          procedureId: 'WXARS1',
+          rnav: false,
+          airports: ['QQQ'],
+          // The whole of its one body.
+          commonRoute: [
+            { fixId: 'WXFFC', region: 'X1' },
+            { fixId: 'WXFFD', region: 'X1' },
+          ],
+          transitions: [],
+        },
       ],
       skipped: 1,
+    })
+  })
+
+  it('have an empty common route where the bodies share nothing', () => {
+    const tables = madeUpTables()
+    tables['STAR_RTE.csv'].push(
+      ...arrivalRoute('ZZBBB.WXARS1', 'BODY', 'WXFFE-WXFFD', '', [
+        ['WXFFE', 'X2'],
+        ['WXFFD', 'X1'],
+      ]),
+    )
+    expect(arrival(tables, 'WXARS1')!.commonRoute).toEqual([])
+  })
+
+  it('tell apart two bodies of one name by their sequence', () => {
+    const tables = madeUpTables()
+    tables['STAR_RTE.csv'].push(
+      ...arrivalRoute(
+        'ZZBBB.WXARS1',
+        'BODY',
+        'WXFFC-WXFFD',
+        '',
+        [
+          ['WXFFC', 'X1'],
+          ['WXFFE', 'X2'],
+          ['WXFFD', 'X1'],
+        ],
+        2,
+      ),
+    )
+    expect(arrival(tables, 'WXARS1')!.commonRoute).toEqual([{ fixId: 'WXFFC', region: 'X1' }])
+  })
+
+  it('keep one with no route rows, with both lists empty', () => {
+    const tables = madeUpTables()
+    tables['STAR_RTE.csv'] = tables['STAR_RTE.csv'].filter(
+      (row) => row.STAR_COMPUTER_CODE !== 'ZZBBB.WXARS1',
+    )
+    expect(arrival(tables, 'WXARS1')).toEqual({
+      procedureId: 'WXARS1',
+      rnav: false,
+      airports: ['QQQ'],
+      commonRoute: [],
+      transitions: [],
     })
   })
 })
@@ -324,7 +395,7 @@ describe('a bundle refused', () => {
   const NOTHING = 'That NASR bundle has nothing for ZID in it. Nothing was changed.'
   const refusal = (bundle: Uint8Array) => {
     try {
-      readNasr(bundle, new Set())
+      readNasr(bundle)
     } catch (error) {
       return (error as Error).message
     }
@@ -353,6 +424,7 @@ describe('a bundle refused', () => {
     ['DP_RTE.csv', 'ROUTE_PORTION_TYPE'],
     ['DP_APT.csv', 'RWY_END_ID'],
     ['STAR_BASE.csv', 'SERVED_ARPT'],
+    ['STAR_RTE.csv', 'TRANSITION_COMPUTER_CODE'],
   ])('is one whose %s has no %s column', (file, column) => {
     const tables = madeUpTables()
     const entries = Object.fromEntries(
@@ -392,10 +464,11 @@ describe('a bundle refused', () => {
     expect(refusal(zipOf(entries))).toBe(NOT_CDR_FILE_MESSAGE)
   })
 
-  it('is one with no fix to keep', () => {
+  it('is one with no fix that has a position', () => {
     const tables = madeUpTables()
-    tables['FIX_BASE.csv'] = []
-    tables['NAV_BASE.csv'] = []
+    for (const file of ['FIX_BASE.csv', 'NAV_BASE.csv'] as const) {
+      tables[file] = tables[file].map((row) => ({ ...row, LAT_DECIMAL: '' }))
+    }
     expect(refusal(bundleOf(tables))).toBe(NOTHING)
   })
 })

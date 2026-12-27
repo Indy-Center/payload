@@ -50,6 +50,7 @@ export const NASR_FILES = [
   'DP_RTE.csv',
   'DP_APT.csv',
   'STAR_BASE.csv',
+  'STAR_RTE.csv',
   'CDR.csv',
 ] as const
 

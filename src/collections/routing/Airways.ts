@@ -4,8 +4,8 @@ import { routingAccess } from '@/routing/access'
 const readOnly = { readOnly: true }
 
 /**
- * The airways with at least one stored fix, from the FAA's NASR bundle (ict 0020, 0024). Routing
- * editors read them; only the adaptation upload writes them, below access.
+ * Every airway of the contiguous US, from the FAA's NASR bundle (ict 0024, 0027). Routing editors
+ * read them; only the adaptation upload writes them, below access.
  */
 export const Airways: CollectionConfig = {
   slug: 'airways',

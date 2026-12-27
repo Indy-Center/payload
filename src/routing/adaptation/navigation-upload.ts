@@ -1,6 +1,7 @@
 import type { PayloadRequest } from 'payload'
 import type { Adr } from '@/payload-types'
 import { sameValue } from '@/routing/edited-since-upload'
+import { databaseOf } from '@/stale-save'
 import { context } from './adar-upload'
 import type { AdrFile } from './adr'
 import type { NavigationPart, RecordReport } from './form'
@@ -33,10 +34,36 @@ export async function storedFixes(req: PayloadRequest) {
   return docs
 }
 
+/** How many new fixes one statement stores. */
+export const fixInserts = { batchSize: 1000 }
+
+/**
+ * Stores new fixes in batches, in the request's transaction. The bundle has about 72,000, which take
+ * minutes one `payload.create` at a time. This goes under Payload, which skips nothing: the
+ * collection has no versions, no field kept in a table of its own, and no hook that a create runs.
+ */
+async function insertFixes(req: PayloadRequest, fixes: readonly FixRecord[]) {
+  const { adapter, db, table } = await databaseOf(req, 'fixes')
+  const now = Date.now()
+  const updatedAt = new Date(now).toISOString()
+  // `createdAt` is the only tie-break a Payload list has: fixes created at one moment would move
+  // between its pages. Each has a millisecond of its own.
+  const rows = fixes.map((fix, index) => ({
+    ...fix,
+    createdAt: new Date(now - fixes.length + index).toISOString(),
+    updatedAt,
+  }))
+  for (let start = 0; start < rows.length; start += fixInserts.batchSize) {
+    const values = rows.slice(start, start + fixInserts.batchSize)
+    await adapter.insert({ db, tableName: table, values })
+  }
+}
+
 /**
  * Makes a collection hold just these records, matched on `keyOf`: one is created, or has every
  * field replaced where any differs, and a stored one that isn't among them is deleted. The stored
- * records are all read at once. Answers the keys of those changed and removed.
+ * records are all read at once. Each is written on its own, but for new fixes (`insertFixes`).
+ * Answers the keys of those changed and removed.
  */
 async function writeRecords<
   Item extends AirwayRecord | ProcedureRecord | FixRecord | ArrivalRecord,
@@ -51,7 +78,7 @@ async function writeRecords<
   const { docs } = await req.payload.find({ collection, pagination: false, ...as })
   const stored = docs as unknown as (Item & { id: string })[]
   const byKey = new Map(stored.map((doc) => [keyOf(doc), doc]))
-  let added = 0
+  const added: Item[] = []
   let unchanged = 0
   const changed: string[] = []
 
@@ -60,8 +87,7 @@ async function writeRecords<
     const existing = byKey.get(key)
     byKey.delete(key)
     if (!existing) {
-      added += 1
-      if (!dryRun) await req.payload.create({ collection, data: record, ...as })
+      added.push(record)
     } else if (
       Object.entries(record).every(([name, value]) =>
         sameValue(existing[name as keyof Item], value),
@@ -74,12 +100,22 @@ async function writeRecords<
     }
   }
 
+  if (!dryRun) {
+    if (collection === 'fixes') {
+      await insertFixes(req, added as FixRecord[])
+    } else {
+      for (const data of added as Exclude<Item, FixRecord>[]) {
+        await req.payload.create({ collection, data, ...as })
+      }
+    }
+  }
+
   // What is left is no longer in the bundle, or no longer kept.
   const removed = [...byKey.keys()].sort()
   if (!dryRun) {
     for (const { id } of byKey.values()) await req.payload.delete({ collection, id, ...as })
   }
-  return { added, changed, unchanged, editedByHand: [], removed, skipped }
+  return { added: added.length, changed, unchanged, editedByHand: [], removed, skipped }
 }
 
 /** A report with those changed and removed only counted, for a collection of hundreds or more. */
@@ -130,28 +166,16 @@ export async function writeNavigation(
   }
 }
 
-type AdrAfter = Pick<
-  Adr,
-  'adrId' | 'procedure' | 'navRequirements' | 'transitionFixes' | 'crossingLines'
->
+type AdrAfter = Pick<Adr, 'adrId' | 'procedure' | 'navRequirements'>
 
 /** The ADRs as they are after the upload: an `ADR.xml` sent replaces every stored one. */
-export async function adrsAfter(
-  req: PayloadRequest,
-  adr: AdrFile | undefined,
-): Promise<AdrAfter[]> {
+async function adrsAfter(req: PayloadRequest, adr: AdrFile | undefined): Promise<AdrAfter[]> {
   if (adr) return adr.records
   const { docs } = await req.payload.find({
     collection: 'adrs',
     pagination: false,
     sort: 'adrId',
-    select: {
-      adrId: true,
-      procedure: true,
-      navRequirements: true,
-      transitionFixes: true,
-      crossingLines: true,
-    },
+    select: { adrId: true, procedure: true, navRequirements: true },
     depth: 0,
     req,
     overrideAccess: true,
@@ -160,7 +184,9 @@ export async function adrsAfter(
 }
 
 /** The ids of the fixes ADRs name, as transition fixes and as their crossing lines' fixes. */
-export const fixesOfAdrs = (adrs: readonly AdrAfter[]): string[] =>
+export const fixesOfAdrs = (
+  adrs: readonly Pick<Adr, 'transitionFixes' | 'crossingLines'>[],
+): string[] =>
   adrs
     .flatMap(({ transitionFixes, crossingLines }) => [
       ...(transitionFixes ?? []).map(({ fix }) => fix),
