@@ -26,13 +26,16 @@ export function AdaptationUploadStepNav() {
 }
 
 /**
- * The NASR bundle as it is sent: a zip of only the files the CMS reads, a quarter of the size. A
- * file that can't be read or cut down goes as it is, for the CMS to say what is wrong with it.
+ * The NASR bundle as it is sent: a zip of only the files the CMS reads, a quarter of the size,
+ * taken from the bundle or from the whole subscription that holds it. Any other file is refused
+ * here and not sent: one may be hundreds of MB, more than the server waits for. A file the browser
+ * can't read at all goes as it is, for the CMS to say what is wrong with it.
  */
-async function bundleToSend(file: File): Promise<File> {
+async function bundleToSend(file: File): Promise<File | { refusal: string }> {
   try {
-    const slim = slimZip(new Uint8Array(await file.arrayBuffer()), NASR_FILES)
-    return slim ? new File([slim as BlobPart], file.name, { type: 'application/zip' }) : file
+    const slim = await slimZip(file, NASR_FILES)
+    if ('refusal' in slim) return slim
+    return new File([slim.zip], file.name, { type: 'application/zip' })
   } catch {
     return file
   }
@@ -59,7 +62,15 @@ export function AdaptationUploadForm() {
     const form = new FormData()
     for (const { key, name } of ADAPTATION_FILES) {
       const file = files[key]
-      if (file) form.append(name, key === 'nasr' ? await bundleToSend(file) : file)
+      const sending = file && key === 'nasr' ? await bundleToSend(file) : file
+      if (sending && 'refusal' in sending) {
+        // Not the bundle: said here, without sending a file that may be hundreds of MB.
+        setOutcome(null)
+        setErrors([sending.refusal])
+        setBusy(null)
+        return
+      }
+      if (sending) form.append(name, sending)
     }
     setErrors([])
     const answer = await call(ADAPTATION_ENDPOINTS[which], 'post', form)
