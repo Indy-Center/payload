@@ -87,7 +87,7 @@ describe('reading a coordinate', () => {
 })
 
 describe('uploading Airport.xml', () => {
-  it('creates the ZID airports with decimal coordinates, and skips the others', async () => {
+  it('creates every airport of the file, whatever its center, with decimal coordinates', async () => {
     const checked = await check({ airport: 'airport-first.xml' })
 
     expect(checked.status).toBe(200)
@@ -96,7 +96,7 @@ describe('uploading Airport.xml', () => {
       files: {
         airport: {
           release: { version: 't201a201', date: '2027-01-15' },
-          records: { added: 3, changed: [], unchanged: 0, editedByHand: [], skipped: 3 },
+          records: { added: 6, changed: [], unchanged: 0, editedByHand: [], skipped: 0 },
         },
       },
     })
@@ -108,9 +108,17 @@ describe('uploading Airport.xml', () => {
     expect(uploaded.body).toEqual({
       ...checked.body,
       dryRun: false,
-      details: { fetched: true, filled: 0, missingName: 3, skipped: [] },
+      details: { fetched: true, filled: 0, missingName: 6, skipped: [] },
     })
-    expect((await airports()).map((each) => each.code)).toEqual(['I69', 'KCMH', 'KIND'])
+    expect((await airports()).map((each) => each.code)).toEqual([
+      'I69',
+      'KCMH',
+      'KDAY',
+      'KIND',
+      'KORD',
+      'S12',
+    ])
+    expect(await airportNamed('KORD')).toMatchObject({ icao: 'KORD', artcc: 'ZAU' })
     expect(await airportNamed('KCMH')).toMatchObject({
       icao: 'KCMH',
       faa: null,
@@ -134,13 +142,13 @@ describe('uploading Airport.xml', () => {
     expect(await airportNamed('KIND')).toMatchObject({ icao: 'KIND', faa: null })
   })
 
-  it('keeps an airport of another center that is already here, such as one a route uses', async () => {
+  it('updates an airport that is already here, such as one a route uses, and keeps its name', async () => {
     await payload.create({ collection: 'airports', data: { icao: 'KDAY', name: 'Dayton' } })
 
     const uploaded = await upload({ airport: 'airport-first.xml' })
 
     expect(uploaded.body).toMatchObject({
-      files: { airport: { records: { added: 3, changed: ['KDAY'], skipped: 2 } } },
+      files: { airport: { records: { added: 5, changed: ['KDAY'], skipped: 0 } } },
     })
     expect(await airportNamed('KDAY')).toMatchObject({
       name: 'Dayton',
@@ -174,8 +182,15 @@ describe('uploading Airport.xml', () => {
       editedSinceUpload: false,
     })
     expect(after.logo).toBe(logo.id)
-    // KIND is not in the second file and stays.
-    expect((await airports()).map((each) => each.code)).toEqual(['I69', 'KCMH', 'KIND'])
+    // KIND and the other centers' airports are not in the second file and stay.
+    expect((await airports()).map((each) => each.code)).toEqual([
+      'I69',
+      'KCMH',
+      'KDAY',
+      'KIND',
+      'KORD',
+      'S12',
+    ])
   })
 
   it('lists a hand-edited airport among those it overwrites, and clears the mark', async () => {
@@ -206,7 +221,7 @@ describe('uploading Airport.xml', () => {
       'airport',
       'accriteria',
     ])
-    expect((await airports()).length).toBe(3)
+    expect((await airports()).length).toBe(6)
   })
 
   it('refuses a file with another root element, writing nothing', async () => {

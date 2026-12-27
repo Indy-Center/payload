@@ -103,7 +103,8 @@ describe('the lookup after an upload', () => {
     const uploaded = await upload()
 
     expect(uploaded.status).toBe(200)
-    expect(uploaded.body.details).toEqual({ fetched: true, filled: 3, missingName: 0, skipped: [] })
+    // The list names three of the file's six airports.
+    expect(uploaded.body.details).toEqual({ fetched: true, filled: 3, missingName: 3, skipped: [] })
     expect(fetch).toHaveBeenCalledWith(OURAIRPORTS_URL, {
       signal: expect.any(AbortSignal),
     })
@@ -171,18 +172,22 @@ describe('the lookup after an upload', () => {
         fetched: false,
         message: 'Airport details could not be fetched. Use Fill missing details to try again.',
         filled: 0,
-        missingName: 3,
+        missingName: 6,
         skipped: [],
       })
       expect(FETCH_FAILED_MESSAGE).toBe(uploaded.body.details.message)
-      expect((await allAirports()).length).toBe(3)
+      expect((await allAirports()).length).toBe(6)
     },
   )
 
   it('skips an IATA code another airport already holds, and lists it', async () => {
     stubList(listOf([]))
     await upload()
-    await payload.create({ collection: 'airports', data: { icao: 'KDAY', iata: 'CMH' } })
+    await payload.update({
+      collection: 'airports',
+      id: (await airportNamed('KDAY')).id,
+      data: { iata: 'CMH' },
+    })
 
     stubList()
     const answer = await fill()
@@ -190,7 +195,7 @@ describe('the lookup after an upload', () => {
     expect(answer.body).toEqual({
       fetched: true,
       filled: 3,
-      missingName: 1,
+      missingName: 3,
       skipped: ['KCMH: IATA CMH is already held by KDAY'],
     })
     // The rest of KCMH is still filled.
@@ -242,10 +247,10 @@ describe('a lookup that fails after the upload has committed', () => {
         filled: 0,
         skipped: [],
       })
-      expect(answer.body.files.airport.records.added).toBe(3)
+      expect(answer.body.files.airport.records.added).toBe(6)
       expect(logged).toHaveBeenCalledTimes(1)
       vi.restoreAllMocks()
-      expect(await allAirports()).toHaveLength(3)
+      expect(await allAirports()).toHaveLength(6)
     },
   )
 })
@@ -289,7 +294,7 @@ describe('Fill missing details', () => {
     const answer = await fill()
 
     expect(answer.status).toBe(200)
-    expect(answer.body).toEqual({ fetched: true, filled: 1, missingName: 2, skipped: [] })
+    expect(answer.body).toEqual({ fetched: true, filled: 1, missingName: 5, skipped: [] })
   })
 
   it('answers with the failure message when the list cannot be fetched', async () => {

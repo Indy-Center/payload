@@ -9,10 +9,9 @@ import { keptClasses, readAcCriteria, type AcCriteriaFile, type KeptClasses } fr
 import { readAdar, type AdarFile } from './adar'
 import { refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAdr, type AdrFile } from './adr'
-import { airportsOfRecords, refuseAdrFaults, writeAdrs } from './adr-upload'
+import { refuseAdrFaults, writeAdrs } from './adr-upload'
 import { readAirports, type AirportFile } from './airport'
 import { readCdrs, type CdrFile } from './cdrs'
-import { CENTER } from './center'
 import { writeCdrs } from './cdrs-upload'
 import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
 import {
@@ -189,19 +188,16 @@ const sameDegrees = (stored: number | null | undefined, given: number) =>
   stored != null && Math.abs(stored - given) < 1e-7
 
 /**
- * The airports (routing decisions 0003, 0004). Kept: the file's records owned by `ZID`, and any
- * whose identifier is already an airport here (which includes every airport a route points at);
- * and any the ADAR and ADR files sent with it name (`named`, read before filtering); the rest are
- * skipped and counted. Matched on the identifier against `icao` or `faa`. A new
- * airport is created; an existing one has its identifier (the one the file gives), coordinates and
- * owning center replaced and everything else kept. No airport is deleted. Only the kept records'
- * identifiers are compared with the stored airports, which are all read at once.
+ * The airports (routing decisions 0003, 0004). Every record of the file is kept, whatever its
+ * owning center: a filed route can end at any of them. Matched on the identifier against `icao`
+ * or `faa`. A new airport is created; an existing one has its identifier (the one the file gives),
+ * coordinates and owning center replaced and everything else kept. No airport is deleted. The
+ * stored airports are all read at once.
  */
 async function writeAirports(
   req: PayloadRequest,
   file: AirportFile,
   dryRun: boolean,
-  named: ReadonlySet<string>,
 ): Promise<RecordReport> {
   const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
   const { docs: stored } = await req.payload.find({
@@ -229,10 +225,6 @@ async function writeAirports(
   let unchanged = 0
   for (const record of file.airports) {
     const existing = byIdentifier.get(record.id)
-    if (!existing && record.artcc !== CENTER && !named.has(record.id)) {
-      report.skipped += 1
-      continue
-    }
     const identifier = record.isIcao ? { icao: record.id } : { faa: record.id }
     const given = {
       ...identifier,
@@ -428,13 +420,7 @@ async function checkOrUpload(
       errors: parsed.ierrcriteria.faults.map((message) => ({ path: 'IERRCriteria.xml', message })),
     })
   }
-  // The airports the ADAR and ADR files name are read before the airports are filtered, because the
-  // airports upload keeps any airport a route names (routing 0003); their faults are all found
-  // before anything is written.
-  const named = new Set([
-    ...(parsed.adar?.airportIds ?? []),
-    ...(parsed.adr ? airportsOfRecords(parsed.adr) : []),
-  ])
+  // The ADAR and ADR files' faults are all found before anything is written.
   const namedClasses = [...(parsed.adar?.records ?? []), ...(parsed.adr?.records ?? [])].flatMap(
     (record) => record.aircraftClasses,
   )
@@ -457,7 +443,7 @@ async function checkOrUpload(
   if (parsed.airport) {
     result.files.airport = {
       release: parsed.airport.release,
-      records: await writeAirports(req, parsed.airport, dryRun, named),
+      records: await writeAirports(req, parsed.airport, dryRun),
     }
     if (!dryRun) await recordRelease(req, 'airport', parsed.airport.release)
   }
@@ -476,11 +462,7 @@ async function checkOrUpload(
     if (!dryRun) await recordRelease(req, 'ierrcriteria', parsed.ierrcriteria.release)
   }
   // The airports this upload adds, which in a check are not there to be found.
-  const airportsAdded = new Set(
-    parsed.airport?.airports
-      .filter(({ artcc, id }) => artcc === CENTER || named.has(id))
-      .map(({ id }) => id),
-  )
+  const airportsAdded = new Set(parsed.airport?.airports.map(({ id }) => id))
   if (parsed.adar) {
     const { records, airportsCreated } = await writeRoutes(req, parsed.adar, dryRun, airportsAdded)
     for (const code of airportsCreated) airportsAdded.add(code)

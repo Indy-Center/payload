@@ -143,8 +143,8 @@ describe('uploading ADAR.xml', () => {
       records: { added: ['TSTA', 'TSTB', 'TSTC'], changed: [], unchanged: [], removed: [] },
       airportsCreated: [],
     })
-    // KORD and KDAY are other centers' airports, kept because the ADAR file names them.
-    expect(await airportCodes()).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD'])
+    // Every airport of Airport.xml: S12, another center's that no route names, among them.
+    expect(await airportCodes()).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD', 'S12'])
 
     const first = await routeNamed('TSTA')
     expect(first).toMatchObject({
@@ -261,7 +261,7 @@ describe('uploading ADAR.xml', () => {
       routeString: '..MANUAL.',
       source: 'manual',
     })
-    expect(await airportCodes()).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD', 'XYZ'])
+    expect(await airportCodes()).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD', 'S12', 'XYZ'])
     expect((await payload.find({ collection: 'aircraft-classes', depth: 0 })).docs).toHaveLength(3)
     const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
     expect(global.adar).toMatchObject({ releaseVersion: 't302a302' })
@@ -338,7 +338,7 @@ describe('uploading ADAR.xml', () => {
         expect(answer.body).toEqual({ errors: [{ message }] })
       }
       expect((await routes()).map((each) => each.adarId)).toEqual(before)
-      expect(await airportCodes()).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD'])
+      expect(await airportCodes()).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD', 'S12'])
     })
   })
 

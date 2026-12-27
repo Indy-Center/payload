@@ -329,7 +329,7 @@ describe('the airports ADR.xml names', () => {
     expect(byCode.I69).toMatchObject({ icao: null, faa: 'I69', editedSinceUpload: false })
   })
 
-  it('keeps another center’s airport from an Airport.xml sent with it, but not a line’s', async () => {
+  it('finds its airport among those an Airport.xml sent with it adds, and creates none', async () => {
     const sent = {
       ...first(),
       airport: texts['airport-first.xml'],
@@ -339,10 +339,10 @@ describe('the airports ADR.xml names', () => {
     for (const act of [check, upload]) {
       const answer = await act(sent)
       expect(adrOf(answer).airportsCreated).toEqual([])
-      // KDAY, which only a crossing line names, and S12 are skipped.
-      expect(filesOf(answer).airport!.records).toMatchObject({ added: 4, skipped: 2 })
+      // Every airport of the file, the ADR's KORD among them.
+      expect(filesOf(answer).airport!.records).toMatchObject({ added: 6, skipped: 0 })
     }
-    expect(await codesIn('airports')).toEqual(['I69', 'KCMH', 'KIND', 'KORD'])
+    expect(await codesIn('airports')).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD', 'S12'])
     expect(codesOf((await adrNamed('MADEUP2')).airports)).toEqual(['KORD'])
   })
 
