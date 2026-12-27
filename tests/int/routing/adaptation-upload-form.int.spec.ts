@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Blob as NodeBlob } from 'node:buffer'
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +11,7 @@ import {
 } from 'next/dist/shared/lib/app-router-context.shared-runtime'
 import { AdaptationUploadForm } from '@/components/admin/routing/AdaptationUploadForm'
 import { NASR_FILES, type AdaptationReport } from '@/routing/adaptation/form'
-import { slimZip } from '@/routing/adaptation/slim-zip'
+import { notTheBundle, slimZip } from '@/routing/adaptation/slim-zip'
 import { bundleOf, madeUpTables } from './nasr-bundle'
 
 /**
@@ -111,9 +112,13 @@ function choose(name: string, content: string | Uint8Array<ArrayBuffer> = '<ACCr
   const input = document.querySelector<HTMLInputElement>(`input[type="file"][name="${name}"]`)
   if (!input) throw new Error(`No input for ${name}`)
   const file = new File([content], name, { type: 'text/xml' })
-  // jsdom's File can't be read; a browser's can. Bytes are given one, text is left without.
+  // jsdom's File can't be read; a browser's can. Bytes are read through Node's Blob; text is left
+  // unreadable.
   if (typeof content !== 'string') {
-    Object.defineProperty(file, 'arrayBuffer', { value: async () => content.buffer })
+    const readable = new NodeBlob([content])
+    Object.defineProperty(file, 'slice', {
+      value: (from?: number, to?: number) => readable.slice(from, to),
+    })
   }
   Object.defineProperty(input, 'files', { configurable: true, value: [file] })
   act(() => {
@@ -206,16 +211,22 @@ describe('the adaptation upload form', () => {
 
     const file = lastForm!.get('NASR CSV bundle (.zip)') as File
     expect(file.name).toBe('NASR CSV bundle (.zip)')
-    expect(file.size).toBe(slimZip(bundle, NASR_FILES)!.length)
+    const slim = await slimZip(new NodeBlob([bundle]) as unknown as Blob, NASR_FILES)
+    expect(file.size).toBe('zip' in slim && slim.zip.length)
     expect(file.size).toBeLessThan(bundle.length)
   })
 
-  it('sends a file that is not a bundle as it is', async () => {
-    const notAZip = new TextEncoder().encode('made up')
-    choose('NASR CSV bundle (.zip)', notAZip)
+  it('says a file is not the bundle without sending it, and sends nothing else', async () => {
+    choose('ACCriteria.xml')
+    choose('NASR CSV bundle (.zip)', new TextEncoder().encode('made up'))
     await press('Check')
 
-    expect((lastForm!.get('NASR CSV bundle (.zip)') as File).size).toBe(notAZip.length)
+    expect(sent).toEqual([])
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+      notTheBundle('FIX_BASE.csv'),
+    )
+    expect(button('Check').disabled).toBe(false)
+    expect(button('Upload').disabled).toBe(true)
   })
 
   it('reports the NASR bundle as four parts, fixes and arrivals by count alone', async () => {
@@ -234,7 +245,7 @@ describe('the adaptation upload form', () => {
           },
         },
       })
-    choose('NASR CSV bundle (.zip)', 'made up')
+    choose('NASR CSV bundle (.zip)', bundleOf(madeUpTables()))
     await press('Check')
 
     const parts = [...document.querySelectorAll('[data-file]')]
