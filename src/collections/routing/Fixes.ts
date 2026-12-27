@@ -5,9 +5,10 @@ import { AREA_MARGIN_NMI } from '@/routing/adaptation/area'
 const readOnly = { readOnly: true }
 
 /**
- * The fixes and navaids of Indy Center's area, and those outside it that an ADR or a kept departure
- * procedure names, from the FAA's NASR bundle (ict 0020, 0024). Routing editors read them; only
- * the adaptation upload writes them, below access.
+ * Every fix and navaid in the FAA's NASR bundle, nationwide (ict 0024, 0027). Routing editors read
+ * them; only the adaptation upload writes them, below access. New ones are inserted in batches,
+ * under Payload (`insertFixes`), so a hook that a create runs, or a field kept in a table of its
+ * own, would be missed there.
  */
 export const Fixes: CollectionConfig = {
   slug: 'fixes',

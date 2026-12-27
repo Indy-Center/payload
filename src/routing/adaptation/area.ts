@@ -1,6 +1,7 @@
 /**
- * "Near ZID" (ict 0024): inside Indy Center's boundary, or within a margin of it. The boundary is
- * NASR's, as rings of points; ERAM's own area of interest is not published.
+ * "Near ZID" (ict 0024): inside Indy Center's boundary, or within a margin of it. A fix is marked
+ * with it; nothing is left out by it (ict 0027). The boundary is NASR's, as rings of points; ERAM's
+ * own area of interest is not published.
  */
 
 /**
