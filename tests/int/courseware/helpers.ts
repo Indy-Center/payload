@@ -69,7 +69,13 @@ export async function endpointResponse(
   } else if (options.body !== undefined) req.json = async () => options.body
   if (options.formData !== undefined) req.formData = async () => options.formData!
   req.routeParams = matchPath(endpoint.path, path) ?? {}
-  req.query = Object.fromEntries(new URLSearchParams(search))
+  const params = new URLSearchParams(search)
+  req.query = Object.fromEntries(
+    [...new Set(params.keys())].map((key) => {
+      const values = params.getAll(key)
+      return [key, values.length > 1 ? values : values[0]]
+    }),
+  )
 
   return endpoint.handler(req)
 }

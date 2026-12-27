@@ -73,11 +73,63 @@ describe.each([
     expect(status).toBe(200)
     expect(body).toEqual({ release, fixes: [far, near] })
   })
+
+  it('serves only the fixes ids names, leaving out a name nothing has', async () => {
+    const { status, body } = await read(payload, `${path}?ids=QXNER,QXGON,QXFAR`)
+    expect(status).toBe(200)
+    expect(body).toEqual({ release, fixes: [far, near] })
+    expect((await read(payload, `${path}?ids=QXNER`)).body).toEqual({ release, fixes: [near] })
+  })
+
+  it('serves every fix of a name, whatever its region', async () => {
+    await payload.create({
+      collection: 'fixes',
+      data: {
+        fixId: 'QXNER',
+        region: 'X3',
+        kind: 'WAYPOINT',
+        latitude: 12,
+        longitude: 22,
+        inArea: false,
+      },
+    })
+    expect((await read(payload, `${path}?ids=QXNER`)).body).toEqual({
+      release,
+      fixes: [near, { ...near, region: 'X3', latitude: 12, longitude: 22, inArea: false }],
+    })
+  })
+
+  it('matches a name in lower case with spaces around it, once however often given', async () => {
+    const { body } = await read(payload, `${path}?ids=%20qxner%20,QXNER,qxNer`)
+    expect(body).toEqual({ release, fixes: [near] })
+  })
+
+  it.each(['ids=', 'ids=,', 'ids=%20,%20', 'ids=&inArea=true'])(
+    'serves no fix with %s',
+    async (query) => {
+      const { status, body } = await read(payload, `${path}?${query}`)
+      expect(status).toBe(200)
+      expect(body).toEqual({ release, fixes: [] })
+    },
+  )
+
+  it('reads every value of ids given more than once', async () => {
+    const { body } = await read(payload, `${path}?ids=QXNER&ids=QXGON&ids=QXFAR`)
+    expect(body).toEqual({ release, fixes: [far, near] })
+  })
+
+  it('serves only the named fixes in the area with ids and inArea=true', async () => {
+    const { body } = await read(payload, `${path}?ids=QXFAR,QXNER&inArea=true`)
+    expect(body).toEqual({ release, fixes: [near] })
+  })
 })
 
-it('answers 401 to a guarded read of the area without the token', async () => {
-  const { status, body } = await readRouting(payload, '/routing/v1/fixes?inArea=true', {
-    token: null,
-  })
-  expect({ status, body }).toEqual({ status: 401, body: { error: 'Unauthorized' } })
-})
+it.each(['inArea=true', 'ids=QXNER'])(
+  'answers 401 to a guarded read with %s without the token',
+  async (query) => {
+    const { status, body } = await readRouting(payload, `/routing/v1/fixes?${query}`, {
+      token: null,
+    })
+    expect({ status, body }).toEqual({ status: 401, body: { error: 'Unauthorized' } })
+  },
+)

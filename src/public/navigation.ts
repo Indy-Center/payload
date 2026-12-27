@@ -91,14 +91,33 @@ const transitions = (
   }))
 
 /**
- * Every fix, or with `?inArea=true` only those in ZID's area. Any other value of it is as none:
- * every fix, and no refusal (ict 0027).
+ * The names a query's `ids` lists, comma-separated or as repeated values: trimmed, upper-cased,
+ * each once. Undefined without `ids`.
+ */
+function namesOf(ids: unknown): string[] | undefined {
+  if (ids === undefined) return undefined
+  const names = String(ids)
+    .split(',')
+    .map((name) => name.trim().toUpperCase())
+  return [...new Set(names.filter(Boolean))]
+}
+
+/**
+ * Every fix. `?inArea=true` keeps only those in ZID's area; any other value of it is as none, with
+ * no refusal. `?ids=` keeps only the fixes of the names it lists, in every region, and none where
+ * it lists no name. With both, both apply (ict 0027).
  */
 export async function fixesDocument(req: PayloadRequest): Promise<PublicFixes> {
   const release = await releaseOf(req, 'fixes')
+  const names = namesOf(req.query?.ids)
+  // An empty `in` list is not relied on to match nothing: there is nothing to ask for.
+  if (names?.length === 0) return { release, fixes: [] }
   const { docs } = await req.payload.find({
     collection: 'fixes',
-    ...(req.query?.inArea === 'true' && { where: { inArea: { equals: true } } }),
+    where: {
+      ...(req.query?.inArea === 'true' && { inArea: { equals: true } }),
+      ...(names && { fixId: { in: names } }),
+    },
     pagination: false,
     sort: ['fixId', 'region'],
     select: {
