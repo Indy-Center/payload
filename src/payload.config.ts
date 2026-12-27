@@ -35,6 +35,7 @@ import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
 import { ADAPTATION_UPLOAD_PATH } from './routing/adaptation/form'
 import { adaptationEndpoints } from './routing/adaptation/upload'
+import { routingEndpoints } from './routing/endpoints'
 import { coursewareEndpoints } from './courseware/endpoints'
 import { IMPORT_FRAMEWORKS_PATH } from './courseware/import/form'
 import { partnersEndpoints } from './partners/endpoints'
@@ -110,6 +111,7 @@ export default buildConfig({
     ...partnersEndpoints,
     ...positionsEndpoints,
     ...publicEndpoints,
+    ...routingEndpoints,
     ...trainingEndpoints,
   ],
   jobs,

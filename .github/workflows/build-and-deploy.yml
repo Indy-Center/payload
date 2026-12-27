@@ -126,6 +126,7 @@ jobs:
           ENV_LIBRARY_API_TOKEN: ${{ secrets.ENV_LIBRARY_API_TOKEN }}
           ENV_COMMUNITY_API_TOKEN: ${{ secrets.ENV_COMMUNITY_API_TOKEN }}
           ENV_TRAINING_API_TOKEN: ${{ secrets.ENV_TRAINING_API_TOKEN }}
+          ENV_ICT_API_TOKEN: ${{ secrets.ENV_ICT_API_TOKEN }}
         run: |
           # An empty setting usually means its secret is missing or misnamed (the workflow can't tell
           # which), so name each one on the run. The settings deploy/.env.example marks Required stop
