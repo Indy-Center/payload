@@ -46,8 +46,8 @@ async function insertFixes(req: PayloadRequest, fixes: readonly FixRecord[]) {
   const { adapter, db, table } = await databaseOf(req, 'fixes')
   const now = Date.now()
   const updatedAt = new Date(now).toISOString()
-  // Payload orders a list by when its records were created, last if not first, and nothing after
-  // that: fixes created at one moment would move between its pages. Each has a millisecond of its own.
+  // `createdAt` is the only tie-break a Payload list has: fixes created at one moment would move
+  // between its pages. Each has a millisecond of its own.
   const rows = fixes.map((fix, index) => ({
     ...fix,
     createdAt: new Date(now - fixes.length + index).toISOString(),
