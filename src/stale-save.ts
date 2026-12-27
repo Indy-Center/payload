@@ -32,6 +32,24 @@ type Adapter = {
   drizzle: Database
   sessions: Record<string, { db: Database }>
   tableNameMap: Map<string, string>
+  insert: (args: {
+    db: Database
+    tableName: string
+    values: Record<string, unknown>[]
+  }) => Promise<unknown>
+}
+
+/**
+ * Payload's Postgres adapter, for what its own operations can't do; the connection to use with it,
+ * that of the request's transaction if it has one; and the table a collection or global is kept in.
+ */
+export async function databaseOf(req: PayloadRequest, slug: CollectionSlug | GlobalSlug) {
+  const adapter = req.payload.db as unknown as Adapter
+  const transaction = req.transactionID ? await req.transactionID : null
+  const db = transaction ? adapter.sessions[String(transaction)].db : adapter.drizzle
+  const table = adapter.tableNameMap.get(slug.replaceAll('-', '_'))
+  if (!table) throw new Error(`The database has no table for ${slug}.`)
+  return { adapter, db, table }
 }
 
 /**
@@ -77,12 +95,10 @@ async function updateRow(
   set: SQL,
   where: SQL,
 ): Promise<number> {
-  const adapter = req.payload.db as unknown as Adapter
-  const transaction = req.transactionID ? await req.transactionID : null
-  const db = transaction ? adapter.sessions[String(transaction)].db : adapter.drizzle
-  const slug = 'global' in record ? record.global : record.collection
-  const table = adapter.tableNameMap.get(slug.replaceAll('-', '_'))
-  if (!table) throw new Error(`The stale-save check found no table for ${slug}.`)
+  const { db, table } = await databaseOf(
+    req,
+    'global' in record ? record.global : record.collection,
+  )
   // A global's table holds its one row.
   const ofRecord = 'global' in record ? sql`` : sql`"id" = ${record.id} AND `
   const { rowCount } = await db.execute(
