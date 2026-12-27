@@ -21,6 +21,7 @@ import { Scenarios } from './collections/courseware/Scenarios'
 import { Positions } from './collections/courseware/Positions'
 import { PartnerCategories } from './collections/partners/PartnerCategories'
 import { Partners } from './collections/partners/Partners'
+import { Adars } from './collections/routing/Adars'
 import { Adrs } from './collections/routing/Adrs'
 import { AircraftClasses } from './collections/routing/AircraftClasses'
 import { Airports } from './collections/routing/Airports'
@@ -30,11 +31,11 @@ import { Cdrs } from './collections/routing/Cdrs'
 import { DepartureProcedures } from './collections/routing/DepartureProcedures'
 import { Fixes } from './collections/routing/Fixes'
 import { NavCriteria } from './collections/routing/NavCriteria'
-import { Routes } from './collections/routing/Routes'
 import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
 import { ADAPTATION_UPLOAD_PATH } from './routing/adaptation/form'
 import { adaptationEndpoints } from './routing/adaptation/upload'
+import { routingEndpoints } from './routing/endpoints'
 import { coursewareEndpoints } from './courseware/endpoints'
 import { IMPORT_FRAMEWORKS_PATH } from './courseware/import/form'
 import { partnersEndpoints } from './partners/endpoints'
@@ -94,7 +95,7 @@ export default buildConfig({
     Partners,
     Airports,
     AircraftClasses,
-    Routes,
+    Adars,
     Cdrs,
     NavCriteria,
     Adrs,
@@ -110,6 +111,7 @@ export default buildConfig({
     ...partnersEndpoints,
     ...positionsEndpoints,
     ...publicEndpoints,
+    ...routingEndpoints,
     ...trainingEndpoints,
   ],
   jobs,

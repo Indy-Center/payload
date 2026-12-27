@@ -54,7 +54,7 @@ const route = (extra: Record<string, unknown> = {}) => ({
 })
 
 const create = (extra: Record<string, unknown> = {}, user: User = editor) =>
-  payload.create({ collection: 'routes', data: route(extra) as never, ...as(user) })
+  payload.create({ collection: 'adars', data: route(extra) as never, ...as(user) })
 
 describe('who may use routes', () => {
   it('refuses a user with no role each of them', async () => {
@@ -63,16 +63,16 @@ describe('who may use routes', () => {
       expect(await forbidden(promise)).toBe(NOT_ALLOWED)
     }
     await refused(create({}, noRole))
-    await refused(payload.findByID({ collection: 'routes', id: made.id, ...as(noRole) }))
-    await refused(payload.find({ collection: 'routes', ...as(noRole) }))
+    await refused(payload.findByID({ collection: 'adars', id: made.id, ...as(noRole) }))
+    await refused(payload.find({ collection: 'adars', ...as(noRole) }))
     await refused(
-      payload.update({ collection: 'routes', id: made.id, data: { order: 1 }, ...as(noRole) }),
+      payload.update({ collection: 'adars', id: made.id, data: { order: 1 }, ...as(noRole) }),
     )
-    await refused(payload.delete({ collection: 'routes', id: made.id, ...as(noRole) }))
+    await refused(payload.delete({ collection: 'adars', id: made.id, ...as(noRole) }))
   })
 
   it('refuses a visitor who is not signed in', async () => {
-    expect(await forbidden(payload.find({ collection: 'routes', overrideAccess: false }))).toBe(
+    expect(await forbidden(payload.find({ collection: 'adars', overrideAccess: false }))).toBe(
       NOT_ALLOWED,
     )
   })
@@ -80,14 +80,14 @@ describe('who may use routes', () => {
   it('lets a routing editor edit and delete one', async () => {
     const made = await create()
     const updated = await payload.update({
-      collection: 'routes',
+      collection: 'adars',
       id: made.id,
       data: { adminComment: 'Example note' },
       ...as(editor),
     })
     expect(updated.adminComment).toBe('Example note')
-    await payload.delete({ collection: 'routes', id: made.id, ...as(editor) })
-    expect((await payload.find({ collection: 'routes', ...as(editor) })).totalDocs).toBe(0)
+    await payload.delete({ collection: 'adars', id: made.id, ...as(editor) })
+    expect((await payload.find({ collection: 'adars', ...as(editor) })).totalDocs).toBe(0)
   })
 })
 
@@ -113,7 +113,7 @@ describe('a manual route', () => {
   it('keeps its public id when edited', async () => {
     const made = await create()
     const updated = await payload.update({
-      collection: 'routes',
+      collection: 'adars',
       id: made.id,
       data: { order: 3 },
       ...as(editor),
@@ -130,24 +130,24 @@ describe('a manual route', () => {
   it('keeps its public id when an edit sends another', async () => {
     const made = await create()
     const updated = await payload.update({
-      collection: 'routes',
+      collection: 'adars',
       id: made.id,
       data: { publicId: 'chosen-by-the-editor' } as never,
       ...as(editor),
     })
     expect(updated.publicId).toBe(made.publicId)
-    const stored = await payload.findByID({ collection: 'routes', id: made.id, ...as(editor) })
+    const stored = await payload.findByID({ collection: 'adars', id: made.id, ...as(editor) })
     expect(stored.publicId).toBe(made.publicId)
   })
 
   it('does not mark an ADAR route edited for a public id sent alone', async () => {
     const made = await payload.create({
-      collection: 'routes',
+      collection: 'adars',
       data: route({ source: 'adar', adarId: 'X-3' }) as never,
       overrideAccess: true,
     })
     const updated = await payload.update({
-      collection: 'routes',
+      collection: 'adars',
       id: made.id,
       data: { publicId: 'chosen-by-the-editor' } as never,
       ...as(editor),
@@ -248,14 +248,14 @@ describe('the refusals', () => {
 
   it('refuses a second route with the same ADAR id', async () => {
     await payload.create({
-      collection: 'routes',
+      collection: 'adars',
       data: route({ source: 'adar', adarId: 'X-1' }) as never,
       overrideAccess: true,
     })
     expect(
       await invalid(
         payload.create({
-          collection: 'routes',
+          collection: 'adars',
           data: route({ source: 'adar', adarId: 'X-1' }) as never,
           overrideAccess: true,
         }),
@@ -307,12 +307,12 @@ describe('an event route', () => {
 describe('a route from the ADAR file', () => {
   it('is edited like any other', async () => {
     const made = await payload.create({
-      collection: 'routes',
+      collection: 'adars',
       data: route({ source: 'adar', adarId: 'X-2', faaComment: 'Example comment' }) as never,
       overrideAccess: true,
     })
     const updated = await payload.update({
-      collection: 'routes',
+      collection: 'adars',
       id: made.id,
       data: { order: 2 },
       ...as(editor),

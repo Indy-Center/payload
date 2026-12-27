@@ -111,7 +111,7 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
   }
 
   const { docs } = await req.payload.find({
-    collection: 'routes',
+    collection: 'adars',
     where: { and },
     pagination: false,
     sort: 'id',

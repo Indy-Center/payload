@@ -85,7 +85,7 @@ export interface Config {
     partners: Partner;
     airports: Airport;
     'aircraft-classes': AircraftClass;
-    routes: Route;
+    adars: Adar;
     cdrs: Cdr;
     'nav-criteria': NavCriterion;
     adrs: Adr;
@@ -123,7 +123,7 @@ export interface Config {
     partners: PartnersSelect<false> | PartnersSelect<true>;
     airports: AirportsSelect<false> | AirportsSelect<true>;
     'aircraft-classes': AircraftClassesSelect<false> | AircraftClassesSelect<true>;
-    routes: RoutesSelect<false> | RoutesSelect<true>;
+    adars: AdarsSelect<false> | AdarsSelect<true>;
     cdrs: CdrsSelect<false> | CdrsSelect<true>;
     'nav-criteria': NavCriteriaSelect<false> | NavCriteriaSelect<true>;
     adrs: AdrsSelect<false> | AdrsSelect<true>;
@@ -974,9 +974,9 @@ export interface AircraftClass {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "routes".
+ * via the `definition` "adars".
  */
-export interface Route {
+export interface Adar {
   id: string;
   source: 'adar' | 'rmt' | 'manual';
   /**
@@ -1519,8 +1519,8 @@ export interface PayloadLockedDocument {
         value: string | AircraftClass;
       } | null)
     | ({
-        relationTo: 'routes';
-        value: string | Route;
+        relationTo: 'adars';
+        value: string | Adar;
       } | null)
     | ({
         relationTo: 'cdrs';
@@ -2076,9 +2076,9 @@ export interface AircraftClassesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "routes_select".
+ * via the `definition` "adars_select".
  */
-export interface RoutesSelect<T extends boolean = true> {
+export interface AdarsSelect<T extends boolean = true> {
   source?: T;
   adarId?: T;
   publicId?: T;

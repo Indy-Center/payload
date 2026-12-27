@@ -37,7 +37,8 @@ const degrees = (limit: number, message: string) => (value: number | null | unde
 
 /**
  * An airport a route starts or ends at (routing decision 0003), edited by hand or filled from an
- * upload. Nothing serves airports yet.
+ * upload. Served to ICT only, by the guarded read `/api/routing/v1/airports` (payload decision
+ * 0006): never publicly.
  */
 export const Airports: CollectionConfig = {
   slug: 'airports',

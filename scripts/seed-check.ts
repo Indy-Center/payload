@@ -799,7 +799,7 @@ async function seedRoutes(payload: Payload, airports: MadeIn, classes: MadeIn): 
   const into: MadeIn = {}
   const departures = [airports.KXAA.id]
   const arrivals = [airports.XB1.id]
-  await make(payload, into, 'routes', 'permanent', {
+  await make(payload, into, 'adars', 'permanent', {
     routeString: '..AAAAA..BBBBB.CCCC1.',
     departures,
     arrivals,
@@ -808,7 +808,7 @@ async function seedRoutes(payload: Payload, airports: MadeIn, classes: MadeIn): 
     order: 10,
     adminComment: 'Made-up route for checking the form.',
   })
-  await make(payload, into, 'routes', 'event', {
+  await make(payload, into, 'adars', 'event', {
     routeString: '..DDDDD..EEEEE.',
     departures: arrivals,
     arrivals: departures,
@@ -818,7 +818,7 @@ async function seedRoutes(payload: Payload, airports: MadeIn, classes: MadeIn): 
       end: '2027-06-05T21:00:00.000Z',
     },
   })
-  await make(payload, into, 'routes', 'adar', {
+  await make(payload, into, 'adars', 'adar', {
     source: 'adar',
     adarId: 'EXAMPLE-0001',
     routeString: '..FFFFF.GGGG2.',
@@ -1096,7 +1096,7 @@ export async function seedCheck(
   await retireDroppedPosition(payload, records.positions)
   records.airports = await seedAirports(payload)
   records['aircraft-classes'] = await seedAircraftClasses(payload)
-  records.routes = await seedRoutes(payload, records.airports, records['aircraft-classes'])
+  records.adars = await seedRoutes(payload, records.airports, records['aircraft-classes'])
   records['nav-criteria'] = await seedNavCriteria(payload)
   records.adrs = await seedAdrs(payload, records.airports, records['aircraft-classes'])
   records.cdrs = await seedCdrs(payload)
