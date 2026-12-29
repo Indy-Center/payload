@@ -1,6 +1,6 @@
 import { ValidationError, type PayloadRequest } from 'payload'
 import { airportCode } from '@/routing/airport'
-import { ADAPTATION_UPLOAD } from '@/routing/edited-since-upload'
+import { context } from './adar-upload'
 import { FETCH_FAILED_MESSAGE, type DetailsReport } from './form'
 
 /**
@@ -219,7 +219,7 @@ export async function fillAirportDetails(req: PayloadRequest): Promise<DetailsRe
         req,
         user: req.user,
         overrideAccess: false,
-        context: { [ADAPTATION_UPLOAD]: true },
+        context,
       })
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error
