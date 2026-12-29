@@ -2,6 +2,8 @@
  * Reading ZID's positions from vNAS Data Admin. Public, no key; about 1 MB, with no caching
  * headers, so the CMS reads it once a day and when a CMS admin syncs, and no other app calls it.
  */
+import { hasText } from '@/has-text'
+
 export const VNAS_ZID_URL = 'https://data-api.vnas.vatsim.net/api/artccs/ZID'
 
 /** One position as the CMS copies it from vNAS. */
@@ -57,10 +59,6 @@ export async function fetchZidPositions(): Promise<VnasPosition[]> {
 type Json = Record<string, unknown>
 const isObject = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-/** A string with something in it besides spaces: every copied field must be one. */
-const hasText = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim() !== ''
-
 /** Some radio names carry doubled or trailing spaces ("Cincinnati  Tower"). */
 const tidy = (value: string) => value.trim().replace(/\s+/g, ' ')
 

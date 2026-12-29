@@ -8,7 +8,7 @@ import { mayActAs, type RoleHolder } from '@/cms-admin'
 
 export const ROUTING_EDITOR = 'routing:editor'
 
-const editorsOnly: Access = ({ req }) => mayActAs(req.user as RoleHolder, ROUTING_EDITOR)
+export const editorsOnly: Access = ({ req }) => mayActAs(req.user as RoleHolder, ROUTING_EDITOR)
 
 export const routingAccess: CollectionConfig['access'] = {
   read: editorsOnly,

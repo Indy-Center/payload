@@ -1,8 +1,12 @@
-import { APIError } from 'payload'
-import type { CollectionConfig, TextField, TextFieldSingleValidation } from 'payload'
+import type { CollectionConfig, TextField, TextFieldSingleValidation, Where } from 'payload'
+import { hasText } from '@/has-text'
 import { airportCode } from '@/routing/airport'
 import { routingAccess } from '@/routing/access'
-import { markEdited, routesUsing, usedMessage } from '@/routing/edited-since-upload'
+import {
+  editedSinceUploadField,
+  markEdited,
+  refuseDeleteWhileUsed,
+} from '@/routing/edited-since-upload'
 
 /** The fields an upload fills in; editing one marks the airport (routing decision 0004). */
 const UPLOADED_FIELDS = ['icao', 'faa', 'latitude', 'longitude', 'artcc']
@@ -30,8 +34,6 @@ const identifier = (
   ...extra,
 })
 
-const hasText = (value: unknown) => typeof value === 'string' && value.trim() !== ''
-
 const degrees = (limit: number, message: string) => (value: number | null | undefined) =>
   value == null || (value >= -limit && value <= limit) ? true : message
 
@@ -55,20 +57,9 @@ export const Airports: CollectionConfig = {
         markEdited({ data, originalDoc, operation, context, counts: UPLOADED_FIELDS }),
     ],
     beforeDelete: [
-      async ({ id, req }) => {
-        const airport = await req.payload.findByID({
-          collection: 'airports',
-          id,
-          depth: 0,
-          req,
-          overrideAccess: true,
-        })
-        const used = await routesUsing(req, {
-          or: [{ departures: { equals: id } }, { arrivals: { equals: id } }],
-        })
-        if (used > 0)
-          throw new APIError(usedMessage(airportCode(airport), used), 400, undefined, true)
-      },
+      refuseDeleteWhileUsed('airports', airportCode, (id): Where => ({
+        or: [{ departures: { equals: id } }, { arrivals: { equals: id } }],
+      })),
     ],
   },
   fields: [
@@ -117,12 +108,6 @@ export const Airports: CollectionConfig = {
     },
     { name: 'artcc', label: 'Owning center', type: 'text' },
     { name: 'logo', type: 'upload', relationTo: 'media' },
-    {
-      name: 'editedSinceUpload',
-      label: 'Edited since upload',
-      type: 'checkbox',
-      defaultValue: false,
-      admin: { readOnly: true },
-    },
+    editedSinceUploadField,
   ],
 }
