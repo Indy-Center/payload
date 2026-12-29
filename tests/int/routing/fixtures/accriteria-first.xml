@@ -7,6 +7,9 @@
     <AircraftClassCriteria>
       <AircraftClassCriteriaID>NATALL</AircraftClassCriteriaID>
       <OwningFacility>NAT</OwningFacility>
+      <ACCAircraftTypeFilter>
+        <AircraftType>C150</AircraftType>
+      </ACCAircraftTypeFilter>
     </AircraftClassCriteria>
     <AircraftClassCriteria>
       <AircraftClassCriteriaID>NATJ</AircraftClassCriteriaID>
@@ -28,6 +31,9 @@
     <AircraftClassCriteria>
       <AircraftClassCriteriaID>NATNONE</AircraftClassCriteriaID>
       <OwningFacility>NAT</OwningFacility>
+      <ACCAircraftTypeFilter>
+        <AircraftType>GLF4</AircraftType>
+      </ACCAircraftTypeFilter>
     </AircraftClassCriteria>
     <AircraftClassCriteria>
       <AircraftClassCriteriaID>NATP</AircraftClassCriteriaID>

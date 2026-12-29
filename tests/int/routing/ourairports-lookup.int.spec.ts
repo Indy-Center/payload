@@ -156,8 +156,12 @@ describe('the lookup after an upload', () => {
 
     const checked = await check()
 
+    expect(checked.status).toBe(200)
     expect(checked.body.details).toBeUndefined()
     expect(fetch).not.toHaveBeenCalled()
+    expect(await allAirports()).toEqual([])
+    const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
+    expect(global.airport?.uploadedAt ?? null).toBeNull()
   })
 
   it.each(['rejects', 'status'] as const)(
