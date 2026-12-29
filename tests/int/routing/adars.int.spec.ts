@@ -1,6 +1,7 @@
 import { Forbidden, type Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { User } from '@/payload-types'
+import { typedRouteStringProblem } from '@/routing/route'
 import { resetDatabase, testPayload } from '../courseware/helpers'
 import { invalid } from '../partners/helpers'
 
@@ -186,6 +187,12 @@ describe('the refusals', () => {
       expect(await invalid(create({ routeString }))).toContain(routeStringMessage)
     },
   )
+
+  it('tells the form what a save will say of a string as typed', () => {
+    expect(typedRouteStringProblem('AB CD')).toBe(routeStringMessage)
+    expect(typedRouteStringProblem(undefined)).toBe(routeStringMessage)
+    expect(typedRouteStringProblem(' ..owebo..nusmm ')).toBe(true)
+  })
 
   it('accepts a route string of 97 characters with / and +', async () => {
     expect((await create({ routeString: `${'A'.repeat(94)}./+` })).routeString).toHaveLength(97)

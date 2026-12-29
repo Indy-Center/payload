@@ -7,7 +7,7 @@ import type {
   TextFieldSingleValidation,
 } from 'payload'
 import { routingAccess } from '@/routing/access'
-import { markEdited } from '@/routing/edited-since-upload'
+import { editedSinceUploadField, markEdited } from '@/routing/edited-since-upload'
 import {
   ARRIVAL_MESSAGE,
   DEPARTURE_MESSAGE,
@@ -113,7 +113,10 @@ export const Adars: CollectionConfig = {
           ({ value }) => (typeof value === 'string' ? value.trim() || null : (value ?? null)),
         ],
       },
-      admin: { readOnly: true, description: 'Empty on a manual route.' },
+      admin: {
+        readOnly: true,
+        description: "The route's id in the ADAR file. A manual route has none.",
+      },
     },
     {
       // What the public endpoint serves as `id` for a route with no `adarId`.
@@ -136,7 +139,10 @@ export const Adars: CollectionConfig = {
       required: true,
       hooks: { beforeValidate: [({ value }) => routeStringValue(value)] },
       validate: (value: string | null | undefined) => routeStringProblem(value),
-      admin: { description: "In ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5." },
+      admin: {
+        components: { Field: '/components/admin/routing/RouteStringField#RouteStringField' },
+        description: "In ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5.",
+      },
     },
     {
       name: 'departures',
@@ -226,12 +232,6 @@ export const Adars: CollectionConfig = {
         },
       ],
     },
-    {
-      name: 'editedSinceUpload',
-      label: 'Edited since upload',
-      type: 'checkbox',
-      defaultValue: false,
-      admin: { readOnly: true },
-    },
+    editedSinceUploadField,
   ],
 }

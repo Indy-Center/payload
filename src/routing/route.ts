@@ -2,6 +2,8 @@
  * The rules for a route (routing decisions 0001, 0005, 0006 and 0007). The messages are what an
  * editor reads when a save is refused.
  */
+import { hasText } from '@/has-text'
+
 export const ROUTE_STRING_PATTERN = /^[A-Z0-9./+]{1,97}$/
 export const MAX_ALTITUDE = 99900
 
@@ -27,6 +29,10 @@ export const routeStringValue = (value: unknown): unknown =>
 export const routeStringProblem = (value: string | null | undefined): string | true =>
   value && ROUTE_STRING_PATTERN.test(value) ? true : ROUTE_STRING_MESSAGE
 
+/** What the route form says of a string as typed, before the save upper-cases and trims it. */
+export const typedRouteStringProblem = (value: unknown): string | true =>
+  routeStringProblem(routeStringValue(value) as string | null | undefined)
+
 export const hasEntries = (value: unknown): boolean => Array.isArray(value) && value.length > 0
 
 export const isWhole = (value: unknown): boolean => Number.isInteger(value)
@@ -50,8 +56,6 @@ export function navRequirementsProblem(
 }
 
 export type EventParts = { name?: string | null; start?: string | null; end?: string | null }
-
-const hasText = (value: unknown) => typeof value === 'string' && value.trim() !== ''
 
 /** True when any part of the event is filled: the route is an event route, or meant to be. */
 export const hasEventPart = (event: EventParts | null | undefined): boolean =>

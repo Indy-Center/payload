@@ -52,6 +52,7 @@ import { FrequencyCell as FrequencyCell_f3122caea05cacf86ae3a5350c5931cc } from 
 import { FrequencyField as FrequencyField_f3122caea05cacf86ae3a5350c5931cc } from '../../../components/admin/positions/Frequency'
 import { SyncPositionsButton as SyncPositionsButton_d6aabdefc1aed5d29734081fbdbd74d7 } from '../../../components/admin/positions/SyncPositionsButton'
 import { AdarNote as AdarNote_383a763bfc1f4334e24eb7c014ce049f } from '../../../components/admin/routing/AdarNote'
+import { RouteStringField as RouteStringField_a8209dfab5ed1446516f347a8af6f4bb } from '../../../components/admin/routing/RouteStringField'
 import { TeacherResourceRowLabel as TeacherResourceRowLabel_1e7969632505395c0c43b915ff727c07 } from '../../../components/admin/TeacherResourceRowLabel'
 import { AdaptationDataRedirect as AdaptationDataRedirect_766522d559799f909cd2f4636ff9ee6d } from '../../../components/admin/routing/AdaptationUploadView'
 import { Icon as Icon_dfe4008080d895d460898c3a6155e9ba } from '../../../components/admin/Icon'
@@ -119,6 +120,7 @@ export const importMap = {
   "/components/admin/positions/Frequency#FrequencyField": FrequencyField_f3122caea05cacf86ae3a5350c5931cc,
   "/components/admin/positions/SyncPositionsButton#SyncPositionsButton": SyncPositionsButton_d6aabdefc1aed5d29734081fbdbd74d7,
   "/components/admin/routing/AdarNote#AdarNote": AdarNote_383a763bfc1f4334e24eb7c014ce049f,
+  "/components/admin/routing/RouteStringField#RouteStringField": RouteStringField_a8209dfab5ed1446516f347a8af6f4bb,
   "/components/admin/TeacherResourceRowLabel#TeacherResourceRowLabel": TeacherResourceRowLabel_1e7969632505395c0c43b915ff727c07,
   "/components/admin/routing/AdaptationUploadView#AdaptationDataRedirect": AdaptationDataRedirect_766522d559799f909cd2f4636ff9ee6d,
   "/components/admin/Icon#Icon": Icon_dfe4008080d895d460898c3a6155e9ba,
