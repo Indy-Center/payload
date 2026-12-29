@@ -29,10 +29,6 @@ export const routeStringValue = (value: unknown): unknown =>
 export const routeStringProblem = (value: string | null | undefined): string | true =>
   value && ROUTE_STRING_PATTERN.test(value) ? true : ROUTE_STRING_MESSAGE
 
-/** What the route form says of a string as typed, before the save upper-cases and trims it. */
-export const typedRouteStringProblem = (value: unknown): string | true =>
-  routeStringProblem(routeStringValue(value) as string | null | undefined)
-
 export const hasEntries = (value: unknown): boolean => Array.isArray(value) && value.length > 0
 
 export const isWhole = (value: unknown): boolean => Number.isInteger(value)

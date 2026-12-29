@@ -69,6 +69,11 @@ export const Adars: CollectionConfig = {
     defaultColumns: ['routeString', 'source', 'departures', 'arrivals', 'order'],
     listSearchableFields: ['routeString'],
     group: 'Routing',
+    components: {
+      edit: {
+        beforeDocumentControls: ['/components/admin/routing/KeepRefusedFields#KeepRefusedFields'],
+      },
+    },
   },
   access: routingAccess,
   hooks: {
@@ -139,10 +144,7 @@ export const Adars: CollectionConfig = {
       required: true,
       hooks: { beforeValidate: [({ value }) => routeStringValue(value)] },
       validate: (value: string | null | undefined) => routeStringProblem(value),
-      admin: {
-        components: { Field: '/components/admin/routing/RouteStringField#RouteStringField' },
-        description: "In ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5.",
-      },
+      admin: { description: "In ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5." },
     },
     {
       name: 'departures',
