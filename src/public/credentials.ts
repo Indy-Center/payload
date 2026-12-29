@@ -31,6 +31,8 @@ export type PublicCredential = {
 export async function credentialsDocument(req: PayloadRequest): Promise<PublicCredential[]> {
   const { docs } = await req.payload.find({
     collection: 'credentials',
+    // Past access: anyone may read this (payload 0005).
+    overrideAccess: true,
     pagination: false,
     depth: 0,
     req,

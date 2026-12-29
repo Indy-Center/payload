@@ -72,6 +72,9 @@ async function releaseOf(
 ): Promise<Release> {
   const data = await req.payload.findGlobal({
     slug: 'adaptation-data',
+    // Every read in this file goes past access: for the public reads (payload 0005) and the
+    // guarded ones (payload 0006), `arrival-procedures` being guarded only.
+    overrideAccess: true,
     depth: 0,
     select: { [group]: { releaseDate: true } },
     req,
@@ -114,6 +117,7 @@ export async function fixesDocument(req: PayloadRequest): Promise<PublicFixes> {
   if (names?.length === 0) return { release, fixes: [] }
   const { docs } = await req.payload.find({
     collection: 'fixes',
+    overrideAccess: true,
     where: {
       ...(req.query?.inArea === 'true' && { inArea: { equals: true } }),
       ...(names && { fixId: { in: names } }),
@@ -149,6 +153,7 @@ export async function airwaysDocument(req: PayloadRequest): Promise<PublicAirway
   const release = await releaseOf(req, 'airways')
   const { docs } = await req.payload.find({
     collection: 'airways',
+    overrideAccess: true,
     pagination: false,
     sort: 'airwayId',
     select: { airwayId: true, fixes: { fixId: true, region: true } },
@@ -169,6 +174,7 @@ export async function departureProceduresDocument(
   const fixes = { fixId: true, region: true } as const
   const { docs } = await req.payload.find({
     collection: 'departure-procedures',
+    overrideAccess: true,
     pagination: false,
     sort: 'procedureId',
     select: {
@@ -204,6 +210,7 @@ export async function arrivalProceduresDocument(
   const fixes = { fixId: true, region: true } as const
   const { docs } = await req.payload.find({
     collection: 'arrival-procedures',
+    overrideAccess: true,
     pagination: false,
     sort: 'procedureId',
     select: {
