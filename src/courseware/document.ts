@@ -1,4 +1,5 @@
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
+import type { ServedAircraft } from '@/atctrainer/aircraft'
 import type { CredentialKind } from '@/public/credentials'
 import type { PublicPosition } from '@/public/positions'
 
@@ -21,7 +22,8 @@ import type { PublicPosition } from '@/public/positions'
  *   for task and competency pages, and the credentials Indy issues. Either key.
  *
  * Teacher notes and course authors are included. The library decides what each reader sees;
- * nothing here is ever sent to a browser as it stands.
+ * nothing here is ever sent to a browser as it stands. A scenario's `aircraft`, flight plans
+ * included, are the teacher's, as its events are: a student is never sent them (decision 0081).
  *
  * Added for training-tools' gradesheets, which the library ignores: the `versions/:id` route
  * above, and
@@ -96,7 +98,37 @@ export type ScenarioEvent = {
   /** Such as A321; empty when unset. */
   aircraftType: string
   description: string
+  /**
+   * The id of one of the scenario's `aircraft`, or null when made by hand. May name one that is
+   * `removed`, or none of them.
+   */
+  aircraft: string | null
+  /**
+   * The author's flight plan details, for the teacher: only on an event tied to an aircraft whose
+   * own `flightPlan` is null, and only when `rules` is set; otherwise null.
+   */
+  flightPlan: EventFlightPlan | null
 }
+
+/** What the teacher, as remote pilot operator, says on the radio for an aircraft with no flight plan. */
+export type EventFlightPlan = {
+  /** `ifr`: asked for in the air. */
+  rules: 'vfr' | 'ifr'
+  /** Such as KLAF, or a direction of flight ("northbound"); '' when unset. */
+  destination: string
+  /** In feet; null when unset. */
+  altitude: number | null
+  /** '' when unset. */
+  route: string
+  /** '' when unset. */
+  remarks: string
+}
+
+/**
+ * One aircraft of an ATCTrainer scenario (decision 0081), as every read serves it
+ * (`src/atctrainer/aircraft.ts`): one type, so this document's copy and ICT's can't drift.
+ */
+export type ScenarioAircraft = ServedAircraft
 
 export type Scenario = {
   id: string
@@ -120,6 +152,15 @@ export type Scenario = {
   events: ScenarioEvent[]
   /** Always ''. Kept until the library and training-tools have dropped it. */
   atctrainer: string
+  /** The ATCTrainer scenario's vNAS id; '' with no pick. */
+  vnasId: string
+  /** True when vNAS no longer lists the pick. */
+  removedFromVnas: boolean
+  /**
+   * For the teacher, never a student: every aircraft of the pick, vNAS's order, removed ones last;
+   * [] with no pick.
+   */
+  aircraft: ScenarioAircraft[]
   retired: boolean
 }
 

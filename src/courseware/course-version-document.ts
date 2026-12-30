@@ -1,7 +1,9 @@
 import type { PayloadRequest } from 'payload'
 import { convertLexicalToHTML } from '@payloadcms/richtext-lexical/html'
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
+import { aircraftOf, servedAircraft } from '@/atctrainer/aircraft'
 import type {
+  AtctrainerScenario,
   CourseVersion,
   LessonPlan as LessonPlanRecord,
   Scenario as ScenarioRecord,
@@ -9,12 +11,15 @@ import type {
 import type {
   CourseList,
   CourseVersionDocument,
+  EventFlightPlan,
   GradePoint,
   LessonPlan,
   OutlineItem,
   Scenario,
+  ScenarioAircraft,
   TaskRef,
 } from './document'
+import { heldDetails } from './flight-plan-details'
 import type { OutlineItemRow } from './lesson-outline'
 import { estimateCourse } from './estimated-weeks'
 import { idOf } from './ids'
@@ -157,8 +162,15 @@ export async function buildCourseVersionDocument(
     req,
     scenarios.docs.flatMap((record) => [record.studentPosition, record.teacherPosition]),
   )
+  const pickOf = await loadPicks(
+    req,
+    scenarios.docs.map((record) => record.atctrainerScenario),
+  )
   const scenariosById = new Map(
-    scenarios.docs.map((record) => [record.id, scenario(record, positionOf)]),
+    scenarios.docs.map((record) => [
+      record.id,
+      scenario(record, pickOf(record.atctrainerScenario), positionOf),
+    ]),
   )
   const scaleId = idOf(version.gradingScale)
   const scale = scaleId
@@ -284,10 +296,50 @@ async function loadScenarioPositions(
   return (position) => served.get(idOf(position)!)!
 }
 
+type PickedScenario = Pick<AtctrainerScenario, 'vnasId' | 'removed' | 'aircraft'>
+
+/** The ATCTrainer scenarios picked, as the last sync left them, removed ones included (0081). */
+async function loadPicks(
+  req: PayloadRequest,
+  named: (string | { id: string } | null | undefined)[],
+): Promise<(pick: string | { id: string } | null | undefined) => PickedScenario | null> {
+  const ids = [...new Set(named.map(idOf).filter((id): id is string => id !== null))]
+  const { docs } =
+    ids.length === 0
+      ? { docs: [] }
+      : await req.payload.find({
+          collection: 'atctrainer-scenarios',
+          where: { id: { in: ids } },
+          select: { vnasId: true, removed: true, aircraft: true },
+          pagination: false,
+          depth: 0,
+          overrideAccess: true,
+          req,
+        })
+  const picks = new Map(docs.map((pick) => [pick.id, pick]))
+  return (pick) => picks.get(idOf(pick) ?? '') ?? null
+}
+
+/**
+ * The details an author wrote on an event, served only while they are used: with their rules, on an
+ * event tied to an aircraft of the pick that vNAS gives no flight plan.
+ */
+function eventFlightPlan(
+  event: NonNullable<ScenarioRecord['events']>[number],
+  aircraft: ScenarioAircraft[],
+): EventFlightPlan | null {
+  const tiedTo = aircraft.find(({ id }) => id === event.aircraft)
+  if (!tiedTo || tiedTo.flightPlan) return null
+  const details = heldDetails(event.flightPlan)
+  return details?.rules ? { ...details, rules: details.rules } : null
+}
+
 function scenario(
   record: ScenarioRecord,
+  pick: PickedScenario | null,
   positionOf: (position: string | { id: string }) => string,
 ): Scenario {
+  const aircraft = pick ? aircraftOf(pick).map(servedAircraft) : []
   return {
     id: record.id,
     name: record.name,
@@ -301,8 +353,13 @@ function scenario(
       callsign: event.callsign ?? '',
       aircraftType: event.aircraftType ?? '',
       description: event.description,
+      aircraft: event.aircraft || null,
+      flightPlan: eventFlightPlan(event, aircraft),
     })),
     atctrainer: '',
+    vnasId: pick?.vnasId ?? '',
+    removedFromVnas: pick?.removed === true,
+    aircraft,
     retired: record.retired ?? false,
   }
 }

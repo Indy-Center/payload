@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { syncAtctrainerScenarios } from '@/atctrainer/sync'
 import { inTransaction } from '@/courseware/edition-actions'
 import type { Position, Scenario } from '@/payload-types'
-import { position, resetDatabase, testPayload } from '../courseware/helpers'
+import { callEndpoint, position, resetDatabase, testPayload } from '../courseware/helpers'
 import { stubScenarios, vnasServes } from './vnas-stub'
 
 let payload: Payload
@@ -134,6 +134,60 @@ describe('after a sync, a course’s scenarios', () => {
           },
         ],
       },
+    })
+  })
+
+  it('are served to the course’s readers as the sync left their pick', async () => {
+    const { id } = await picking('made-up-ground', [
+      {
+        aircraft: 'made-up-ground-2',
+        description: 'Asks to depart.',
+        flightPlan: { rules: 'vfr', destination: 'westbound' },
+      } as never,
+    ])
+    const version = await payload.create({
+      collection: 'course-versions',
+      data: { course: courseId, number: 1, status: 'draft' },
+    })
+    const plan = await payload.create({
+      collection: 'lesson-plans',
+      data: { courseVersion: version.id, scenarios: [id] },
+    })
+    await payload.update({
+      collection: 'course-versions',
+      id: version.id,
+      data: { modules: [{ title: 'Ground', lessonPlans: [plan.id] }] },
+    })
+    const served = async () => {
+      const { body } = await callEndpoint(payload, '/courseware/courses/X-GC/draft')
+      return body.modules[0].lessonPlans[0].scenarios[0]
+    }
+    expect(await served()).toMatchObject({
+      removedFromVnas: false,
+      events: [{ flightPlan: { rules: 'vfr', destination: 'westbound' } }],
+    })
+
+    const changed = stubScenarios()
+    const [first, second] = changed[0].aircraft!
+    second.flightplan = first.flightplan
+    changed[0].aircraft = [second, first]
+    vnasServes(changed)
+    await sync()
+
+    const after = await served()
+    expect(after.events).toMatchObject([{ aircraft: 'made-up-ground-2', flightPlan: null }])
+    expect(after.aircraft).toMatchObject([
+      { id: 'made-up-ground-2', removed: false, flightPlan: first.flightplan },
+      { id: 'made-up-ground-1', removed: false },
+      { id: 'made-up-ground-3', removed: true },
+    ])
+
+    vnasServes(changed.slice(1))
+    await sync()
+    expect(await served()).toMatchObject({
+      name: 'Made-up Ground',
+      vnasId: 'made-up-ground',
+      removedFromVnas: true,
     })
   })
 

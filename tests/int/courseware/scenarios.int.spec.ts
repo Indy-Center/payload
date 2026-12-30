@@ -8,7 +8,8 @@ import * as scenarioMigration from '@/migrations/20261026_021707_scenario_positi
 import * as pickMigration from '@/migrations/20261230_034427_scenarios_pick_atctrainer'
 import * as eventAircraftMigration from '@/migrations/20261230_041557_scenario_event_aircraft'
 import * as eventFlightPlanMigration from '@/migrations/20261230_043858_scenario_event_flight_plan'
-import type { Position, Scenario, User } from '@/payload-types'
+import type { ScenarioEvent } from '@/courseware/document'
+import type { AtctrainerScenario, Position, Scenario, User } from '@/payload-types'
 import { atctrainerScenario, callEndpoint, position, resetDatabase, testPayload } from './helpers'
 
 let payload: Payload
@@ -1000,25 +1001,79 @@ describe('scenarios offered by a lesson plan', () => {
     return { offered, scenarios: body.modules[0].lessonPlans[0].scenarios }
   }
 
-  it('are served with their positions, description and events, an empty ATCTrainer link, and no tasks, mode or difficulty', async () => {
+  const plan = {
+    rules: 'IFR',
+    departure: 'KCMH',
+    destination: 'KSDF',
+    cruiseAltitude: 24000,
+    cruiseSpeed: 400,
+    route: 'MADEE UPPPP',
+    remarks: 'INVENTED',
+    aircraftType: 'E170/L',
+  }
+  /** In vNAS's order, which isn't their ids'; the removed one last, as the sync stores them. */
+  const PLANES = [
+    {
+      vnasId: 'made-up-2',
+      callsign: 'QQQ202',
+      aircraftType: 'E170',
+      difficulty: 'hard' as const,
+      start: { type: 'Parking', parking: 'SPOT 902' },
+      presetCommands: [{ id: 'made-up-command', command: 'SAY HELLO', timeOffset: 30 }],
+      flightPlan: { ...plan, alternate: 'not in the contract' },
+    },
+    {
+      vnasId: 'made-up-1',
+      callsign: 'QQQ101',
+      aircraftType: 'C172',
+      difficulty: 'easy' as const,
+    },
+    {
+      vnasId: 'made-up-0',
+      callsign: 'QQQ303',
+      aircraftType: 'A320',
+      difficulty: 'medium' as const,
+      removed: true,
+    },
+  ]
+  const pickOf = (data: Partial<AtctrainerScenario> = {}) =>
+    atctrainerScenario(payload, {
+      name: 'Made-up push',
+      vnasId: 'made-up-push',
+      studentPosition: tower.id,
+      aircraft: PLANES,
+      ...data,
+    })
+  /** An event with what it is tied to; a tied one's callsign, type and difficulty are set on save. */
+  const event = (
+    aircraft: string | null,
+    flightPlan?: NonNullable<Scenario['events']>[number]['flightPlan'],
+  ) => ({ aircraft, difficulty: 'easy' as const, description: 'Calls.', flightPlan })
+  const vfr = { rules: 'vfr' as const, destination: 'westbound', altitude: 4500 }
+
+  it('are served in exactly this shape, with their ATCTrainer scenario’s aircraft', async () => {
     const { offered, scenarios } = await served({
+      atctrainerScenario: (await pickOf({ airportCode: 'CMH' })).id,
       description: 'Three departures, flight plans filed.',
       events: [
         {
           difficulty: 'medium',
-          callsign: 'AAL1423',
+          callsign: 'QQQ909',
           aircraftType: 'A321',
           description: 'Asks for 5000.',
         },
         { difficulty: 'easy', description: 'TMU ground stop.' },
+        event('made-up-2'),
+        event('made-up-1', { ...vfr, remarks: 'Asks for flight following.' }),
       ],
     })
 
     expect(scenarios).toEqual([
       {
         id: offered.id,
-        name: 'Busy afternoon',
-        airport: 'XYZ',
+        name: 'Made-up push',
+        // vNAS's FAA code, not the ICAO one.
+        airport: 'CMH',
         // Each position by its vNAS id.
         studentPosition: 'vnas-XYZ_TWR',
         teacherPosition: 'vnas-XYZ_83_CTR',
@@ -1028,9 +1083,11 @@ describe('scenarios offered by a lesson plan', () => {
           {
             id: offered.events![0].id,
             difficulty: 'medium',
-            callsign: 'AAL1423',
+            callsign: 'QQQ909',
             aircraftType: 'A321',
             description: 'Asks for 5000.',
+            aircraft: null,
+            flightPlan: null,
           },
           {
             id: offered.events![1].id,
@@ -1038,14 +1095,155 @@ describe('scenarios offered by a lesson plan', () => {
             callsign: '',
             aircraftType: '',
             description: 'TMU ground stop.',
+            aircraft: null,
+            flightPlan: null,
+          },
+          {
+            id: offered.events![2].id,
+            difficulty: 'hard',
+            callsign: 'QQQ202',
+            aircraftType: 'E170',
+            description: 'Calls.',
+            aircraft: 'made-up-2',
+            flightPlan: null,
+          },
+          {
+            id: offered.events![3].id,
+            difficulty: 'easy',
+            callsign: 'QQQ101',
+            aircraftType: 'C172',
+            description: 'Calls.',
+            aircraft: 'made-up-1',
+            flightPlan: {
+              rules: 'vfr',
+              destination: 'westbound',
+              altitude: 4500,
+              route: '',
+              remarks: 'Asks for flight following.',
+            },
           },
         ],
         atctrainer: '',
+        vnasId: 'made-up-push',
+        removedFromVnas: false,
+        aircraft: [
+          {
+            id: 'made-up-2',
+            callsign: 'QQQ202',
+            aircraftType: 'E170',
+            difficulty: 'hard',
+            removed: false,
+            start: { type: 'Parking', parking: 'SPOT 902' },
+            presetCommands: [{ command: 'SAY HELLO', timeOffset: 30 }],
+            flightPlan: plan,
+          },
+          {
+            id: 'made-up-1',
+            callsign: 'QQQ101',
+            aircraftType: 'C172',
+            difficulty: 'easy',
+            removed: false,
+            start: null,
+            presetCommands: [],
+            flightPlan: null,
+          },
+          {
+            id: 'made-up-0',
+            callsign: 'QQQ303',
+            aircraftType: 'A320',
+            difficulty: 'medium',
+            removed: true,
+            start: null,
+            presetCommands: [],
+            flightPlan: null,
+          },
+        ],
         retired: false,
       },
     ])
-    expect(scenarios[0]).not.toHaveProperty('mode')
-    expect(scenarios[0]).not.toHaveProperty('difficulty')
+  })
+
+  it('serve an empty airport when vNAS names no primary one', async () => {
+    const pick = await pickOf({ airportCode: null })
+    const { scenarios } = await served({ atctrainerScenario: pick.id })
+
+    expect(scenarios[0]).toMatchObject({ airport: '', vnasId: 'made-up-push' })
+  })
+
+  it('serve no vNAS id or aircraft without a pick, and the airport that was typed', async () => {
+    const { scenarios } = await served({
+      atctrainerScenario: null,
+      retired: true,
+      airport: 'KTYP',
+      events: [event('made-up-1', vfr)],
+    })
+
+    expect(scenarios[0]).toMatchObject({
+      airport: 'KTYP',
+      atctrainer: '',
+      vnasId: '',
+      removedFromVnas: false,
+      aircraft: [],
+      events: [{ aircraft: 'made-up-1', flightPlan: null }],
+    })
+  })
+
+  it('say that vNAS has removed their pick, and serve its last aircraft', async () => {
+    const pick = await pickOf()
+    await served({ atctrainerScenario: pick.id })
+    await payload.update({
+      collection: 'atctrainer-scenarios',
+      id: pick.id,
+      data: { removed: true },
+    })
+
+    const { body } = await callEndpoint(payload, '/courseware/courses/X-TWR/draft')
+
+    const [scenario] = body.modules[0].lessonPlans[0].scenarios
+    expect(scenario).toMatchObject({ vnasId: 'made-up-push', removedFromVnas: true })
+    expect(scenario.aircraft).toHaveLength(3)
+  })
+
+  it('serve an event’s flight plan details only with their rules, on an aircraft vNAS gives no flight plan', async () => {
+    const ifr = { rules: 'ifr' as const, route: 'MADEE UPPPP' }
+    const { offered } = await served({
+      atctrainerScenario: (await pickOf()).id,
+      events: [
+        event('made-up-1', ifr),
+        event('made-up-0', vfr),
+        event('made-up-1', vfr),
+        // Kept, as an event's aircraft may leave the pick, but its aircraft is unknown.
+        event('nowhere', vfr),
+        event('made-up-1'),
+        event(null),
+        event('made-up-1'),
+      ],
+    })
+    // As no save allows: details with no rules, details by hand, and a blank aircraft.
+    const { pool } = payload.db as unknown as PostgresAdapter
+    const change = (row: number, set: string) =>
+      pool.query(`update "scenarios_events" set ${set} where "id" = $1`, [offered.events![row].id])
+    await change(2, `"flight_plan_rules" = null`)
+    await change(5, `"flight_plan_rules" = 'vfr'`)
+    await change(6, `"aircraft" = ''`)
+
+    const { body } = await callEndpoint(payload, '/courseware/courses/X-TWR/draft')
+
+    const unset = { destination: '', altitude: null, route: '', remarks: '' }
+    expect(
+      body.modules[0].lessonPlans[0].scenarios[0].events.map(
+        ({ aircraft, flightPlan }: ScenarioEvent) => [aircraft, flightPlan],
+      ),
+    ).toEqual([
+      ['made-up-1', { ...unset, ...ifr }],
+      // A removed aircraft's last flight plan was none, too.
+      ['made-up-0', { ...unset, ...vfr }],
+      ['made-up-1', null],
+      ['nowhere', null],
+      ['made-up-1', null],
+      [null, null],
+      [null, null],
+    ])
   })
 
   it('serve an empty description when unset', async () => {
