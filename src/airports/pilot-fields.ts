@@ -17,7 +17,7 @@ import {
   UnorderedListFeature,
 } from '@payloadcms/richtext-lexical'
 import { hasText } from '@/has-text'
-import { linksToPagesOrHttps, pageLinks } from '@/pages/body'
+import { linksToPagesOrHttps, pageLinks } from '@/page-collections/body'
 import type { User } from '@/payload-types'
 import { CARRIER_PATTERN, normaliseTypes } from '@/routing/aircraft-class'
 import {

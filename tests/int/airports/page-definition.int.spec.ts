@@ -1,6 +1,6 @@
 import { createLocalReq, sanitizeConfig, type Field, type Payload, type Where } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { pageDefinition } from '@/pages/definition'
+import { pageDefinition } from '@/page-collections/definition'
 import { resetDatabase, testPayload } from '../courseware/helpers'
 
 /**

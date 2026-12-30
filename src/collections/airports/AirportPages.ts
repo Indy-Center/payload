@@ -9,7 +9,7 @@ import { airportPageAccess, namedEditorsSaveDrafts } from '@/airports/access'
 import { airportPagePath } from '@/airports/pages'
 import { idOf } from '@/courseware/ids'
 import { hasText } from '@/has-text'
-import { pageDefinition, pageOrderField } from '@/pages/definition'
+import { pageDefinition, pageOrderField } from '@/page-collections/definition'
 import type { AirportPage } from '@/payload-types'
 
 const NO_FAA = "That airport has no FAA identifier, so it can't have pages."
