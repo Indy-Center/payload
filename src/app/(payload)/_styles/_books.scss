@@ -1,0 +1,37 @@
+// The tree of a book's pages on its form.
+.book-page-tree {
+  margin-block: var(--spacing-field);
+
+  &__label {
+    display: block;
+    margin-bottom: calc(var(--base) * 0.25);
+    color: var(--theme-elevation-800);
+  }
+
+  &__pages {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    a {
+      display: block;
+      padding: calc(var(--base) * 0.4) 0;
+      border-bottom: 1px solid var(--theme-elevation-100);
+      overflow-wrap: anywhere;
+    }
+
+    // Each level a little further in.
+    & & {
+      padding-inline-start: var(--base);
+    }
+  }
+
+  > .book-page-tree__pages,
+  &__none {
+    margin: 0 0 calc(var(--base) * 0.5);
+  }
+
+  &__none {
+    color: var(--theme-elevation-500);
+  }
+}

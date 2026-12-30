@@ -82,6 +82,17 @@ export const Books: CollectionConfig = {
       },
     },
     {
+      // Whoever reads a book may also add to its pages, so everyone with the form sees this.
+      name: 'pages',
+      type: 'ui',
+      admin: {
+        components: { Field: '/components/admin/books/BookPageTree#BookPageTree' },
+        // A new book has none to show, and no id to give one.
+        condition: (_data, _siblings, { operation }) => operation === 'update',
+        disableListColumn: true,
+      },
+    },
+    {
       name: 'withdrawn',
       type: 'checkbox',
       defaultValue: false,
