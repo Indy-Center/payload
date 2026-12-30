@@ -7,10 +7,10 @@ import type {
 import { relationship } from 'payload/shared'
 import {
   airportPageAccess,
-  givePublished,
   hiddenFromLinkers,
   listPublishedToLinkers,
   namedEditorsSaveDrafts,
+  putBackOwnDrafts,
 } from '@/airports/access'
 import { airportPagePath } from '@/airports/pages'
 import { idOf } from '@/courseware/ids'
@@ -86,7 +86,7 @@ export const AirportPages: CollectionConfig = {
       listPublishedToLinkers,
       ...(page.settings.hooks?.beforeOperation ?? []),
     ],
-    beforeRead: [givePublished, ...(page.settings.hooks?.beforeRead ?? [])],
+    afterOperation: [putBackOwnDrafts, ...(page.settings.hooks?.afterOperation ?? [])],
   },
   fields: [
     {

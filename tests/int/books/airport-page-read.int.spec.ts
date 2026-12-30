@@ -294,12 +294,180 @@ describe('someone named on a book and on an airport', () => {
       expect((await newest())[draft].title).toBe('Draft alone, reworded')
     })
 
-    it("finds their airport's pages by a draft's words, and others by published words", async () => {
+    it("finds every page by the words readers have, and one never published by its first save's", async () => {
+      await payload.update({
+        collection: 'airport-pages',
+        id: draft,
+        data: { title: 'Reworded' },
+        draft: true,
+      })
       const found = async (words: string) =>
         Object.keys(await newest({ where: { title: { like: words } } }))
-      expect(await found('Unpublished')).toEqual([redrafted])
-      expect((await found('Live')).sort()).toEqual([published, elsewhere].sort())
+      expect(await found('Unpublished')).toEqual([])
+      expect((await found('Live')).sort()).toEqual([published, redrafted, elsewhere].sort())
       expect(await found('Draft alone')).toEqual([draft])
+      expect(await found('Reworded')).toEqual([])
+      // Each still comes with its newest words, in the place its stored ones give it.
+      expect(await titles(user, true)).toEqual([
+        'Reworded',
+        'Live',
+        'Live elsewhere',
+        'Unpublished words',
+      ])
+    })
+
+    it("finds their airport's unpublished page by what it held when it was unpublished", async () => {
+      const save = (data: Partial<AirportPage>, draft: boolean) =>
+        payload.update({ collection: 'airport-pages', id: published, data, draft })
+      await save({ _status: 'draft' }, false)
+      await save({ title: 'Reworded since' }, true)
+      const pages = await newest({ where: { title: { equals: 'Live' } } })
+      expect(Object.keys(pages)).toEqual([published])
+      expect(pages[published]).toMatchObject({ title: 'Reworded since', _status: 'draft' })
+      expect(await newest({ where: { title: { like: 'Reworded' } } })).toEqual({})
+    })
+
+    describe("tells nothing of another airport's draft", () => {
+      const HIDDEN = {
+        title: 'mongoose',
+        slug: 'mongoose',
+        summary: 'mongoose',
+        order: 5,
+      }
+      /** The user's own new drafts, one on each side of each hidden value. */
+      const PROBES = [
+        { title: 'mongoor', slug: 'mongoor', summary: 'mongoor', order: 4 },
+        { title: 'mongoot', slug: 'mongoot', summary: 'mongoot', order: 6 },
+      ]
+      const hide = (data: Partial<AirportPage>) =>
+        payload.update({ collection: 'airport-pages', id: elsewhere, data, draft: true })
+
+      /** Everything lists sorted this way tell of the pages: their order, and every page of it. */
+      const told = async (sort: string) => {
+        const lists = []
+        for (const page of [1, 2, 3, 4, 5, 6, 7])
+          lists.push(
+            await payload.find({
+              collection: 'airport-pages',
+              draft: true,
+              sort,
+              limit: 1,
+              page,
+              ...as(user),
+            }),
+          )
+        return lists
+      }
+
+      beforeEach(async () => {
+        await payload.update({
+          collection: 'airport-pages',
+          id: elsewhere,
+          data: { title: 'Live elsewhere', summary: 'An example', _status: 'published' },
+        })
+        await hide(HIDDEN)
+        for (const probe of PROBES)
+          await payload.create({
+            collection: 'airport-pages',
+            data: { airport: field, ...probe } as never,
+            draft: true,
+            ...as(user),
+          })
+      })
+
+      it.each(['title', 'slug', 'summary', 'order'])(
+        'by where it sorts among their own by %s',
+        async (sort) => {
+          const { docs } = await payload.find({
+            collection: 'airport-pages',
+            draft: true,
+            sort,
+            where: { or: [{ id: { equals: elsewhere } }, { title: { like: 'mongoo' } }] },
+            ...as(user),
+          })
+          // Before both, as its published value is; its draft's is between them.
+          expect(docs).toHaveLength(3)
+          expect(docs[0].id).toBe(elsewhere)
+        },
+      )
+
+      it.each(['title', 'slug', 'summary', 'order', 'path', 'updatedAt', '_status'])(
+        'by any list sorted by %s, whatever the draft says',
+        async (field) => {
+          const before = [await told(field), await told(`-${field}`)]
+          await hide({ title: 'aardvark', slug: 'aardvark', summary: 'aardvark', order: 0 })
+          expect([await told(field), await told(`-${field}`)]).toEqual(before)
+          await hide({ title: 'zebra', slug: 'zebra', summary: 'zebra', order: 9 })
+          expect([await told(field), await told(`-${field}`)]).toEqual(before)
+        },
+      )
+
+      it.each<[string, Where]>([
+        ['title', { title: { equals: HIDDEN.title } }],
+        ['part of the title', { title: { like: 'mongoos' } }],
+        ['part of the title, by contains', { title: { contains: 'goos' } }],
+        ['slug', { slug: { equals: HIDDEN.slug } }],
+        ['part of the slug', { slug: { like: 'mongoos' } }],
+        ['summary', { summary: { equals: HIDDEN.summary } }],
+        ['part of the summary', { summary: { like: 'mongoos' } }],
+        ['path', { path: { equals: '/pilots/xx2/mongoose' } }],
+        ['part of the path', { path: { like: 'mongoos' } }],
+        ['order', { order: { equals: HIDDEN.order } }],
+        ['status', { slug: { equals: 'live-elsewhere' }, _status: { equals: 'draft' } }],
+      ])('by a search on its %s, or the count of one', async (_, where) => {
+        expect(await newest({ where })).toEqual({})
+        const { totalDocs } = await payload.count({
+          collection: 'airport-pages',
+          where,
+          ...as(user),
+        })
+        expect(totalDocs).toBe(0)
+      })
+
+      it('by a page never published, in any list or by its id', async () => {
+        const searches: (Where | undefined)[] = [
+          undefined,
+          { id: { equals: draftElsewhere } },
+          { airport: { equals: other } },
+          { title: { like: 'elsewhere' } },
+        ]
+        for (const asDraft of [false, true]) {
+          for (const where of searches) {
+            const { docs } = await payload.find({
+              collection: 'airport-pages',
+              draft: asDraft,
+              where,
+              ...as(user),
+            })
+            expect(docs.map(({ id }) => id)).not.toContain(draftElsewhere)
+          }
+          await expect(read(user, draftElsewhere, asDraft)).rejects.toThrow(NotFound)
+        }
+      })
+    })
+
+    it("fills a link in a page with their own airport's draft, and another's as published", async () => {
+      const linkTo = (value: string) =>
+        paragraph([
+          link(
+            'made-up-link',
+            { linkType: 'internal', newTab: false, doc: { relationTo: 'airport-pages', value } },
+            'Made-up words',
+          ),
+        ])
+      await payload.update({
+        collection: 'airport-pages',
+        id: draft,
+        data: { body: state([linkTo(elsewhere), linkTo(redrafted)]) } as never,
+        draft: true,
+      })
+      const { body } = (await newest({ depth: 1 }))[draft]
+      const linked = (
+        body?.root.children as unknown as {
+          children: { fields: { doc: { value: AirportPage } } }[]
+        }[]
+      ).map(({ children }) => children[0].fields.doc.value.title)
+      expect(linked).toEqual(['Live elsewhere', 'Unpublished words'])
     })
 
     it('is given only the fields asked for, as the link picker asks', async () => {
@@ -334,8 +502,10 @@ describe('someone named on a book and on an airport', () => {
     it('lets one list of a request open nothing to the next', async () => {
       const req = await createLocalReq({ user }, payload)
       expect(await newest({ req })).toHaveProperty(elsewhere)
-      const where = { title: { like: 'Unpublished' } }
-      expect(Object.keys(await newest({ req, where }))).toEqual([redrafted])
+      expect(await newest({ req, where: { title: { like: 'Unpublished' } } })).toEqual({})
+      // Nor does a list with drafts make one without them give any.
+      const { docs } = await payload.find({ collection: 'airport-pages', req, ...as(user) })
+      expect(docs.find(({ id }) => id === redrafted)?.title).toBe('Live with a draft')
     })
   })
 
