@@ -4,7 +4,7 @@ import { idOf } from '@/courseware/ids'
 import type { Media } from '@/payload-types'
 import type { Image, Partner, PartnersDocument } from './document'
 import { splitCallsToAction } from './links'
-import { meetsPublishingRule } from './publishing'
+import { meetsPublishingRule, PUBLISHED } from './publishing'
 
 /**
  * A media record in one of its sizes, or as uploaded when Payload made no such size (an SVG, or an
@@ -37,7 +37,7 @@ export async function buildPartnersDocument(req: PayloadRequest): Promise<Partne
     }),
     req.payload.find({
       collection: 'partners',
-      where: { status: { equals: 'published' } },
+      where: PUBLISHED,
       sort: ['order', 'name'],
       pagination: false,
       // Fills in the images, and the category, which `idOf` reads either way.

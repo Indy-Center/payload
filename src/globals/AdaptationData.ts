@@ -43,5 +43,14 @@ export const AdaptationData: GlobalConfig = {
     },
   },
   access: { read: editorsOnly, update: () => false },
-  fields: RELEASES.map(releaseOf),
+  fields: [
+    ...RELEASES.map(releaseOf),
+    {
+      // When a NASR upload first showed airports to pilots; from then on that is the editors' to
+      // choose (payload decision 0007).
+      name: 'pilotAirportsSwitchedOn',
+      type: 'date',
+      admin: { hidden: true },
+    },
+  ],
 }

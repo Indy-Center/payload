@@ -21,9 +21,11 @@ import type { AtctrainerAircraft, AtctrainerFlightPlan } from '../src/atctrainer
 import { publishingFaults } from '../src/courseware/publishing'
 import { resetDatabase } from '../src/dev/reset-database'
 import { CREDENTIALS } from '../src/migrations/20261026_030346_credentials'
+import { SIMULATORS } from '../src/migrations/20261230_005838_simulators'
 import config from '../src/payload.config'
 import { storedFrom } from '../src/positions/sync'
 import { readPositions } from '../src/positions/vnas'
+import { ADAPTATION_UPLOAD } from '../src/routing/edited-since-upload'
 
 /** A record the seed made, and where the admin shows it. */
 export type Made = { id: string; url: string }
@@ -93,8 +95,17 @@ const ACCOUNTS: SeedAccount[] = [
     roles: ['routing:editor'],
     password: PASSWORD,
   },
+  {
+    email: 'airports@example.test',
+    cid: '1000005',
+    roles: ['airports:editor'],
+    password: PASSWORD,
+  },
+  // No role: KXAA lists this CID among its editors.
+  { email: 'named-editor@example.test', cid: '1000006', roles: [], password: PASSWORD },
 ]
 const AUTHOR_CID = '1000003'
+const NAMED_EDITOR_CID = '1000006'
 
 async function seedUsers(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
@@ -1270,6 +1281,278 @@ async function seedAtctrainerScenarios(
 }
 
 // ---------------------------------------------------------------------------------------------
+// Simulators
+
+/** The four the simulators migration makes, created only where missing, and one retired. */
+async function seedSimulators(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const retired = {
+    name: 'Example Flight Sim 9',
+    shortName: 'EFS 9',
+    slug: 'efs-9',
+    order: 9,
+    retired: true,
+  }
+  for (const simulator of [...SIMULATORS, retired]) {
+    const { docs } = await payload.find({
+      collection: 'simulators',
+      where: { slug: { equals: simulator.slug } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    })
+    if (docs[0]) into[simulator.slug] = made('simulators', docs[0].id)
+    else await make(payload, into, 'simulators', simulator.slug, simulator)
+  }
+  return into
+}
+
+// ---------------------------------------------------------------------------------------------
+// An airport's information for pilots
+
+/** A made-up picture: its words on a plain background. Seeding again overwrites its file. */
+async function makePicture(payload: Payload, into: MadeIn, key: string, words: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#0b3d5c"/><text x="800" y="470" fill="#ffffff" font-family="sans-serif" font-size="90" text-anchor="middle">${words}</text></svg>`
+  const data = Buffer.from(svg)
+  const { id } = await payload.create({
+    collection: 'media',
+    data: { alt: words },
+    file: { name: `seed-${key}.svg`, mimetype: 'image/svg+xml', data, size: data.length },
+    overwriteExistingFiles: true,
+    overrideAccess: true,
+  })
+  into[key] = made('media', id)
+  return id
+}
+
+/** Rich text as the editor stores it. */
+const richTextNode = (type: string, children: object[], more: object = {}) => ({
+  type,
+  version: 1,
+  direction: 'ltr' as const,
+  format: '' as const,
+  indent: 0,
+  children,
+  ...more,
+})
+const words = (text: string, format = 0) => ({
+  type: 'text',
+  version: 1,
+  detail: 0,
+  format,
+  mode: 'normal',
+  style: '',
+  text,
+})
+const BOLD = 1
+const pageLink = (id: string, page: Made, text: string) =>
+  richTextNode('link', [words(text)], {
+    id,
+    version: 3,
+    fields: {
+      linkType: 'internal',
+      newTab: false,
+      doc: { relationTo: 'airport-pages', value: page.id },
+    },
+  })
+const tableRow = (headerState: number, ...cells: string[]) =>
+  richTextNode(
+    'tablerow',
+    cells.map((cell) =>
+      richTextNode('tablecell', [richTextNode('paragraph', [words(cell)])], {
+        headerState,
+        colSpan: 1,
+        rowSpan: 1,
+        backgroundColor: null,
+      }),
+    ),
+  )
+
+/**
+ * KXAA's pages, saved as a person saves them, so that each has the versions theirs would: one
+ * published with a newer draft, one published that links to it, and one that is only a draft.
+ */
+async function seedAirportPages(payload: Payload, airports: MadeIn): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const draft = async (key: string, data: Record<string, unknown>) => {
+    const { id } = await payload.create({
+      collection: 'airport-pages',
+      data: { airport: airports.KXAA.id, ...data } as never,
+      draft: true,
+      depth: 0,
+      overrideAccess: true,
+    })
+    into[key] = made('airport-pages', id)
+    return id
+  }
+  const save = (id: string, data: Record<string, unknown>, asDraft: boolean) =>
+    payload.update({
+      collection: 'airport-pages',
+      id,
+      data: data as never,
+      draft: asDraft,
+      depth: 0,
+      overrideAccess: true,
+    })
+  const publish = (id: string) => save(id, { _status: 'published' }, false)
+
+  const ramps = await draft('published with a newer draft', {
+    title: 'Finding your ramp',
+    order: 2,
+    summary: 'Which made-up ramp to ask for.',
+    body: {
+      root: richTextNode('root', [
+        richTextNode('heading', [words('The two ramps')], { tag: 'h2' }),
+        richTextNode('table', [
+          tableRow(1, 'Ramp', 'Who parks there'),
+          tableRow(0, 'Example Terminal', 'Airlines'),
+          tableRow(0, 'North Ramp', 'Everyone else'),
+        ]),
+      ]),
+    },
+  })
+  await publish(ramps)
+  await save(ramps, { title: 'Finding your ramp, reworded' }, true)
+
+  const lake = await draft('published', {
+    title: 'Coming back over the example lake',
+    order: 1,
+    summary: 'A made-up way back to the field, flown nowhere else.',
+    body: {
+      root: richTextNode('root', [
+        richTextNode('heading', [words('Before the lake')], { tag: 'h2' }),
+        richTextNode('paragraph', [
+          words('Follow '),
+          words('the example shore', BOLD),
+          words(' to the field. Once down, see '),
+          pageLink('5eed00000000000000000004', into['published with a newer draft'], 'the ramps'),
+          words('.'),
+        ]),
+      ]),
+    },
+  })
+  await publish(lake)
+
+  await draft('draft', {
+    title: 'Visiting the example museum',
+    order: 3,
+    summary: 'Not published yet.',
+  })
+  return into
+}
+
+/**
+ * Fills every field pilots are told on KXAA, shows it to pilots and names an editor. Its center
+ * becomes ZID, so the first upload of the tests' made-up NASR bundle, which has KXAA, switches it
+ * on if it was turned off. Its kind and use stay empty, for that upload to set.
+ */
+async function seedPilotAirport(
+  payload: Payload,
+  airports: MadeIn,
+  simulators: MadeIn,
+  pages: MadeIn,
+): Promise<MadeIn> {
+  const media: MadeIn = {}
+  const field = await makePicture(payload, media, 'field', 'Example Regional from the air')
+  const terminal = await makePicture(payload, media, 'terminal', 'The example terminal')
+  const ramp = await makePicture(payload, media, 'ramp', 'Terminal ramp map')
+  const scenery = await makePicture(payload, media, 'scenery', 'Example scenery')
+
+  await payload.update({
+    collection: 'airports',
+    id: airports.KXAA.id,
+    data: {
+      artcc: 'ZID',
+      showToPilots: true,
+      editors: [NAMED_EDITOR_CID],
+      city: 'Exampleton',
+      description: 'A made-up regional airport with one long runway, a terminal and a quiet ramp.',
+      history: {
+        root: richTextNode('root', [
+          richTextNode('heading', [words('A made-up beginning')], { tag: 'h2' }),
+          richTextNode('paragraph', [
+            words('Example Regional opened with '),
+            words('one grass runway', BOLD),
+            words('. Its whole story is in '),
+            richTextNode('link', [words('the example archive')], {
+              id: '5eed00000000000000000003',
+              version: 3,
+              fields: {
+                linkType: 'custom',
+                newTab: false,
+                url: 'https://example.com/example-regional/history',
+              },
+            }),
+            words(', and its lake is on '),
+            pageLink('5eed00000000000000000005', pages.published, 'a page of its own'),
+            words('.'),
+          ]),
+          richTextNode(
+            'list',
+            [
+              richTextNode('listitem', [words('The runway was paved.')], { value: 1 }),
+              richTextNode('listitem', [words('The terminal opened.')], { value: 2 }),
+            ],
+            { listType: 'bullet', start: 1, tag: 'ul' },
+          ),
+        ]),
+      },
+      images: [
+        { image: field, caption: 'The field, looking north.', credit: 'Example Photographer' },
+        { image: terminal, caption: 'The terminal at dusk.', credit: 'Another Photographer' },
+      ],
+      parking: [
+        {
+          name: 'Example Terminal',
+          for: ['airline'],
+          rows: [
+            {
+              who: 'Example Air and Example Express',
+              where: 'Gates A1 to A6',
+              airlines: ['EXA', 'EXB'],
+            },
+            { who: 'Example Commuter', where: 'Gates B1 to B4', airlines: ['EXC'] },
+          ],
+          notes: 'Push back onto the ramp, not the taxiway.',
+          image: ramp,
+        },
+        {
+          name: 'North Ramp',
+          for: ['general-aviation', 'business'],
+          rows: [{ who: 'Visiting light aircraft', where: 'Tie-downs along the fence' }],
+          notes: 'Park nose out.',
+          image: ramp,
+        },
+      ],
+      scenery: [
+        {
+          simulators: [simulators['msfs-2024'].id, simulators['x-plane-12'].id],
+          title: 'Example Regional Deluxe',
+          url: 'https://example.com/scenery/deluxe',
+          type: 'payware',
+          by: 'developer',
+          developer: 'Example Scenery Studio',
+          image: scenery,
+          credit: 'Example Scenery Studio',
+        },
+        {
+          simulators: [simulators['msfs-2020'].id],
+          title: 'Example Regional Basic',
+          url: 'https://example.com/scenery/basic',
+          type: 'freeware',
+          by: 'none',
+        },
+      ],
+    },
+    depth: 0,
+    overrideAccess: true,
+    // The change of center is the seed's, not an edit by hand.
+    context: { [ADAPTATION_UPLOAD]: true },
+  })
+  return media
+}
+
+// ---------------------------------------------------------------------------------------------
 
 /**
  * Seeds the database `payload` is connected to. Refuses one that has rows unless `reset`, which
@@ -1329,6 +1612,14 @@ export async function seedCheck(
   records.airways = await seedAirways(payload)
   records['departure-procedures'] = await seedDepartureProcedures(payload)
   records['arrival-procedures'] = await seedArrivalProcedures(payload)
+  records.simulators = await seedSimulators(payload)
+  records['airport-pages'] = await seedAirportPages(payload, records.airports)
+  records.media = await seedPilotAirport(
+    payload,
+    records.airports,
+    records.simulators,
+    records['airport-pages'],
+  )
   return { records, accounts: ACCOUNTS }
 }
 
@@ -1346,7 +1637,7 @@ async function main() {
     console.log('\nAccounts (all with the same password):')
     for (const account of accounts)
       console.log(
-        `  ${account.email}  CID ${account.cid}  ${account.roles.join(', ') || 'course author'}  ${account.password}`,
+        `  ${account.email}  CID ${account.cid}  ${account.roles.join(', ') || 'no role'}  ${account.password}`,
       )
   } catch (error) {
     console.error((error as Error).message)

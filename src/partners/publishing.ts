@@ -1,6 +1,9 @@
-import type { Validate } from 'payload'
+import type { Validate, Where } from 'payload'
 import type { Partner } from '@/payload-types'
 import { splitCallsToAction } from './links'
+
+/** The partners that are published. */
+export const PUBLISHED: Where = { status: { equals: 'published' } }
 
 const MAX_PUBLIC_CALLS_TO_ACTION = 3
 

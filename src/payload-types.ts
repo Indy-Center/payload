@@ -86,6 +86,7 @@ export interface Config {
     'partner-categories': PartnerCategory;
     partners: Partner;
     airports: Airport;
+    'airport-pages': AirportPage;
     'aircraft-classes': AircraftClass;
     adars: Adar;
     cdrs: Cdr;
@@ -95,6 +96,7 @@ export interface Config {
     airways: Airway;
     'departure-procedures': DepartureProcedure;
     'arrival-procedures': ArrivalProcedure;
+    simulators: Simulator;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -126,6 +128,7 @@ export interface Config {
     'partner-categories': PartnerCategoriesSelect<false> | PartnerCategoriesSelect<true>;
     partners: PartnersSelect<false> | PartnersSelect<true>;
     airports: AirportsSelect<false> | AirportsSelect<true>;
+    'airport-pages': AirportPagesSelect<false> | AirportPagesSelect<true>;
     'aircraft-classes': AircraftClassesSelect<false> | AircraftClassesSelect<true>;
     adars: AdarsSelect<false> | AdarsSelect<true>;
     cdrs: CdrsSelect<false> | CdrsSelect<true>;
@@ -135,6 +138,7 @@ export interface Config {
     airways: AirwaysSelect<false> | AirwaysSelect<true>;
     'departure-procedures': DepartureProceduresSelect<false> | DepartureProceduresSelect<true>;
     'arrival-procedures': ArrivalProceduresSelect<false> | ArrivalProceduresSelect<true>;
+    simulators: SimulatorsSelect<false> | SimulatorsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -197,13 +201,15 @@ export interface UserAuthOperations {
 export interface User {
   id: string;
   /**
-   * Matches course authors named on a course.
+   * Matches course authors named on a course, and editors named on an airport.
    */
   cid?: string | null;
   /**
-   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports.
+   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports; airports:editor edits simulators and what airports tell pilots.
    */
-  roles?: ('cms:admin' | 'training:admin' | 'training:lead' | 'partners:editor' | 'routing:editor')[] | null;
+  roles?:
+    | ('cms:admin' | 'training:admin' | 'training:lead' | 'partners:editor' | 'routing:editor' | 'airports:editor')[]
+    | null;
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -936,38 +942,110 @@ export interface Airport {
   artcc?: string | null;
   logo?: (string | null) | Media;
   editedSinceUpload?: boolean | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "optional-courses".
- */
-export interface OptionalCourse {
-  id: string;
-  title: string;
-  description?: string | null;
-  url: string;
+  showToPilots?: boolean | null;
   /**
-   * Empty means anyone on the roster.
+   * These people may edit this airport's pilot information and write drafts of its pages.
    */
-  minimum?: (string | null) | Credential;
-  minimumSet?: boolean | null;
+  editors?: string[] | null;
+  /**
+   * From the FAA.
+   */
+  facilityKind?: ('airport' | 'heliport' | 'seaplane-base' | 'balloonport' | 'gliderport' | 'ultralight') | null;
+  /**
+   * From the FAA.
+   */
+  publicUse?: boolean | null;
+  city?: string | null;
+  /**
+   * At most 300 characters.
+   */
+  description?: string | null;
+  history?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * The first is the main photo. At most 12.
+   */
+  images?:
+    | {
+        image: string | Media;
+        caption?: string | null;
+        credit?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  parking?:
+    | {
+        name: string;
+        for: ('airline' | 'cargo' | 'general-aviation' | 'business' | 'military' | 'helicopter' | 'other')[];
+        /**
+         * Who parks where, in words.
+         */
+        rows?:
+          | {
+              who: string;
+              where: string;
+              /**
+               * Optional. Three letters, such as AAL.
+               */
+              airlines?: string[] | null;
+              id?: string | null;
+            }[]
+          | null;
+        notes?: string | null;
+        image?: (string | null) | Media;
+        id?: string | null;
+      }[]
+    | null;
+  scenery?:
+    | {
+        simulators: (string | Simulator)[];
+        title: string;
+        url: string;
+        type: 'freeware' | 'payware';
+        by: 'none' | 'developer' | 'partner';
+        developer?: string | null;
+        partner?: (string | null) | Partner;
+        image?: (string | null) | Media;
+        credit?: string | null;
+        id?: string | null;
+      }[]
+    | null;
   updatedAt: string;
   createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "partner-categories".
+ * via the `definition` "simulators".
  */
-export interface PartnerCategory {
+export interface Simulator {
   id: string;
   name: string;
-  blurb: string;
+  shortName: string;
   /**
-   * Lowest first on the partners page.
+   * Lower-case letters, digits and hyphens. It can’t change once saved.
    */
-  order?: number | null;
+  slug: string;
+  /**
+   * Lower comes first.
+   */
+  order: number;
+  /**
+   * Retired simulators stay where they are named but aren’t offered for new picks.
+   */
+  retired?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1041,6 +1119,84 @@ export interface Partner {
     | null;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "partner-categories".
+ */
+export interface PartnerCategory {
+  id: string;
+  name: string;
+  blurb: string;
+  /**
+   * Lowest first on the partners page.
+   */
+  order?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "optional-courses".
+ */
+export interface OptionalCourse {
+  id: string;
+  title: string;
+  description?: string | null;
+  url: string;
+  /**
+   * Empty means anyone on the roster.
+   */
+  minimum?: (string | null) | Credential;
+  minimumSet?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airport-pages".
+ */
+export interface AirportPage {
+  id: string;
+  /**
+   * It can’t change once saved.
+   */
+  airport: string | Airport;
+  title: string;
+  /**
+   * The last part of the page’s address: lower-case letters, digits and hyphens. Left empty on a new page, it is made from the title.
+   */
+  slug?: string | null;
+  /**
+   * Shown where the page is listed. At most 300 characters.
+   */
+  summary?: string | null;
+  body?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Where the page sits in its airport’s list, lower first, then by title.
+   */
+  order: number;
+  /**
+   * Where the library shows the page, from its airport and slug.
+   */
+  path?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1645,6 +1801,10 @@ export interface PayloadLockedDocument {
         value: string | Airport;
       } | null)
     | ({
+        relationTo: 'airport-pages';
+        value: string | AirportPage;
+      } | null)
+    | ({
         relationTo: 'aircraft-classes';
         value: string | AircraftClass;
       } | null)
@@ -1679,6 +1839,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'arrival-procedures';
         value: string | ArrivalProcedure;
+      } | null)
+    | ({
+        relationTo: 'simulators';
+        value: string | Simulator;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -2241,8 +2405,70 @@ export interface AirportsSelect<T extends boolean = true> {
   artcc?: T;
   logo?: T;
   editedSinceUpload?: T;
+  showToPilots?: T;
+  editors?: T;
+  facilityKind?: T;
+  publicUse?: T;
+  city?: T;
+  description?: T;
+  history?: T;
+  images?:
+    | T
+    | {
+        image?: T;
+        caption?: T;
+        credit?: T;
+        id?: T;
+      };
+  parking?:
+    | T
+    | {
+        name?: T;
+        for?: T;
+        rows?:
+          | T
+          | {
+              who?: T;
+              where?: T;
+              airlines?: T;
+              id?: T;
+            };
+        notes?: T;
+        image?: T;
+        id?: T;
+      };
+  scenery?:
+    | T
+    | {
+        simulators?: T;
+        title?: T;
+        url?: T;
+        type?: T;
+        by?: T;
+        developer?: T;
+        partner?: T;
+        image?: T;
+        credit?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airport-pages_select".
+ */
+export interface AirportPagesSelect<T extends boolean = true> {
+  airport?: T;
+  title?: T;
+  slug?: T;
+  summary?: T;
+  body?: T;
+  order?: T;
+  path?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -2517,6 +2743,19 @@ export interface ArrivalProceduresSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "simulators_select".
+ */
+export interface SimulatorsSelect<T extends boolean = true> {
+  name?: T;
+  shortName?: T;
+  slug?: T;
+  order?: T;
+  retired?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv_select".
  */
 export interface PayloadKvSelect<T extends boolean = true> {
@@ -2750,6 +2989,7 @@ export interface AdaptationDatum {
     uploadedAt?: string | null;
     uploadedBy?: (string | null) | User;
   };
+  pilotAirportsSwitchedOn?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -2875,6 +3115,7 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         uploadedAt?: T;
         uploadedBy?: T;
       };
+  pilotAirportsSwitchedOn?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

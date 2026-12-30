@@ -28,7 +28,7 @@ export type Identifiers = Map<string, string>
 
 /** An airport identifier as a new airport's one identifier: ICAO when it looks like one. */
 const ICAO_SHAPE = /^[KCP][A-Z]{3}$/
-const identifierField = (id: string) => (ICAO_SHAPE.test(id) ? { icao: id } : { faa: id })
+export const identifierField = (id: string) => (ICAO_SHAPE.test(id) ? { icao: id } : { faa: id })
 
 /** The ids a relationship holds, sorted, so two can be compared whatever their order. */
 export const ids = (list: readonly unknown[] | null | undefined): string[] =>

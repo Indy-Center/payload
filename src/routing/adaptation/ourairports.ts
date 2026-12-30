@@ -4,8 +4,8 @@ import { context } from './adar-upload'
 import { FETCH_FAILED_MESSAGE, type DetailsReport } from './form'
 
 /**
- * The OurAirports lookup (routing decisions 0003, 0004): fills the empty name, state, IATA, ICAO
- * and FAA of airports from OurAirports' public list. It runs on its own, never inside the upload's
+ * The OurAirports lookup (routing decisions 0003, 0004): fills the empty name, state, city, IATA,
+ * ICAO and FAA of airports from OurAirports' public list. It runs on its own, never inside the upload's
  * transaction, and a list that can't be fetched leaves everything as it was.
  */
 
@@ -103,7 +103,7 @@ async function matchingRows(wanted: Set<string>): Promise<Map<string, Row> | nul
   }
 }
 
-type Field = 'name' | 'state' | 'iata' | 'icao' | 'faa'
+type Field = 'name' | 'state' | 'city' | 'iata' | 'icao' | 'faa'
 type Fill = Partial<Record<Field, string>>
 
 const UNIQUE_FIELDS = ['iata', 'icao', 'faa'] as const
@@ -114,6 +114,7 @@ function candidateFill(airport: Partial<Record<Field, string | null>>, row: Row)
   const wanted: Record<Field, string> = {
     name: row.name?.trim() ?? '',
     state: /^US-([A-Z]{2})$/.exec(row.iso_region ?? '')?.[1] ?? '',
+    city: row.municipality?.trim() ?? '',
     iata: row.iata_code?.trim().toUpperCase() ?? '',
     icao: row.icao_code?.trim().toUpperCase() ?? '',
     faa: row.local_code?.trim().toUpperCase() ?? '',
@@ -157,13 +158,18 @@ export async function fillAirportDetails(req: PayloadRequest): Promise<DetailsRe
     collection: 'airports',
     pagination: false,
     depth: 0,
-    select: { icao: true, faa: true, iata: true, name: true, state: true },
+    select: { icao: true, faa: true, iata: true, name: true, state: true, city: true },
     req,
     user: req.user,
     overrideAccess: false,
   })
   const lacking = (airport: (typeof airports)[number]) =>
-    !airport.name || !airport.state || !airport.iata || !airport.icao || !airport.faa
+    !airport.name ||
+    !airport.state ||
+    !airport.city ||
+    !airport.iata ||
+    !airport.icao ||
+    !airport.faa
   const candidates = airports.filter(lacking)
   const missingName = () => airports.filter((airport) => !airport.name).length
   const report: DetailsReport = {
@@ -218,7 +224,8 @@ export async function fillAirportDetails(req: PayloadRequest): Promise<DetailsRe
         depth: 0,
         req,
         user: req.user,
-        overrideAccess: false,
+        // A routing editor, who may run this, may not write `city` by hand.
+        overrideAccess: true,
         context,
       })
     } catch (error) {

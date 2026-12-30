@@ -1,3 +1,4 @@
+import type { Airport as StoredAirport } from '@/payload-types'
 import { inArea, isPosition, type ReadPosition, type Rings } from './area'
 import { cdrsOf, type CdrFile } from './cdrs'
 import { CENTER } from './center'
@@ -70,6 +71,18 @@ export type ArrivalRecord = {
   transitions: Transition[]
 }
 
+export type FacilityKind = NonNullable<StoredAirport['facilityKind']>
+
+/** What `APT_BASE.csv` says an airport is. */
+export type Facility = {
+  faa: string
+  /** Empty where the file gives none. */
+  icao: string
+  /** Null for a site type the CMS has no kind for. */
+  facilityKind: FacilityKind | null
+  publicUse: boolean
+}
+
 /** The records of one collection, and how many the bundle has that are not kept. */
 export type Kept<Item> = { kept: Item[]; skipped: number }
 
@@ -82,6 +95,8 @@ export type NasrFile = {
   arrivals: Kept<ArrivalRecord>
   /** The CDRs departing ZID, from the bundle's `CDR.csv`, as the CDR file alone gives them. */
   cdrs: CdrFile
+  /** Every airport, heliport and other facility in the country. */
+  facilities: Facility[]
   /** Every kept fix that can't be stored, a message each; the upload is refused if there is one. */
   faults: string[]
 }
@@ -245,12 +260,40 @@ function candidatesOf(texts: ReadonlyMap<FileName, string>) {
   }
 }
 
-type Airport = ReadPosition & { icao: string }
+/** The kind of each `SITE_TYPE_CODE`; any other code has none. */
+const FACILITY_KINDS: Partial<Record<string, FacilityKind>> = {
+  A: 'airport',
+  H: 'heliport',
+  S: 'seaplane-base',
+  C: 'balloonport',
+  G: 'gliderport',
+  U: 'ultralight',
+}
+
+type Airport = ReadPosition & Facility
 
 /** Each airport by its FAA identifier. */
 function airportsOf(texts: ReadonlyMap<FileName, string>): Map<string, Airport> {
-  const rows = rowsOf(texts, 'APT_BASE.csv', ['ARPT_ID', 'ICAO_ID', 'LAT_DECIMAL', 'LONG_DECIMAL'])
-  return new Map(rows.map((row) => [row.ARPT_ID, { icao: row.ICAO_ID, ...positionOf(row) }]))
+  const rows = rowsOf(texts, 'APT_BASE.csv', [
+    'ARPT_ID',
+    'ICAO_ID',
+    'SITE_TYPE_CODE',
+    'FACILITY_USE_CODE',
+    'LAT_DECIMAL',
+    'LONG_DECIMAL',
+  ])
+  return new Map(
+    rows.map((row) => [
+      row.ARPT_ID,
+      {
+        faa: row.ARPT_ID,
+        icao: row.ICAO_ID,
+        facilityKind: FACILITY_KINDS[row.SITE_TYPE_CODE] ?? null,
+        publicUse: row.FACILITY_USE_CODE === 'PU',
+        ...positionOf(row),
+      },
+    ]),
+  )
 }
 
 /** The text before a computer code's dot (`BNGLE5` of `BNGLE5.BNGLE`), or all of it. */
@@ -583,5 +626,6 @@ function* stagesOf(bundle: Uint8Array): Generator<string, NasrFile> {
     (fixId) => `Fix ${fixId} has a position the CMS can't read.`,
   )
   const release = { version: null, date: cycle }
-  return { release, procedures, airways, fixes, arrivals, cdrs, faults }
+  const facilities = [...airports.values()]
+  return { release, procedures, airways, fixes, arrivals, cdrs, facilities, faults }
 }

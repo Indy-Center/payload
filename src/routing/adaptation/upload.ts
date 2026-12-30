@@ -13,6 +13,7 @@ import { readAirports, type AirportFile } from './airport'
 import { readCdrs, type CdrFile } from './cdrs'
 import { writeCdrs } from './cdrs-upload'
 import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
+import { writeFacilities } from './facilities-upload'
 import {
   ADAPTATION_ENDPOINTS,
   ADAPTATION_FILES,
@@ -471,6 +472,7 @@ async function checkOrUpload(
       ...notStoredNotes(fixesOfAdrs(parsed.adr.records), fixes),
     ]
     const { records, airportsCreated } = await writeAdrs(req, parsed.adr, dryRun, airportsAdded)
+    for (const code of airportsCreated) airportsAdded.add(code)
     result.files.adr = { release, records, airportsCreated, ...(notes.length > 0 && { notes }) }
     if (!dryRun) await recordRelease(req, 'adr', release)
   }
@@ -478,6 +480,11 @@ async function checkOrUpload(
     const { release } = parsed.nasr
     await progress.step('navigation data against what is stored')
     const records = await writeNavigation(req, parsed.nasr, dryRun)
+    await progress.step('airports against what is stored')
+    const airports = await writeFacilities(req, parsed.nasr.facilities, dryRun, {
+      file: parsed.airport,
+      created: airportsAdded,
+    })
     await progress.step('CDRs against what is stored')
     result.files.nasr = {
       release,
@@ -492,6 +499,7 @@ async function checkOrUpload(
       ...(!parsed.cdrs && {
         cdrs: { records: await writeCdrs(req, parsed.nasr.cdrs, dryRun) },
       }),
+      airports,
     }
     if (!dryRun) {
       for (const { key } of NASR_PARTS) {

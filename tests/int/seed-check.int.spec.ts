@@ -23,6 +23,8 @@ describe('the browser-check seed', () => {
       'training@example.test',
       'author@example.test',
       'routing@example.test',
+      'airports@example.test',
+      'named-editor@example.test',
     ])
 
     const { user } = await payload.login({
@@ -144,6 +146,95 @@ describe('the browser-check seed', () => {
         typeof one.minimum === 'object' ? (one.minimum?.code ?? null) : one.minimum,
       ),
     ).toEqual(['A-GC', 'E-RC', null])
+
+    // An airports editor reads the four simulators and a retired one.
+    const { user: airportsEditor } = await payload.login({
+      collection: 'users',
+      data: { email: 'airports@example.test', password: PASSWORD },
+    })
+    const simulators = await payload.find({
+      collection: 'simulators',
+      user: airportsEditor,
+      overrideAccess: false,
+    })
+    expect(simulators.docs.map((one) => [one.slug, one.retired])).toEqual([
+      ['msfs-2024', false],
+      ['msfs-2020', false],
+      ['x-plane-12', false],
+      ['x-plane-11', false],
+      ['efs-9', true],
+    ])
+
+    // KXAA's named editor, who has no role, reads it alone, with everything pilots are told.
+    const { user: named } = await payload.login({
+      collection: 'users',
+      data: { email: 'named-editor@example.test', password: PASSWORD },
+    })
+    const { docs: theirs } = await payload.find({
+      collection: 'airports',
+      depth: 1,
+      user: named,
+      overrideAccess: false,
+    })
+    expect(theirs.map((airport) => airport.id)).toEqual([records.airports.KXAA.id])
+    const [filled] = theirs
+    // The first bundle's switch-on takes ZID's airports only.
+    expect(filled).toMatchObject({ artcc: 'ZID', showToPilots: true, editedSinceUpload: false })
+    expect(filled.city).toBeTruthy()
+    expect(filled.description).toBeTruthy()
+    expect(JSON.stringify(filled.history)).toContain('"url":"https://')
+    expect(filled.images).toHaveLength(2)
+    for (const { image, caption, credit } of filled.images!) {
+      expect(image).toMatchObject({ mimeType: 'image/svg+xml' })
+      expect(caption && credit).toBeTruthy()
+    }
+    expect(filled.parking!.map((area) => area.rows!.map((row) => row.airlines))).toEqual([
+      [['EXA', 'EXB'], ['EXC']],
+      [[]],
+    ])
+    expect(filled.scenery!.map(({ by, simulators }) => [by, simulators.length])).toEqual([
+      ['developer', 2],
+      ['none', 1],
+    ])
+
+    // They read its three pages: one published, one with a newer draft, one only a draft.
+    const pages = records['airport-pages']
+    const statuses = async (draft: boolean) => {
+      const { docs } = await payload.find({
+        collection: 'airport-pages',
+        sort: 'order',
+        draft,
+        depth: 0,
+        user: named,
+        overrideAccess: false,
+      })
+      return docs.map(({ id, _status }) => [id, _status])
+    }
+    expect(await statuses(false)).toEqual([
+      [pages.published.id, 'published'],
+      [pages['published with a newer draft'].id, 'published'],
+      [pages.draft.id, 'draft'],
+    ])
+    expect(await statuses(true)).toEqual([
+      [pages.published.id, 'published'],
+      [pages['published with a newer draft'].id, 'draft'],
+      [pages.draft.id, 'draft'],
+    ])
+    // The history links to one of them, which links to another.
+    const { body } = await payload.findByID({
+      collection: 'airport-pages',
+      id: pages.published.id,
+      depth: 0,
+    })
+    const inHistory = await payload.findByID({
+      collection: 'airports',
+      id: records.airports.KXAA.id,
+      depth: 0,
+    })
+    const linkTo = (id: string) => `"doc":{"value":"${id}","relationTo":"airport-pages"}`
+    expect(JSON.stringify(inHistory.history)).toContain(linkTo(pages.published.id))
+    expect(JSON.stringify(body)).toContain(linkTo(pages['published with a newer draft'].id))
+    expect(pages.draft.url).toBe(`/admin/collections/airport-pages/${pages.draft.id}`)
 
     // A satellite tower carries its TRACON as its parent facility.
     expect(

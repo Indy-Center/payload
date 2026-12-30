@@ -5,6 +5,7 @@ import { Button, useStepNav } from '@payloadcms/ui'
 import {
   ADAPTATION_ENDPOINTS,
   ADAPTATION_FILES,
+  airportLines,
   NASR_FILES,
   titledReports,
   type AdaptationFileKey,
@@ -174,7 +175,8 @@ export function AdaptationUploadForm() {
           {filling ? 'Filling…' : 'Fill missing details'}
         </Button>
         <span className={`${baseClass}__hint`}>
-          Looks up the empty names, states and identifiers of airports in the OurAirports list.
+          Looks up the empty names, states, cities and identifiers of airports in the OurAirports
+          list.
         </span>
       </div>
       {filled && (
@@ -224,6 +226,14 @@ function ReportView({ outcome }: { outcome: AdaptationReport }) {
       {titledReports(files).map(({ title, report }) => (
         <FileReportView key={title} name={title} report={report} dryRun={dryRun} />
       ))}
+      {files.nasr && (
+        <div className={`${baseClass}__file-report`} data-file="Airports">
+          <h3>Airports</h3>
+          {airportLines(files.nasr.airports).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      )}
       {outcome.details && <DetailsView details={outcome.details} />}
     </section>
   )

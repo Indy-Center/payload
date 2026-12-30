@@ -229,7 +229,7 @@ describe('the adaptation upload form', () => {
     expect(button('Upload').disabled).toBe(true)
   })
 
-  it('reports the NASR bundle as four parts, fixes and arrivals by count alone', async () => {
+  it('reports the NASR bundle in parts, fixes and arrivals by count alone, airports last', async () => {
     const counted = { added: 4, changed: 0, unchanged: 0, editedByHand: [], removed: 0, skipped: 8 }
     const listed = { ...counted, added: 1, changed: ['WXDEP1'], removed: ['WXDEP2'], skipped: 2 }
     answer = () =>
@@ -242,6 +242,7 @@ describe('the adaptation upload form', () => {
             airways: { records: { ...listed, changed: [], removed: [] } },
             departureProcedures: { records: listed, notes: ['A made-up note.'] },
             arrivalProcedures: { records: { ...counted, added: 2, skipped: 1 } },
+            airports: { updated: 5, switchedOn: null, notShown: ['KXAA', 'XB1'] },
           },
         },
       })
@@ -254,6 +255,12 @@ describe('the adaptation upload form', () => {
       'Airways',
       'Departure procedures',
       'Arrival procedures',
+      'Airports',
+    ])
+    expect([...parts[4].children].map((child) => child.textContent)).toEqual([
+      'Airports',
+      'Airports: 5 kinds and uses updated',
+      'Public-use airports in ZID not shown to pilots: KXAA, XB1.',
     ])
     // The whole text, so that nothing shows outside the lines.
     expect([...parts[0].children].map((child) => child.textContent)).toEqual([

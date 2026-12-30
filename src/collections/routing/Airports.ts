@@ -1,7 +1,9 @@
 import type { CollectionConfig, TextField, TextFieldSingleValidation, Where } from 'payload'
+import { airportAccess, routingFieldAccess } from '@/airports/access'
+import { pagesFollowFaa, refuseDeleteWithPages } from '@/airports/pages'
+import { forPilots, showToPilotsField } from '@/airports/pilot-fields'
 import { hasText } from '@/has-text'
 import { airportCode } from '@/routing/airport'
-import { routingAccess } from '@/routing/access'
 import {
   editedSinceUploadField,
   markEdited,
@@ -23,6 +25,7 @@ const identifier = (
   type: 'text',
   unique: true,
   index: true,
+  access: routingFieldAccess,
   hooks: {
     beforeValidate: [
       ({ value }) => {
@@ -48,9 +51,9 @@ export const Airports: CollectionConfig = {
     useAsTitle: 'code',
     defaultColumns: ['code', 'name', 'state', 'artcc'],
     listSearchableFields: ['icao', 'faa', 'iata', 'name'],
-    group: 'Routing',
+    group: 'Airports',
   },
-  access: routingAccess,
+  access: airportAccess,
   hooks: {
     beforeChange: [
       ({ data, originalDoc, operation, context }) =>
@@ -60,7 +63,9 @@ export const Airports: CollectionConfig = {
       refuseDeleteWhileUsed('airports', airportCode, (id): Where => ({
         or: [{ departures: { equals: id } }, { arrivals: { equals: id } }],
       })),
+      refuseDeleteWithPages,
     ],
+    afterChange: [pagesFollowFaa],
   },
   fields: [
     // The airport's title in the admin, kept in step with its identifiers on every save.
@@ -88,26 +93,31 @@ export const Airports: CollectionConfig = {
     }),
     identifier('faa', { admin: { description: 'Upper-case.' } }),
     identifier('iata', { admin: { description: 'Upper-case. Optional.' } }),
-    { name: 'name', type: 'text' },
+    { name: 'name', type: 'text', access: routingFieldAccess },
     {
       name: 'state',
       type: 'text',
+      access: routingFieldAccess,
       admin: { description: 'Two letters, for US airports.' },
     },
     {
       name: 'latitude',
       type: 'number',
+      access: routingFieldAccess,
       validate: degrees(90, 'Latitude is between -90 and 90.'),
       admin: { description: 'Decimal degrees.' },
     },
     {
       name: 'longitude',
       type: 'number',
+      access: routingFieldAccess,
       validate: degrees(180, 'Longitude is between -180 and 180.'),
       admin: { description: 'Decimal degrees.' },
     },
-    { name: 'artcc', label: 'Owning center', type: 'text' },
-    { name: 'logo', type: 'upload', relationTo: 'media' },
-    editedSinceUploadField,
+    { name: 'artcc', label: 'Owning center', type: 'text', access: routingFieldAccess },
+    { name: 'logo', type: 'upload', relationTo: 'media', access: routingFieldAccess },
+    { ...editedSinceUploadField, access: routingFieldAccess },
+    showToPilotsField,
+    forPilots,
   ],
 }
