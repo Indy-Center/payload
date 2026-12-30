@@ -19,8 +19,11 @@ import {
   APIError,
   type Access,
   type CollectionBeforeOperationHook,
+  type CollectionBeforeReadHook,
   type CollectionConfig,
   type FieldAccess,
+  isolateObjectProperty,
+  NotFound,
   type PayloadRequest,
   type Where,
 } from 'payload'
@@ -85,11 +88,22 @@ const writesBookPages = async (req: PayloadRequest) =>
 /** The accounts whose read of pages was last found to be for links alone; one object a request. */
 const onlyLinking = new WeakSet<object>()
 
+/**
+ * Where `listPublishedToLinkers` leaves, in the context of one list alone, the ids of the pages
+ * that list holds as drafts and gives as published.
+ */
+const GIVEN_AS_PUBLISHED = 'airportPagesGivenAsPublished'
+const givenAsPublished = (req: PayloadRequest) =>
+  (req.context[GIVEN_AS_PUBLISHED] as string[] | undefined) ?? []
+
 const readsPages: Access = async (args) => {
   const { req } = args
   const keeps = await editorsOrNamedOnPages('airport')(args)
   if (keeps === true || !(await writesBookPages(req))) return keeps
-  if (typeof keeps === 'object') return { or: [keeps, PUBLISHED] }
+  if (typeof keeps === 'object') {
+    const ids = givenAsPublished(req)
+    return { or: [keeps, PUBLISHED, ...(ids.length > 0 ? [{ id: { in: ids } }] : [])] }
+  }
   onlyLinking.add(req.user!)
   return PUBLISHED
 }
@@ -103,8 +117,10 @@ export const hiddenFromLinkers = ({ user }: { user: unknown }) => onlyLinking.ha
 
 /**
  * A list with drafts holds each page's newest version alone, so the published rule would drop a
- * published page that has a newer draft. For those who read pages by that rule, the list is of the
- * pages as readers have them. A named editor's list of their own airport's pages keeps its drafts.
+ * published page that has a newer draft. For those who read pages by that rule alone, the list is
+ * of the pages as readers have them. For an airport's named editor who also reads by it, the list
+ * keeps its drafts, takes in such pages of other airports too when what readers have matches, and
+ * `givePublished` puts that in the draft's place. They sort where their newest version would.
  */
 export const listPublishedToLinkers: CollectionBeforeOperationHook = async ({
   args,
@@ -115,20 +131,50 @@ export const listPublishedToLinkers: CollectionBeforeOperationHook = async ({
   const { id, draft, where } = args as { id?: string; draft?: boolean; where?: Where }
   if (operation !== 'read' || overrideAccess || !draft || id) return args
   if (mayActAs(person(req), AIRPORTS_EDITOR) || !(await writesBookPages(req))) return args
-  const { totalDocs: others } = await req.payload.count({
-    collection: 'airport-pages',
-    where: {
-      and: [
-        PUBLISHED,
-        { airport: { not_in: await idsNaming(req, 'airports') } },
-        ...(where ? [where] : []),
-      ],
-    },
+  const own = await idsNaming(req, 'airports')
+  if (own.length === 0) return { ...args, draft: false }
+
+  const all = { collection: 'airport-pages', select: {}, depth: 0, pagination: false, req } as const
+  const { docs: live } = await req.payload.find({
+    ...all,
+    where: { and: [PUBLISHED, { airport: { not_in: own } }, ...(where ? [where] : [])] },
     user: req.user,
     overrideAccess: false,
+  })
+  if (live.length === 0) return args
+  const { docs: redrafted } = await req.payload.find({
+    ...all,
+    draft: true,
+    where: { and: [{ id: { in: live.map(({ id }) => id) } }, { _status: { equals: 'draft' } }] },
+    overrideAccess: true,
+  })
+  if (redrafted.length === 0) return args
+
+  const ids = redrafted.map(({ id }) => id)
+  // A context of its own, so that no other read of the request is given these.
+  const alone = isolateObjectProperty(req, 'context')
+  alone.context = { ...req.context, [GIVEN_AS_PUBLISHED]: ids }
+  return {
+    ...args,
+    req: alone,
+    // With no `where`, the list already takes in every page the read rule allows.
+    ...(where ? { where: { or: [where, { id: { in: ids } }] } } : {}),
+  }
+}
+
+/** Gives a page `listPublishedToLinkers` let in as a draft as readers have it. */
+export const givePublished: CollectionBeforeReadHook = async ({ doc, req }) => {
+  if (!givenAsPublished(req).includes(doc.id)) return doc
+  const published = await req.payload.db.findOne<AirportPage>({
+    collection: 'airport-pages',
+    where: { and: [{ id: { equals: doc.id } }, PUBLISHED] },
     req,
   })
-  return others > 0 ? { ...args, draft: false } : args
+  // Unpublished since the list was read: refused, never given as the draft.
+  if (!published) throw new NotFound(req.t)
+  // What the admin's list adds about who is editing it.
+  const { _isLocked, _userEditing } = doc
+  return { ...published, ...('_isLocked' in doc ? { _isLocked, _userEditing } : {}) }
 }
 
 /** A page's airport can't change (its own check), so an update needs no look at where it goes. */

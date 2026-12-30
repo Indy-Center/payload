@@ -7,6 +7,7 @@ import type {
 import { relationship } from 'payload/shared'
 import {
   airportPageAccess,
+  givePublished,
   hiddenFromLinkers,
   listPublishedToLinkers,
   namedEditorsSaveDrafts,
@@ -85,6 +86,7 @@ export const AirportPages: CollectionConfig = {
       listPublishedToLinkers,
       ...(page.settings.hooks?.beforeOperation ?? []),
     ],
+    beforeRead: [givePublished, ...(page.settings.hooks?.beforeRead ?? [])],
   },
   fields: [
     {
