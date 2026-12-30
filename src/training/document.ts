@@ -4,7 +4,25 @@
  *
  * `GET /api/training/resources`, with training-tools' server credential in `TRAINING_API_TOKEN` as
  * a bearer token, returns the teacher resources every teacher sees on `/teach`.
+ *
+ * `GET /api/training/optional-courses`, under the same token, returns the optional courses.
  */
+
+export type OptionalCoursesDocument = {
+  /** Every course, by title A to Z. */
+  courses: {
+    title: string
+    /** Plain text, to be drawn as text. Null when there is none, or it is blank. */
+    description: string | null
+    /** Always `https`. */
+    url: string
+    /**
+     * The code of the lowest certification the course is for, retired or not. Null when it is for
+     * anyone on the roster. A course whose certification has been deleted is left out.
+     */
+    minimum: string | null
+  }[]
+}
 
 export type TeacherResourcesDocument = {
   /** In the Training Admin's order, which is the order they are shown in. Empty when none are set. */

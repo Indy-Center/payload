@@ -50,6 +50,7 @@ import * as migration_20261226_154819_nasr_navigation from './20261226_154819_na
 import * as migration_20261226_185218_nasr_parts from './20261226_185218_nasr_parts';
 import * as migration_20261227_013500_adars from './20261227_013500_adars';
 import * as migration_20261227_060146_arrival_routes from './20261227_060146_arrival_routes';
+import * as migration_20261230_005738_optional_courses from './20261230_005738_optional_courses';
 
 export const migrations = [
   {
@@ -310,6 +311,11 @@ export const migrations = [
   {
     up: migration_20261227_060146_arrival_routes.up,
     down: migration_20261227_060146_arrival_routes.down,
-    name: '20261227_060146_arrival_routes'
+    name: '20261227_060146_arrival_routes',
+  },
+  {
+    up: migration_20261230_005738_optional_courses.up,
+    down: migration_20261230_005738_optional_courses.down,
+    name: '20261230_005738_optional_courses'
   },
 ];

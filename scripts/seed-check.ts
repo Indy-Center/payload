@@ -305,6 +305,35 @@ async function seedGradingScales(payload: Payload): Promise<MadeIn> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Optional courses
+
+/**
+ * Three made-up optional courses: one for anyone on the roster with no description, and one each
+ * for a low and a high certification.
+ */
+async function seedOptionalCourses(payload: Payload, credentials: MadeIn): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const course = (key: string, data: object) => make(payload, into, 'optional-courses', key, data)
+  await course('ramp', {
+    title: 'Example ramp course',
+    url: 'https://example.com/optional/ramp',
+  })
+  await course('flow', {
+    title: 'Example flow management',
+    description: 'A made-up course on metering arrivals.\nTaken at your own pace.',
+    url: 'https://example.com/optional/flow',
+    minimum: credentials['A-GC'].id,
+  })
+  await course('oceanic', {
+    title: 'Example oceanic procedures',
+    description: 'A made-up course for enroute controllers.',
+    url: 'https://example.com/optional/oceanic',
+    minimum: credentials['E-RC'].id,
+  })
+  return into
+}
+
+// ---------------------------------------------------------------------------------------------
 // Courses, editions, lesson plans and scenarios
 
 const DEFAULT_MINIMUM = 2
@@ -1095,6 +1124,7 @@ export async function seedCheck(
   const records: SeedMap = {}
   records.users = await seedUsers(payload)
   records.credentials = await seedCredentials(payload)
+  records['optional-courses'] = await seedOptionalCourses(payload, records.credentials)
   const { frameworks, competencies } = await seedFrameworks(payload)
   records.frameworks = frameworks
   records.competencies = competencies
