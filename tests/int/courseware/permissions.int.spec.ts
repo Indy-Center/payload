@@ -1,7 +1,7 @@
 import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { User } from '@/payload-types'
-import { resetDatabase, scenarioPositions, testPayload } from './helpers'
+import { resetDatabase, scenarioSetup, testPayload } from './helpers'
 
 let payload: Payload
 let admin: User
@@ -161,9 +161,7 @@ describe('a course author', () => {
       collection: 'scenarios',
       data: {
         course: own.id,
-        name: 'Quiet',
-        airport: 'KXYZ',
-        ...(await scenarioPositions(payload)),
+        ...(await scenarioSetup(payload, 'Quiet')),
       },
       ...as(author),
     })
@@ -206,13 +204,36 @@ describe('a course author', () => {
         collection: 'scenarios',
         data: {
           course: other.id,
-          name: 'Not mine',
-          airport: 'KXYZ',
-          ...(await scenarioPositions(payload)),
+          ...(await scenarioSetup(payload, 'Not mine')),
         },
         ...as(author),
       }),
-    ).rejects.toThrow()
+    ).rejects.toThrow('You are not allowed to perform this action.')
+  })
+
+  it('picks an ATCTrainer scenario on their own course’s scenario, and not on another’s', async () => {
+    const { own, other } = await courses()
+    const quiet = await scenarioSetup(payload, 'Quiet')
+    const mine = await payload.create({
+      collection: 'scenarios',
+      data: { course: own.id, ...quiet },
+    })
+    const theirs = await payload.create({
+      collection: 'scenarios',
+      data: { course: other.id, ...quiet },
+    })
+    const { atctrainerScenario } = await scenarioSetup(payload, 'Busy')
+    const pick = (id: string) =>
+      payload.update({
+        collection: 'scenarios',
+        id,
+        depth: 0,
+        data: { atctrainerScenario },
+        ...as(author),
+      })
+
+    expect(await pick(mine.id)).toMatchObject({ atctrainerScenario, name: 'Busy' })
+    await expect(pick(theirs.id)).rejects.toThrow('You are not allowed to perform this action.')
   })
 
   it('cannot move their own records into another course', async () => {
@@ -225,9 +246,7 @@ describe('a course author', () => {
       collection: 'scenarios',
       data: {
         course: own.id,
-        name: 'Mine',
-        airport: 'KXYZ',
-        ...(await scenarioPositions(payload)),
+        ...(await scenarioSetup(payload, 'Mine')),
       },
     })
 
@@ -304,9 +323,7 @@ describe('a course author', () => {
       collection: 'scenarios',
       data: {
         course: own.id,
-        name: 'Quiet',
-        airport: 'KXYZ',
-        ...(await scenarioPositions(payload)),
+        ...(await scenarioSetup(payload, 'Quiet')),
       },
     })
 

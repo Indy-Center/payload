@@ -5,7 +5,7 @@ import { endpointResponse } from '../courseware/helpers'
 export const ICT_TOKEN = 'test-ict-token'
 process.env.ICT_API_TOKEN = ICT_TOKEN
 
-/** The ten guarded reads, by the name each is served under. */
+/** The twelve guarded reads, by the name each is served under. */
 export const ROUTING_READS = [
   'adars',
   'aircraft-classes',
@@ -17,6 +17,8 @@ export const ROUTING_READS = [
   'departure-procedures',
   'arrival-procedures',
   'airports',
+  'scenarios',
+  'scenarios/:id',
 ]
 
 /** GETs a guarded routing read as ICT reaches it: with its token, unless another (or none) is given. */

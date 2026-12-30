@@ -40,6 +40,8 @@ export type RoutingAirport = {
 export async function airportsDocument(req: PayloadRequest): Promise<RoutingAirports> {
   const { docs } = await req.payload.find({
     collection: 'airports',
+    // Past access: ICT reads this by its token, with no account (payload 0006).
+    overrideAccess: true,
     where: { and: [{ latitude: { exists: true } }, { longitude: { exists: true } }] },
     pagination: false,
     sort: 'code',

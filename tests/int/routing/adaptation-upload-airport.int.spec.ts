@@ -143,7 +143,22 @@ describe('uploading Airport.xml', () => {
   })
 
   it('updates an airport that is already here, such as one a route uses, and keeps its name', async () => {
-    await payload.create({ collection: 'airports', data: { icao: 'KDAY', name: 'Dayton' } })
+    const kday = await payload.create({
+      collection: 'airports',
+      data: { icao: 'KDAY', name: 'Dayton' },
+    })
+    const route = await payload.create({
+      collection: 'adars',
+      data: {
+        source: 'manual',
+        routeString: '..ZZAAA.',
+        lowerAltitude: 0,
+        upperAltitude: 99900,
+        departures: [kday.id],
+        arrivals: [kday.id],
+        order: 1,
+      },
+    })
 
     const uploaded = await upload({ airport: 'airport-first.xml' })
 
@@ -151,9 +166,14 @@ describe('uploading Airport.xml', () => {
       files: { airport: { records: { added: 5, changed: ['KDAY'], skipped: 0 } } },
     })
     expect(await airportNamed('KDAY')).toMatchObject({
+      id: kday.id,
       name: 'Dayton',
       artcc: 'ZOB',
       latitude: 39.9,
+    })
+    expect(await payload.findByID({ collection: 'adars', id: route.id, depth: 0 })).toMatchObject({
+      departures: [kday.id],
+      arrivals: [kday.id],
     })
   })
 
@@ -225,7 +245,11 @@ describe('uploading Airport.xml', () => {
   })
 
   it('refuses a file with another root element, writing nothing', async () => {
-    const wrong = await upload({ airport: 'accriteria-first.xml' })
+    // Airport records that would be written, under another root.
+    const airportFile = await readFile(path.join(fixtures, 'airport-first.xml'), 'utf8')
+    const renamed = airportFile.replaceAll('Airport_Records', 'ACCriteria_Records')
+
+    const wrong = await upload({ airport: new Blob([renamed]) })
 
     expect(wrong.status).toBe(400)
     expect(wrong.body).toEqual({
@@ -233,6 +257,9 @@ describe('uploading Airport.xml', () => {
         { message: "That isn't an Airport file: its root element is <ACCriteria_Records>." },
       ],
     })
+    expect(await airports()).toEqual([])
+    const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
+    expect(global.airport?.uploadedAt ?? null).toBeNull()
   })
 
   it('refuses an upload larger than 100 MB', async () => {

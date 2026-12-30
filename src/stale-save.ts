@@ -78,6 +78,20 @@ export async function isUnchangedSince(
   const seen = typeof updatedAt === 'string' ? new Date(updatedAt) : null
   if (!seen || Number.isNaN(seen.getTime())) return false
   if (!req.transactionID) throw new Error('The stale-save check needs a transaction.')
+  if ('collection' in record && keepsDrafts(req, record.collection)) {
+    // A draft is saved as a version alone, the record's own row untouched, so the newest version
+    // says when it was last saved. The row is still what is locked, before that is read.
+    await updateRow(req, record, sql`"updated_at" = "updated_at"`, sql`true`)
+    const { docs } = await req.payload.db.findVersions<{ updatedAt: string }>({
+      collection: record.collection,
+      where: { and: [{ parent: { equals: record.id } }, { latest: { equals: true } }] },
+      sort: '-updatedAt',
+      limit: 1,
+      pagination: false,
+      req,
+    })
+    return docs[0] !== undefined && +new Date(docs[0].version.updatedAt) === +seen
+  }
   // A no-op update: it takes the row's lock, and touches it only if it is still the one seen.
   const rowCount = await updateRow(
     req,
@@ -87,6 +101,9 @@ export async function isUnchangedSince(
   )
   return rowCount === 1
 }
+
+const keepsDrafts = (req: PayloadRequest, slug: CollectionSlug) =>
+  Boolean(req.payload.collections[slug].config.versions?.drafts)
 
 /** Updates the record's own row, in the request's transaction if it has one, if it meets `where`. */
 async function updateRow(

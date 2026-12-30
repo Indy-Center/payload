@@ -7,9 +7,9 @@ import { loadCredentialList } from '@/courseware/credential-list'
 import { CourseListTabs } from './CourseListTabs'
 
 /**
- * The Courses list with two tabs (ticket 22): Courses, Payload's own list as ticket 20 set it up,
- * and Credentials, which are kept from here rather than the nav. The Credentials collection's own
- * list and pages still open by link.
+ * The Courses list with two tabs: Courses, Payload's own list as the collection configures it, and
+ * Credentials, which are kept from here rather than the nav. The Credentials collection's own list
+ * and pages still open by link.
  */
 export async function CoursesListView(props: ListViewServerProps) {
   if (props.searchParams?.tab === 'credentials') return <CredentialsTab {...props} />

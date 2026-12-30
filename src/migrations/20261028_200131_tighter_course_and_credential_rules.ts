@@ -1,10 +1,10 @@
 import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-postgres'
 
 /**
- * The CMS now refuses data that would confuse the training app (ticket 23): a certification with
- * no rank, two certifications granted on arrival for one rating, a course naming a credential
- * twice among its prerequisites or requiring the credential it issues, fewest estimated weeks
- * under 1, and a minimum that is not a point on its edition's grading scale. No table changes.
+ * The CMS now refuses data that would confuse the training app: a certification with no rank, two
+ * certifications granted on arrival for one rating, a course naming a credential twice among its
+ * prerequisites or requiring the credential it issues, fewest estimated weeks under 1, and a
+ * minimum that is not a point on its edition's grading scale. No table changes.
  *
  * Saved data is not rewritten to fit. If any of it breaks a rule, the migration stops and names
  * each credential, course, edition or lesson plan, so someone can correct it and migrate again.

@@ -1,8 +1,14 @@
-import { APIError } from 'payload'
-import type { CollectionConfig, TextField, TextFieldSingleValidation } from 'payload'
+import type { CollectionConfig, TextField, TextFieldSingleValidation, Where } from 'payload'
+import { airportAccess, routingFieldAccess } from '@/airports/access'
+import { pagesFollowFaa, refuseDeleteWithPages } from '@/airports/pages'
+import { forPilots, showToPilotsField } from '@/airports/pilot-fields'
+import { hasText } from '@/has-text'
 import { airportCode } from '@/routing/airport'
-import { routingAccess } from '@/routing/access'
-import { markEdited, routesUsing, usedMessage } from '@/routing/edited-since-upload'
+import {
+  editedSinceUploadField,
+  markEdited,
+  refuseDeleteWhileUsed,
+} from '@/routing/edited-since-upload'
 
 /** The fields an upload fills in; editing one marks the airport (routing decision 0004). */
 const UPLOADED_FIELDS = ['icao', 'faa', 'latitude', 'longitude', 'artcc']
@@ -19,6 +25,7 @@ const identifier = (
   type: 'text',
   unique: true,
   index: true,
+  access: routingFieldAccess,
   hooks: {
     beforeValidate: [
       ({ value }) => {
@@ -29,8 +36,6 @@ const identifier = (
   },
   ...extra,
 })
-
-const hasText = (value: unknown) => typeof value === 'string' && value.trim() !== ''
 
 const degrees = (limit: number, message: string) => (value: number | null | undefined) =>
   value == null || (value >= -limit && value <= limit) ? true : message
@@ -46,30 +51,21 @@ export const Airports: CollectionConfig = {
     useAsTitle: 'code',
     defaultColumns: ['code', 'name', 'state', 'artcc'],
     listSearchableFields: ['icao', 'faa', 'iata', 'name'],
-    group: 'Routing',
+    group: 'Airports',
   },
-  access: routingAccess,
+  access: airportAccess,
   hooks: {
     beforeChange: [
       ({ data, originalDoc, operation, context }) =>
         markEdited({ data, originalDoc, operation, context, counts: UPLOADED_FIELDS }),
     ],
     beforeDelete: [
-      async ({ id, req }) => {
-        const airport = await req.payload.findByID({
-          collection: 'airports',
-          id,
-          depth: 0,
-          req,
-          overrideAccess: true,
-        })
-        const used = await routesUsing(req, {
-          or: [{ departures: { equals: id } }, { arrivals: { equals: id } }],
-        })
-        if (used > 0)
-          throw new APIError(usedMessage(airportCode(airport), used), 400, undefined, true)
-      },
+      refuseDeleteWhileUsed('airports', airportCode, (id): Where => ({
+        or: [{ departures: { equals: id } }, { arrivals: { equals: id } }],
+      })),
+      refuseDeleteWithPages,
     ],
+    afterChange: [pagesFollowFaa],
   },
   fields: [
     // The airport's title in the admin, kept in step with its identifiers on every save.
@@ -97,32 +93,31 @@ export const Airports: CollectionConfig = {
     }),
     identifier('faa', { admin: { description: 'Upper-case.' } }),
     identifier('iata', { admin: { description: 'Upper-case. Optional.' } }),
-    { name: 'name', type: 'text' },
+    { name: 'name', type: 'text', access: routingFieldAccess },
     {
       name: 'state',
       type: 'text',
+      access: routingFieldAccess,
       admin: { description: 'Two letters, for US airports.' },
     },
     {
       name: 'latitude',
       type: 'number',
+      access: routingFieldAccess,
       validate: degrees(90, 'Latitude is between -90 and 90.'),
       admin: { description: 'Decimal degrees.' },
     },
     {
       name: 'longitude',
       type: 'number',
+      access: routingFieldAccess,
       validate: degrees(180, 'Longitude is between -180 and 180.'),
       admin: { description: 'Decimal degrees.' },
     },
-    { name: 'artcc', label: 'Owning center', type: 'text' },
-    { name: 'logo', type: 'upload', relationTo: 'media' },
-    {
-      name: 'editedSinceUpload',
-      label: 'Edited since upload',
-      type: 'checkbox',
-      defaultValue: false,
-      admin: { readOnly: true },
-    },
+    { name: 'artcc', label: 'Owning center', type: 'text', access: routingFieldAccess },
+    { name: 'logo', type: 'upload', relationTo: 'media', access: routingFieldAccess },
+    { ...editedSinceUploadField, access: routingFieldAccess },
+    showToPilotsField,
+    forPilots,
   ],
 }

@@ -78,7 +78,7 @@ function Releases({ releases }: { releases: CurrentRelease[] }) {
                   <td>{version ?? 'Unknown'}</td>
                   <td>{date ?? 'Unknown'}</td>
                   <td>
-                    {shortTime(new Date(uploadedAt).toISOString())}
+                    <time>{shortTime(new Date(uploadedAt).toISOString())}</time>
                     {uploadedBy && ` by ${uploadedBy}`}
                   </td>
                 </>

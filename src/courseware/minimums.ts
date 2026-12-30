@@ -8,9 +8,9 @@ export function inScale(position: number | null | undefined, points: number): bo
 
 /**
  * A lesson plan's minimum and an edition's default minimum are points on the edition's grading
- * scale (decision 0028, asked again on ticket 09), checked whenever either is saved, published or
- * not. Refuses against the field named by `path`. An edition with no scale yet has nothing to check
- * against: the publishing check still requires a scale and then checks every minimum.
+ * scale (courseware 0028), checked whenever either is saved, published or not. Refuses against the
+ * field named by `path`. An edition with no scale yet has nothing to check against: the publishing
+ * check still requires a scale and then checks every minimum.
  */
 export async function refuseMinimumOffScale(
   req: PayloadRequest,

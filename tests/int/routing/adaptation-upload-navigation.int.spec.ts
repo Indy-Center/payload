@@ -143,6 +143,8 @@ describe('uploading the NASR bundle', () => {
       departureProcedures: { records: records({ added: 3, skipped: 2 }) },
       arrivalProcedures: { records: counts({ added: 2, skipped: 1 }) },
       cdrs: { records: records({ added: 2, skipped: 1 }) },
+      // The CMS holds no airport here.
+      airports: { updated: 0, switchedOn: 0, notShown: [] },
     },
   }
 
@@ -312,6 +314,7 @@ describe('uploading the NASR bundle', () => {
         departureProcedures: { records: records({ unchanged: 3, skipped: 2 }) },
         arrivalProcedures: { records: counts({ unchanged: 2, skipped: 1 }) },
         cdrs: { records: records({ unchanged: 2, skipped: 1 }) },
+        airports: { updated: 0, switchedOn: null, notShown: [] },
       },
     })
     expect([await fixes(), await airways(), await procedures(), await arrivals()]).toEqual(before)

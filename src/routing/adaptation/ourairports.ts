@@ -1,11 +1,14 @@
+import { sql } from '@payloadcms/db-postgres'
 import { ValidationError, type PayloadRequest } from 'payload'
+import { inTransaction } from '@/courseware/edition-actions'
 import { airportCode } from '@/routing/airport'
-import { ADAPTATION_UPLOAD } from '@/routing/edited-since-upload'
+import { databaseOf } from '@/stale-save'
+import { context } from './adar-upload'
 import { FETCH_FAILED_MESSAGE, type DetailsReport } from './form'
 
 /**
- * The OurAirports lookup (routing decisions 0003, 0004): fills the empty name, state, IATA, ICAO
- * and FAA of airports from OurAirports' public list. It runs on its own, never inside the upload's
+ * The OurAirports lookup (routing decisions 0003, 0004): fills the empty name, state, city, IATA,
+ * ICAO and FAA of airports from OurAirports' public list. It runs on its own, never inside the upload's
  * transaction, and a list that can't be fetched leaves everything as it was.
  */
 
@@ -103,7 +106,7 @@ async function matchingRows(wanted: Set<string>): Promise<Map<string, Row> | nul
   }
 }
 
-type Field = 'name' | 'state' | 'iata' | 'icao' | 'faa'
+type Field = 'name' | 'state' | 'city' | 'iata' | 'icao' | 'faa'
 type Fill = Partial<Record<Field, string>>
 
 const UNIQUE_FIELDS = ['iata', 'icao', 'faa'] as const
@@ -114,6 +117,7 @@ function candidateFill(airport: Partial<Record<Field, string | null>>, row: Row)
   const wanted: Record<Field, string> = {
     name: row.name?.trim() ?? '',
     state: /^US-([A-Z]{2})$/.exec(row.iso_region ?? '')?.[1] ?? '',
+    city: row.municipality?.trim() ?? '',
     iata: row.iata_code?.trim().toUpperCase() ?? '',
     icao: row.icao_code?.trim().toUpperCase() ?? '',
     faa: row.local_code?.trim().toUpperCase() ?? '',
@@ -123,6 +127,22 @@ function candidateFill(airport: Partial<Record<Field, string | null>>, row: Row)
     if (!airport[field] && wanted[field]) fill[field] = wanted[field]
   }
   return fill
+}
+
+/**
+ * The airport's details as stored now, its row locked until the request's transaction ends, so that
+ * what is found empty is still empty when written: a save made meanwhile waits. Saving a page of the
+ * airport doesn't. Undefined if the airport is gone.
+ */
+async function lockedDetails(
+  req: PayloadRequest,
+  id: string,
+): Promise<Record<Field, string | null> | undefined> {
+  const { db, table } = await databaseOf(req, 'airports')
+  const { rows } = (await db.execute(sql`
+    SELECT "name", "state", "city", "iata", "icao", "faa" FROM ${sql.identifier(table)}
+    WHERE "id" = ${id} FOR NO KEY UPDATE`)) as unknown as { rows: Record<Field, string | null>[] }
+  return rows[0]
 }
 
 /**
@@ -147,23 +167,29 @@ export async function fillAirportDetailsAfterUpload(req: PayloadRequest): Promis
 
 /**
  * Fills the airports' empty details from OurAirports and reports how many airports were filled and
- * how many still lack a name. The writes go through Payload with hooks, so an airport's stored code
- * follows a new identifier, and carry the upload's context flag with no `editedSinceUpload` in
- * their data, so they leave that mark as it was (routing decision 0004). A value that another
- * airport already holds is skipped and listed.
+ * how many still lack a name. Each airport is read again and written in one transaction, so a detail
+ * saved while the list was fetched stays. The writes go through Payload with hooks, so an airport's
+ * stored code follows a new identifier, and carry the upload's context flag with no
+ * `editedSinceUpload` in their data, so they leave that mark as it was (routing decision 0004). A
+ * value that another airport already holds is skipped and listed.
  */
 export async function fillAirportDetails(req: PayloadRequest): Promise<DetailsReport> {
   const { docs: airports } = await req.payload.find({
     collection: 'airports',
     pagination: false,
     depth: 0,
-    select: { icao: true, faa: true, iata: true, name: true, state: true },
+    select: { icao: true, faa: true, iata: true, name: true, state: true, city: true },
     req,
     user: req.user,
     overrideAccess: false,
   })
   const lacking = (airport: (typeof airports)[number]) =>
-    !airport.name || !airport.state || !airport.iata || !airport.icao || !airport.faa
+    !airport.name ||
+    !airport.state ||
+    !airport.city ||
+    !airport.iata ||
+    !airport.icao ||
+    !airport.faa
   const candidates = airports.filter(lacking)
   const missingName = () => airports.filter((airport) => !airport.name).length
   const report: DetailsReport = {
@@ -193,10 +219,17 @@ export async function fillAirportDetails(req: PayloadRequest): Promise<DetailsRe
     }
   }
 
-  for (const airport of candidates) {
+  const fillFor = (airport: (typeof airports)[number]): Fill => {
     const row = (airport.icao && rows.get(airport.icao)) || (airport.faa && rows.get(airport.faa))
-    if (!row) continue
-    const fill = candidateFill(airport, row)
+    return row ? candidateFill(airport, row) : {}
+  }
+
+  /** Writes what the airport still lacks, and returns it. */
+  const write = async (airport: (typeof airports)[number]): Promise<Fill> => {
+    const stored = await lockedDetails(req, airport.id)
+    if (!stored) return {}
+    Object.assign(airport, stored)
+    const fill = fillFor(airport)
     for (const field of UNIQUE_FIELDS) {
       const value = fill[field]
       if (!value) continue
@@ -208,24 +241,34 @@ export async function fillAirportDetails(req: PayloadRequest): Promise<DetailsRe
         delete fill[field]
       }
     }
-    if (Object.keys(fill).length === 0) continue
+    if (Object.keys(fill).length === 0) return fill
+    await req.payload.update({
+      collection: 'airports',
+      id: airport.id,
+      data: fill,
+      depth: 0,
+      req,
+      user: req.user,
+      // A routing editor, who may run this, may not write `city` by hand.
+      overrideAccess: true,
+      context,
+    })
+    return fill
+  }
 
+  for (const airport of candidates) {
+    // Most airports have nothing to gain from the list, and need no transaction.
+    if (Object.keys(fillFor(airport)).length === 0) continue
+
+    let fill: Fill
     try {
-      await req.payload.update({
-        collection: 'airports',
-        id: airport.id,
-        data: fill,
-        depth: 0,
-        req,
-        user: req.user,
-        overrideAccess: false,
-        context: { [ADAPTATION_UPLOAD]: true },
-      })
+      fill = await inTransaction(req, () => write(airport))
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error
       report.skipped.push(`${airportCode(airport)}: the details could not be saved`)
       continue
     }
+    if (Object.keys(fill).length === 0) continue
     for (const field of UNIQUE_FIELDS) {
       const value = fill[field]
       if (value) held[field].set(value, { ...airport, [field]: value })

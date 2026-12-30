@@ -1,7 +1,8 @@
 import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { aircraftOf } from '@/atctrainer/aircraft'
 import { PASSWORD, seedCheck } from '../../scripts/seed-check'
-import { resetDatabase, testPayload } from './courseware/helpers'
+import { callEndpoint, resetDatabase, testPayload } from './courseware/helpers'
 
 let payload: Payload
 
@@ -19,8 +20,13 @@ describe('the browser-check seed', () => {
     expect(accounts.map((account) => account.email)).toEqual([
       'admin@example.test',
       'lead@example.test',
+      'training@example.test',
       'author@example.test',
       'routing@example.test',
+      'airports@example.test',
+      'named-editor@example.test',
+      'books@example.test',
+      'book-editor@example.test',
     ])
 
     const { user } = await payload.login({
@@ -125,6 +131,113 @@ describe('the browser-check seed', () => {
     expect(classes.docs.map((one) => one.code).sort()).toEqual(['XJET', 'XPIS'])
     expect(Math.max(...classes.docs.map((one) => one.types?.length ?? 0))).toBeGreaterThan(100)
 
+    // Optional courses: the Training Admin's, one for anyone and two for a certification.
+    const { user: trainingAdmin } = await payload.login({
+      collection: 'users',
+      data: { email: 'admin@example.test', password: PASSWORD },
+    })
+    const optional = await payload.find({
+      collection: 'optional-courses',
+      depth: 1,
+      sort: 'title',
+      user: trainingAdmin,
+      overrideAccess: false,
+    })
+    expect(
+      optional.docs.map((one) =>
+        typeof one.minimum === 'object' ? (one.minimum?.code ?? null) : one.minimum,
+      ),
+    ).toEqual(['A-GC', 'E-RC', null])
+
+    // An airports editor reads the four simulators and a retired one.
+    const { user: airportsEditor } = await payload.login({
+      collection: 'users',
+      data: { email: 'airports@example.test', password: PASSWORD },
+    })
+    const simulators = await payload.find({
+      collection: 'simulators',
+      user: airportsEditor,
+      overrideAccess: false,
+    })
+    expect(simulators.docs.map((one) => [one.slug, one.retired])).toEqual([
+      ['msfs-2024', false],
+      ['msfs-2020', false],
+      ['x-plane-12', false],
+      ['x-plane-11', false],
+      ['efs-9', true],
+    ])
+
+    // KXAA's named editor, who has no role, reads it alone, with everything pilots are told.
+    const { user: named } = await payload.login({
+      collection: 'users',
+      data: { email: 'named-editor@example.test', password: PASSWORD },
+    })
+    const { docs: theirs } = await payload.find({
+      collection: 'airports',
+      depth: 1,
+      user: named,
+      overrideAccess: false,
+    })
+    expect(theirs.map((airport) => airport.id)).toEqual([records.airports.KXAA.id])
+    const [filled] = theirs
+    // The first bundle's switch-on takes ZID's airports only.
+    expect(filled).toMatchObject({ artcc: 'ZID', showToPilots: true, editedSinceUpload: false })
+    expect(filled.city).toBeTruthy()
+    expect(filled.description).toBeTruthy()
+    expect(JSON.stringify(filled.history)).toContain('"url":"https://')
+    expect(filled.images).toHaveLength(2)
+    for (const { image, caption, credit } of filled.images!) {
+      expect(image).toMatchObject({ mimeType: 'image/svg+xml' })
+      expect(caption && credit).toBeTruthy()
+    }
+    expect(filled.parking!.map((area) => area.rows!.map((row) => row.airlines))).toEqual([
+      [['EXA', 'EXB'], ['EXC']],
+      [[]],
+    ])
+    expect(filled.scenery!.map(({ by, simulators }) => [by, simulators.length])).toEqual([
+      ['developer', 2],
+      ['none', 1],
+    ])
+
+    // They read its three pages: one published, one with a newer draft, one only a draft.
+    const pages = records['airport-pages']
+    const statuses = async (draft: boolean) => {
+      const { docs } = await payload.find({
+        collection: 'airport-pages',
+        sort: 'order',
+        draft,
+        depth: 0,
+        user: named,
+        overrideAccess: false,
+      })
+      return docs.map(({ id, _status }) => [id, _status])
+    }
+    expect(await statuses(false)).toEqual([
+      [pages.published.id, 'published'],
+      [pages['published with a newer draft'].id, 'published'],
+      [pages.draft.id, 'draft'],
+    ])
+    expect(await statuses(true)).toEqual([
+      [pages.published.id, 'published'],
+      [pages['published with a newer draft'].id, 'draft'],
+      [pages.draft.id, 'draft'],
+    ])
+    // The history links to one of them, which links to another.
+    const { body } = await payload.findByID({
+      collection: 'airport-pages',
+      id: pages.published.id,
+      depth: 0,
+    })
+    const inHistory = await payload.findByID({
+      collection: 'airports',
+      id: records.airports.KXAA.id,
+      depth: 0,
+    })
+    const linkTo = (id: string) => `"doc":{"value":"${id}","relationTo":"airport-pages"}`
+    expect(JSON.stringify(inHistory.history)).toContain(linkTo(pages.published.id))
+    expect(JSON.stringify(body)).toContain(linkTo(pages['published with a newer draft'].id))
+    expect(pages.draft.url).toBe(`/admin/collections/airport-pages/${pages.draft.id}`)
+
     // A satellite tower carries its TRACON as its parent facility.
     expect(
       await payload.findByID({
@@ -134,6 +247,53 @@ describe('the browser-check seed', () => {
         overrideAccess: false,
       }),
     ).toMatchObject({ parentFacilityId: 'SDF', parentFacilityName: 'Louisville ATCT/TRACON' })
+
+    // Each scenario picks an ATCTrainer scenario, and has its name, airport and student position.
+    const { docs: scenarios } = await payload.find({
+      collection: 'scenarios',
+      sort: 'name',
+      depth: 0,
+      user,
+      overrideAccess: false,
+    })
+    const { LOU_TWR, IND_83_CTR } = records.positions
+    expect(
+      scenarios.map((one) => [
+        one.name,
+        one.atctrainerScenario,
+        one.airport,
+        one.studentPosition,
+        one.retired,
+      ]),
+    ).toEqual([
+      ['Example Event Rush', records['atctrainer-scenarios'].rush.id, 'XAA', LOU_TWR.id, false],
+      ['Example Morning Push', records['atctrainer-scenarios'].push.id, 'XAA', LOU_TWR.id, false],
+      ['Example Old Ground', records['atctrainer-scenarios'].old.id, 'XAA', LOU_TWR.id, true],
+      ['Example Quiet Sector', records['atctrainer-scenarios'].quiet.id, '', IND_83_CTR.id, false],
+    ])
+
+    // One event is tied to an aircraft of the pick, one vNAS gives no flight plan; the rest are by hand.
+    const push = scenarios.find((one) => one.id === records.scenarios['ground-push'].id)
+    expect(
+      push?.events?.map((event) => [
+        event.aircraft,
+        event.callsign,
+        event.aircraftType,
+        event.difficulty,
+      ]),
+    ).toEqual([
+      [null, 'EXA101', 'B738', 'easy'],
+      ['example-aircraft-10', 'N902XX', 'C172', 'easy'],
+      [null, 'EXA202', 'A321', 'medium'],
+      [null, null, null, 'hard'],
+    ])
+    // So that one has details of its own.
+    expect(push?.events?.map(({ flightPlan }) => flightPlan?.rules)).toEqual([
+      null,
+      'vfr',
+      null,
+      null,
+    ])
 
     // A scenario names a position vNAS has since dropped.
     const release = await payload.findByID({
@@ -193,6 +353,147 @@ describe('the browser-check seed', () => {
     })
     expect(ground.tasks).toHaveLength(8)
     expect(ground.tasks?.at(-1)?.task).toMatchObject({ name: 'Closing a taxiway', retired: true })
+  })
+
+  it('makes ATCTrainer scenarios, and a training admin who isn’t the CMS admin to read them', async () => {
+    const { records, accounts } = await seedCheck(payload)
+    expect(accounts.find(({ email }) => email === 'training@example.test')?.roles).toEqual([
+      'training:admin',
+    ])
+    const { user } = await payload.login({
+      collection: 'users',
+      data: { email: 'training@example.test', password: PASSWORD },
+    })
+    const { docs } = await payload.find({
+      collection: 'atctrainer-scenarios',
+      depth: 0,
+      user,
+      overrideAccess: false,
+    })
+    expect(docs.map(({ name }) => name)).toEqual([
+      'Example Event Rush',
+      'Example Morning Push',
+      'Example Old Ground',
+      'Example Quiet Sector',
+    ])
+    const [, push, , quiet] = docs
+    expect(push).toMatchObject({
+      airport: records.airports.KXAA.id,
+      studentPosition: records.positions.LOU_TWR.id,
+    })
+    expect(quiet.airportCode ?? null).toBeNull()
+
+    // For the aircraft table: each kind of start, aircraft with no flight plan, and a removed one, last.
+    const aircraft = aircraftOf(push)
+    expect(aircraft).toHaveLength(12)
+    expect(new Set(aircraft.map(({ start }) => start?.type))).toEqual(
+      new Set(['Parking', 'OnRunway', 'FixOrFrd', 'Coordinates']),
+    )
+    expect(aircraft.filter(({ flightPlan }) => flightPlan === null)).toHaveLength(2)
+    expect(aircraft.map(({ removed }) => removed).indexOf(true)).toBe(11)
+  })
+
+  it('makes books, one with pages three levels deep and an editor of its own', async () => {
+    const { records } = await seedCheck(payload)
+    const signedIn = async (email: string) =>
+      (await payload.login({ collection: 'users', data: { email, password: PASSWORD } })).user
+    const booksEditor = await signedIn('books@example.test')
+    const named = await signedIn('book-editor@example.test')
+    const read = async (user: typeof named) => ({
+      books: (
+        await payload.find({ collection: 'books', sort: 'title', user, overrideAccess: false })
+      ).docs.map(({ id, audience }) => [id, audience]),
+      paths: (
+        await payload.find({ collection: 'book-pages', sort: 'path', user, overrideAccess: false })
+      ).docs.map(({ path }) => path),
+    })
+
+    const { manual, guide, rules, empty, withdrawn } = records.books
+    const address = '/reference/example-field-manual'
+    const inManual = [
+      `${address}/who-to-ask`,
+      `${address}/working-the-example-tower`,
+      `${address}/working-the-example-tower/handing-over`,
+      `${address}/working-the-example-tower/handing-over/the-handover-list`,
+      `${address}/working-the-example-tower/who-to-ask`,
+    ]
+    expect(await read(booksEditor)).toEqual({
+      books: [
+        [manual.id, 'everyone'],
+        [guide.id, 'everyone'],
+        [rules.id, 'staff'],
+        [empty.id, 'staff'],
+        [withdrawn.id, 'everyone'],
+      ],
+      paths: [
+        '/guides/example-headset/plugging-it-in',
+        ...inManual,
+        '/reference/old-example-manual/how-it-was-done',
+        '/rules/quiet-hours/when-it-is-quiet',
+      ],
+    })
+    // The manual's editor, who has no role, reads it and its pages alone.
+    expect(await read(named)).toEqual({ books: [[manual.id, 'everyone']], paths: inManual })
+
+    // The links: a book page to another, a book page to an airport's, KXAA's history to a book page.
+    const pages = records['book-pages']
+    const body = async (key: string) =>
+      JSON.stringify(
+        (await payload.findByID({ collection: 'book-pages', id: pages[key].id, depth: 0 })).body,
+      )
+    const linkTo = (collection: string, id: string) =>
+      `"doc":{"value":"${id}","relationTo":"${collection}"}`
+    expect(await body('same slug, level 1')).toContain(linkTo('book-pages', pages['level 3'].id))
+    expect(await body('level 3')).toContain(
+      linkTo('airport-pages', records['airport-pages'].published.id),
+    )
+    const { history } = await payload.findByID({
+      collection: 'airports',
+      id: records.airports.KXAA.id,
+      depth: 0,
+    })
+    expect(JSON.stringify(history)).toContain(linkTo('book-pages', pages['level 1'].id))
+    expect(pages['level 3'].url).toBe(`/admin/collections/book-pages/${pages['level 3'].id}`)
+  })
+
+  it('makes a book in each state of publishing, and one that meets each refusal', async () => {
+    const { records } = await seedCheck(payload)
+    const { user } = await payload.login({
+      collection: 'users',
+      data: { email: 'books@example.test', password: PASSWORD },
+    })
+    const ask = async (key: string, action: 'status' | 'publish') =>
+      (
+        await callEndpoint(payload, `/library/books/${records.books[key].id}/${action}`, {
+          method: action === 'publish' ? 'post' : 'get',
+          user,
+          body: action === 'publish' ? {} : undefined,
+        })
+      ).body
+    const refused = (message: string) => ({ errors: [{ message }] })
+
+    const publishedAt = expect.any(String)
+    expect(await ask('manual', 'status')).toEqual({ revision: 1, publishedAt, changed: true })
+    expect(await ask('guide', 'status')).toEqual({ revision: 2, publishedAt, changed: false })
+    const never = { revision: null, publishedAt: null }
+    expect(await ask('rules', 'status')).toEqual({ ...never, changed: true })
+    expect(await ask('empty', 'status')).toEqual({ ...never, changed: false })
+
+    expect(await ask('withdrawn', 'publish')).toEqual(
+      refused('This book is withdrawn. Clear Withdrawn first.'),
+    )
+    expect(await ask('empty', 'publish')).toEqual(refused('Add a page before publishing.'))
+    expect(await ask('rules', 'publish')).toEqual(refused('Say who approved this policy.'))
+    expect(await ask('guide', 'publish')).toEqual(refused('Nothing has changed since revision 2.'))
+
+    // Published as the books editor, and listed with the other records.
+    const { docs } = await payload.find({ collection: 'book-revisions', depth: 0 })
+    expect(docs.map(({ publishedBy }) => publishedBy)).toEqual(
+      Array(4).fill(records.users.books.id),
+    )
+    expect(new Set(Object.values(records['book-revisions']).map(({ id }) => id))).toEqual(
+      new Set(docs.map(({ id }) => id)),
+    )
   })
 
   it('refuses a database that has rows, unless asked to reset it', async () => {

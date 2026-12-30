@@ -30,12 +30,15 @@ export type PublicCriteria = {
 export async function navCriteriaDocument(req: PayloadRequest): Promise<PublicNavCriteria> {
   const data = await req.payload.findGlobal({
     slug: 'adaptation-data',
+    // Past access, for the public read (payload 0005) and the guarded one (payload 0006).
+    overrideAccess: true,
     depth: 0,
     select: { ierrcriteria: { releaseVersion: true, releaseDate: true } },
     req,
   })
   const { docs } = await req.payload.find({
     collection: 'nav-criteria',
+    overrideAccess: true,
     pagination: false,
     sort: 'eramId',
     depth: 0,

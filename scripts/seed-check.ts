@@ -17,12 +17,17 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createLocalReq, getPayload, type CollectionSlug, type Payload } from 'payload'
+import type { AtctrainerAircraft, AtctrainerFlightPlan } from '../src/atctrainer/aircraft'
+import { publishBook } from '../src/books/publishing'
+import { inTransaction } from '../src/courseware/edition-actions'
 import { publishingFaults } from '../src/courseware/publishing'
 import { resetDatabase } from '../src/dev/reset-database'
 import { CREDENTIALS } from '../src/migrations/20261026_030346_credentials'
+import { SIMULATORS } from '../src/migrations/20261230_005838_simulators'
 import config from '../src/payload.config'
 import { storedFrom } from '../src/positions/sync'
 import { readPositions } from '../src/positions/vnas'
+import { ADAPTATION_UPLOAD } from '../src/routing/edited-since-upload'
 
 /** A record the seed made, and where the admin shows it. */
 export type Made = { id: string; url: string }
@@ -83,6 +88,8 @@ const ACCOUNTS: SeedAccount[] = [
     password: PASSWORD,
   },
   { email: 'lead@example.test', cid: '1000002', roles: ['training:lead'], password: PASSWORD },
+  // A training admin who isn't the CMS admin.
+  { email: 'training@example.test', cid: '1000009', roles: ['training:admin'], password: PASSWORD },
   { email: 'author@example.test', cid: '1000003', roles: [], password: PASSWORD },
   {
     email: 'routing@example.test',
@@ -90,8 +97,21 @@ const ACCOUNTS: SeedAccount[] = [
     roles: ['routing:editor'],
     password: PASSWORD,
   },
+  {
+    email: 'airports@example.test',
+    cid: '1000005',
+    roles: ['airports:editor'],
+    password: PASSWORD,
+  },
+  // No role: KXAA lists this CID among its editors.
+  { email: 'named-editor@example.test', cid: '1000006', roles: [], password: PASSWORD },
+  { email: 'books@example.test', cid: '1000007', roles: ['books:editor'], password: PASSWORD },
+  // No role: the Example Field Manual lists this CID among its editors.
+  { email: 'book-editor@example.test', cid: '1000008', roles: [], password: PASSWORD },
 ]
 const AUTHOR_CID = '1000003'
+const NAMED_EDITOR_CID = '1000006'
+const BOOK_EDITOR_CID = '1000008'
 
 async function seedUsers(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
@@ -305,6 +325,35 @@ async function seedGradingScales(payload: Payload): Promise<MadeIn> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Optional courses
+
+/**
+ * Three made-up optional courses: one for anyone on the roster with no description, and one each
+ * for a low and a high certification.
+ */
+async function seedOptionalCourses(payload: Payload, credentials: MadeIn): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const course = (key: string, data: object) => make(payload, into, 'optional-courses', key, data)
+  await course('ramp', {
+    title: 'Example ramp course',
+    url: 'https://example.com/optional/ramp',
+  })
+  await course('flow', {
+    title: 'Example flow management',
+    description: 'A made-up course on metering arrivals.\nTaken at your own pace.',
+    url: 'https://example.com/optional/flow',
+    minimum: credentials['A-GC'].id,
+  })
+  await course('oceanic', {
+    title: 'Example oceanic procedures',
+    description: 'A made-up course for enroute controllers.',
+    url: 'https://example.com/optional/oceanic',
+    minimum: credentials['E-RC'].id,
+  })
+  return into
+}
+
+// ---------------------------------------------------------------------------------------------
 // Courses, editions, lesson plans and scenarios
 
 const DEFAULT_MINIMUM = 2
@@ -315,16 +364,18 @@ type Ctx = {
   tasks: MadeIn
   scales: MadeIn
   positions: MadeIn
+  atctrainerScenarios: MadeIn
 }
 
 type Courseware = Record<'courses' | 'course-versions' | 'lesson-plans' | 'scenarios', MadeIn>
 
 /**
  * X-GC (three editions: an older published one, the live one and a draft; four scenarios: one
- * offered by two lesson plans of the draft, one by none, one retired) and X-TWR (no editions). The scenarios pick positions: one
- * shown by vNAS's short name (IND_83_CTR, "FLM 83 · Falmouth 83"), the others by a generated one
- * (LOU_TWR is "LOU LC"), and PKB_TWR, which `seedPositions` retires afterwards, so a scenario
- * names a retired position.
+ * offered by two lesson plans of the draft, one by none, one retired) and X-TWR (no editions). Each
+ * scenario picks an ATCTrainer scenario of its own, which gives it its name, airport and student
+ * position. Their positions are one shown by vNAS's short name (IND_83_CTR, "FLM 83 · Falmouth
+ * 83"), others by a generated one (LOU_TWR is "LOU LC"), and PKB_TWR, which
+ * `retireDroppedPosition` retires afterwards, so a scenario names a retired position.
  */
 async function seedCourses({
   payload,
@@ -332,6 +383,7 @@ async function seedCourses({
   tasks,
   scales,
   positions,
+  atctrainerScenarios,
 }: Ctx): Promise<Courseware> {
   const out: Courseware = { courses: {}, 'course-versions': {}, 'lesson-plans': {}, scenarios: {} }
   const scale = scales['three-point'].id
@@ -355,17 +407,26 @@ async function seedCourses({
   // Scenarios first: a lesson plan offers them. They hold no tasks.
   const scenarioOne = await make(payload, out.scenarios, 'scenarios', 'ground-push', {
     course,
-    name: 'Example ground push',
-    airport: 'KIND',
-    studentPosition: positions.LOU_TWR.id,
+    atctrainerScenario: atctrainerScenarios.push.id,
     teacherPosition: positions.SDF_D_APP.id,
-    description: 'Made-up setup: three departures from KIND, flight plans already filed.',
+    description: 'Made-up setup: a push of departures, flight plans already filed.',
     events: [
       {
         difficulty: 'easy',
         callsign: 'EXA101',
         aircraftType: 'B738',
         description: 'Asks for taxi to runway 5L.',
+      },
+      {
+        // N902XX of the pick, which gives it its callsign, type and difficulty, and no flight plan.
+        aircraft: 'example-aircraft-10',
+        description: 'Asks to taxi for a flight to the north.',
+        flightPlan: {
+          rules: 'vfr',
+          destination: 'northbound',
+          altitude: 5500,
+          remarks: 'Asks for flight following once airborne.',
+        },
       },
       {
         difficulty: 'medium',
@@ -379,13 +440,10 @@ async function seedCourses({
         description: 'The TMU calls a ground stop for departures to the north.',
       },
     ],
-    atctrainer: 'example-ground-push',
   })
   const scenarioTwo = await make(payload, out.scenarios, 'scenarios', 'departure-release', {
     course,
-    name: 'Example departure release',
-    airport: 'KIND',
-    studentPosition: positions.IND_83_CTR.id,
+    atctrainerScenario: atctrainerScenarios.quiet.id,
     teacherPosition: positions.PKB_TWR.id,
     description: 'Made-up setup: a busy departure push with releases to call.',
   })
@@ -479,17 +537,13 @@ async function seedCourses({
   // For the course page's Scenarios tab: one no lesson plan offers, and a retired one.
   await make(payload, out.scenarios, 'scenarios', 'event-rush', {
     course,
-    name: 'Example event rush',
-    airport: 'KIND',
-    studentPosition: positions.LOU_TWR.id,
+    atctrainerScenario: atctrainerScenarios.rush.id,
     teacherPosition: positions.SDF_D_APP.id,
     description: 'Made-up setup: thirty movements in forty minutes. No lesson plan offers it yet.',
   })
   await make(payload, out.scenarios, 'scenarios', 'old-ground', {
     course,
-    name: 'Example old ground',
-    airport: 'KIND',
-    studentPosition: positions.LOU_TWR.id,
+    atctrainerScenario: atctrainerScenarios.old.id,
     teacherPosition: positions.SDF_D_APP.id,
     description: 'Made-up setup from before the taxiway rebuild.',
     retired: true,
@@ -1074,6 +1128,610 @@ async function seedArrivalProcedures(payload: Payload): Promise<MadeIn> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// ATCTrainer scenarios
+
+/** `n` numbers the aircraft within its scenario. */
+const aircraft = (
+  n: number,
+  data: Omit<AtctrainerAircraft, 'vnasId' | 'presetCommands' | 'removed'> &
+    Partial<AtctrainerAircraft>,
+): AtctrainerAircraft => ({
+  vnasId: `example-aircraft-${n}`,
+  presetCommands: [],
+  removed: false,
+  ...data,
+})
+
+const flightPlan = (
+  destination: string,
+  cruiseAltitude: number,
+  route: string,
+  data: Partial<AtctrainerFlightPlan> = {},
+): AtctrainerFlightPlan => ({
+  rules: 'IFR',
+  departure: 'KXAA',
+  destination,
+  cruiseAltitude,
+  cruiseSpeed: 440,
+  route,
+  remarks: 'MADE UP',
+  aircraftType: 'B738/L',
+  ...data,
+})
+
+/** Twelve aircraft that between them have each kind of start, no flight plan, and a removed one. */
+const PUSH_AIRCRAFT: AtctrainerAircraft[] = [
+  ...['KXBB', 'KXCC', 'KXDD', 'KXEE', 'KXFF', 'KXGG'].map((destination, at) =>
+    aircraft(at + 1, {
+      callsign: `EXA3${at}1`,
+      aircraftType: 'B738',
+      difficulty: at < 3 ? 'easy' : 'medium',
+      start: { type: 'Parking', parking: `EXAMPLE ${at + 1}` },
+      presetCommands: [{ id: `example-command-${at + 1}`, command: 'SAY READY', timeOffset: 60 }],
+      flightPlan: flightPlan(
+        destination,
+        31000 + at * 1000,
+        'HHHH3 IIIII X999 JJJJJ X998 KKKKK X997 LLLLL MMMMM NNNNN KKKKK2',
+      ),
+    }),
+  ),
+  aircraft(7, {
+    callsign: 'EXA371',
+    aircraftType: 'A320',
+    difficulty: 'hard',
+    start: { type: 'OnRunway', runway: '98' },
+    flightPlan: flightPlan('KXBB', 28000, 'HHHH3 JJJJJ', { aircraftType: 'A320/L' }),
+  }),
+  aircraft(8, {
+    callsign: 'EXA381',
+    aircraftType: 'E170',
+    difficulty: 'hard',
+    start: { type: 'FixOrFrd', fix: 'IIIII270012', altitude: 9000 },
+    flightPlan: flightPlan('KXAA', 9000, 'KKKKK IIIII', {
+      departure: 'KXCC',
+      aircraftType: 'E170/L',
+    }),
+  }),
+  aircraft(9, {
+    callsign: 'N901XX',
+    aircraftType: 'C172',
+    difficulty: 'medium',
+    start: { type: 'Coordinates', heading: 180 },
+    flightPlan: flightPlan('XB1', 4500, 'VFR', {
+      rules: 'VFR',
+      cruiseSpeed: 105,
+      aircraftType: 'C172/G',
+    }),
+  }),
+  aircraft(10, {
+    callsign: 'N902XX',
+    aircraftType: 'C172',
+    difficulty: 'easy',
+    start: { type: 'Parking', parking: 'EXAMPLE RAMP' },
+    flightPlan: null,
+  }),
+  aircraft(11, {
+    callsign: 'N903XX',
+    aircraftType: 'BE36',
+    difficulty: 'medium',
+    start: { type: 'OnRunway', runway: '99' },
+    flightPlan: null,
+  }),
+  aircraft(12, {
+    callsign: 'EXA391',
+    aircraftType: 'B738',
+    difficulty: 'easy',
+    start: { type: 'Parking', parking: 'EXAMPLE 9' },
+    flightPlan: flightPlan('KXBB', 24000, 'HHHH3 IIIII'),
+    removed: true,
+  }),
+]
+
+/**
+ * Four made-up ATCTrainer scenarios, stored as the sync stores them, one for each of X-GC's
+ * scenarios to pick: `push`, with an airport and twelve aircraft, too wide for a phone; `quiet`, a
+ * center's, with no airport or minimum rating and one aircraft; and `rush` and `old`, with an
+ * airport and no aircraft. vNAS has none of them, so a real sync marks all four removed.
+ */
+async function seedAtctrainerScenarios(
+  payload: Payload,
+  airports: MadeIn,
+  positions: MadeIn,
+): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const position = async (callsign: string) => {
+    const { id, vnasId } = await payload.findByID({
+      collection: 'positions',
+      id: positions[callsign].id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    return { studentPosition: id, studentPositionVnasId: vnasId }
+  }
+  await make(payload, into, 'atctrainer-scenarios', 'push', {
+    vnasId: 'example-scenario-1',
+    name: 'Example Morning Push',
+    minimumRating: 'S1',
+    airportCode: 'XAA',
+    airport: airports.KXAA.id,
+    ...(await position('LOU_TWR')),
+    aircraft: PUSH_AIRCRAFT,
+  })
+  await make(payload, into, 'atctrainer-scenarios', 'quiet', {
+    vnasId: 'example-scenario-2',
+    name: 'Example Quiet Sector',
+    ...(await position('IND_83_CTR')),
+    aircraft: [
+      aircraft(1, {
+        callsign: 'EXA401',
+        aircraftType: 'B738',
+        difficulty: 'easy',
+        start: { type: 'FixOrFrd', fix: 'JJJJJ', altitude: 33000 },
+        flightPlan: flightPlan('KXBB', 33000, 'IIIII X999 JJJJJ'),
+      }),
+    ],
+  })
+  for (const [key, vnasId, name] of [
+    ['rush', 'example-scenario-3', 'Example Event Rush'],
+    ['old', 'example-scenario-4', 'Example Old Ground'],
+  ])
+    await make(payload, into, 'atctrainer-scenarios', key, {
+      vnasId,
+      name,
+      minimumRating: 'S1',
+      airportCode: 'XAA',
+      airport: airports.KXAA.id,
+      ...(await position('LOU_TWR')),
+    })
+  return into
+}
+
+// ---------------------------------------------------------------------------------------------
+// Simulators
+
+/** The four the simulators migration makes, created only where missing, and one retired. */
+async function seedSimulators(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const retired = {
+    name: 'Example Flight Sim 9',
+    shortName: 'EFS 9',
+    slug: 'efs-9',
+    order: 9,
+    retired: true,
+  }
+  for (const simulator of [...SIMULATORS, retired]) {
+    const { docs } = await payload.find({
+      collection: 'simulators',
+      where: { slug: { equals: simulator.slug } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    })
+    if (docs[0]) into[simulator.slug] = made('simulators', docs[0].id)
+    else await make(payload, into, 'simulators', simulator.slug, simulator)
+  }
+  return into
+}
+
+// ---------------------------------------------------------------------------------------------
+// An airport's information for pilots
+
+/** A made-up picture: its words on a plain background. Seeding again overwrites its file. */
+async function makePicture(payload: Payload, into: MadeIn, key: string, words: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#0b3d5c"/><text x="800" y="470" fill="#ffffff" font-family="sans-serif" font-size="90" text-anchor="middle">${words}</text></svg>`
+  const data = Buffer.from(svg)
+  const { id } = await payload.create({
+    collection: 'media',
+    data: { alt: words },
+    file: { name: `seed-${key}.svg`, mimetype: 'image/svg+xml', data, size: data.length },
+    overwriteExistingFiles: true,
+    overrideAccess: true,
+  })
+  into[key] = made('media', id)
+  return id
+}
+
+/** Rich text as the editor stores it. */
+const richTextNode = (type: string, children: object[], more: object = {}) => ({
+  type,
+  version: 1,
+  direction: 'ltr' as const,
+  format: '' as const,
+  indent: 0,
+  children,
+  ...more,
+})
+const words = (text: string, format = 0) => ({
+  type: 'text',
+  version: 1,
+  detail: 0,
+  format,
+  mode: 'normal',
+  style: '',
+  text,
+})
+const BOLD = 1
+const pageLink = (id: string, page: Made, text: string) =>
+  richTextNode('link', [words(text)], {
+    id,
+    version: 3,
+    fields: {
+      linkType: 'internal',
+      newTab: false,
+      doc: { relationTo: 'airport-pages', value: page.id },
+    },
+  })
+const tableRow = (headerState: number, ...cells: string[]) =>
+  richTextNode(
+    'tablerow',
+    cells.map((cell) =>
+      richTextNode('tablecell', [richTextNode('paragraph', [words(cell)])], {
+        headerState,
+        colSpan: 1,
+        rowSpan: 1,
+        backgroundColor: null,
+      }),
+    ),
+  )
+
+/**
+ * KXAA's pages, saved as a person saves them, so that each has the versions theirs would: one
+ * published with a newer draft, one published that links to it, and one that is only a draft.
+ */
+async function seedAirportPages(payload: Payload, airports: MadeIn): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const draft = async (key: string, data: Record<string, unknown>) => {
+    const { id } = await payload.create({
+      collection: 'airport-pages',
+      data: { airport: airports.KXAA.id, ...data } as never,
+      draft: true,
+      depth: 0,
+      overrideAccess: true,
+    })
+    into[key] = made('airport-pages', id)
+    return id
+  }
+  const save = (id: string, data: Record<string, unknown>, asDraft: boolean) =>
+    payload.update({
+      collection: 'airport-pages',
+      id,
+      data: data as never,
+      draft: asDraft,
+      depth: 0,
+      overrideAccess: true,
+    })
+  const publish = (id: string) => save(id, { _status: 'published' }, false)
+
+  const ramps = await draft('published with a newer draft', {
+    title: 'Finding your ramp',
+    order: 2,
+    summary: 'Which made-up ramp to ask for.',
+    body: {
+      root: richTextNode('root', [
+        richTextNode('heading', [words('The two ramps')], { tag: 'h2' }),
+        richTextNode('table', [
+          tableRow(1, 'Ramp', 'Who parks there'),
+          tableRow(0, 'Example Terminal', 'Airlines'),
+          tableRow(0, 'North Ramp', 'Everyone else'),
+        ]),
+      ]),
+    },
+  })
+  await publish(ramps)
+  await save(ramps, { title: 'Finding your ramp, reworded' }, true)
+
+  const lake = await draft('published', {
+    title: 'Coming back over the example lake',
+    order: 1,
+    summary: 'A made-up way back to the field, flown nowhere else.',
+    body: {
+      root: richTextNode('root', [
+        richTextNode('heading', [words('Before the lake')], { tag: 'h2' }),
+        richTextNode('paragraph', [
+          words('Follow '),
+          words('the example shore', BOLD),
+          words(' to the field. Once down, see '),
+          pageLink('5eed00000000000000000004', into['published with a newer draft'], 'the ramps'),
+          words('.'),
+        ]),
+      ]),
+    },
+  })
+  await publish(lake)
+
+  await draft('draft', {
+    title: 'Visiting the example museum',
+    order: 3,
+    summary: 'Not published yet.',
+  })
+  return into
+}
+
+/**
+ * Fills every field pilots are told on KXAA, shows it to pilots and names an editor. Its center
+ * becomes ZID, so the first upload of the tests' made-up NASR bundle, which has KXAA, switches it
+ * on if it was turned off. Its kind and use stay empty, for that upload to set.
+ */
+async function seedPilotAirport(
+  payload: Payload,
+  airports: MadeIn,
+  simulators: MadeIn,
+  pages: MadeIn,
+): Promise<MadeIn> {
+  const media: MadeIn = {}
+  const field = await makePicture(payload, media, 'field', 'Example Regional from the air')
+  const terminal = await makePicture(payload, media, 'terminal', 'The example terminal')
+  const ramp = await makePicture(payload, media, 'ramp', 'Terminal ramp map')
+  const scenery = await makePicture(payload, media, 'scenery', 'Example scenery')
+
+  await payload.update({
+    collection: 'airports',
+    id: airports.KXAA.id,
+    data: {
+      artcc: 'ZID',
+      showToPilots: true,
+      editors: [NAMED_EDITOR_CID],
+      city: 'Exampleton',
+      description: 'A made-up regional airport with one long runway, a terminal and a quiet ramp.',
+      history: {
+        root: richTextNode('root', [
+          richTextNode('heading', [words('A made-up beginning')], { tag: 'h2' }),
+          richTextNode('paragraph', [
+            words('Example Regional opened with '),
+            words('one grass runway', BOLD),
+            words('. Its whole story is in '),
+            richTextNode('link', [words('the example archive')], {
+              id: '5eed00000000000000000003',
+              version: 3,
+              fields: {
+                linkType: 'custom',
+                newTab: false,
+                url: 'https://example.com/example-regional/history',
+              },
+            }),
+            words(', and its lake is on '),
+            pageLink('5eed00000000000000000005', pages.published, 'a page of its own'),
+            words('.'),
+          ]),
+          richTextNode(
+            'list',
+            [
+              richTextNode('listitem', [words('The runway was paved.')], { value: 1 }),
+              richTextNode('listitem', [words('The terminal opened.')], { value: 2 }),
+            ],
+            { listType: 'bullet', start: 1, tag: 'ul' },
+          ),
+        ]),
+      },
+      images: [
+        { image: field, caption: 'The field, looking north.', credit: 'Example Photographer' },
+        { image: terminal, caption: 'The terminal at dusk.', credit: 'Another Photographer' },
+      ],
+      parking: [
+        {
+          name: 'Example Terminal',
+          for: ['airline'],
+          rows: [
+            {
+              who: 'Example Air and Example Express',
+              where: 'Gates A1 to A6',
+              airlines: ['EXA', 'EXB'],
+            },
+            { who: 'Example Commuter', where: 'Gates B1 to B4', airlines: ['EXC'] },
+          ],
+          notes: 'Push back onto the ramp, not the taxiway.',
+          image: ramp,
+        },
+        {
+          name: 'North Ramp',
+          for: ['general-aviation', 'business'],
+          rows: [{ who: 'Visiting light aircraft', where: 'Tie-downs along the fence' }],
+          notes: 'Park nose out.',
+          image: ramp,
+        },
+      ],
+      scenery: [
+        {
+          simulators: [simulators['msfs-2024'].id, simulators['x-plane-12'].id],
+          title: 'Example Regional Deluxe',
+          url: 'https://example.com/scenery/deluxe',
+          type: 'payware',
+          by: 'developer',
+          developer: 'Example Scenery Studio',
+          image: scenery,
+          credit: 'Example Scenery Studio',
+        },
+        {
+          simulators: [simulators['msfs-2020'].id],
+          title: 'Example Regional Basic',
+          url: 'https://example.com/scenery/basic',
+          type: 'freeware',
+          by: 'none',
+        },
+      ],
+    },
+    depth: 0,
+    overrideAccess: true,
+    // The change of center is the seed's, not an edit by hand.
+    context: { [ADAPTATION_UPLOAD]: true },
+  })
+  return media
+}
+
+// ---------------------------------------------------------------------------------------------
+// Books and their pages
+
+const bookPageLink = (id: string, page: Made, text: string) =>
+  richTextNode('link', [words(text)], {
+    id,
+    version: 3,
+    fields: {
+      linkType: 'internal',
+      newTab: false,
+      doc: { relationTo: 'book-pages', value: page.id },
+    },
+  })
+
+/**
+ * Five books. The manual, for everyone, names an editor; its pages go three levels deep, the deepest
+ * linking to an airport's page and one at the top level linking to the deepest. Two of its pages
+ * have one slug under different parents, so moving the nested one to the top level is refused. It
+ * was published once and has changed since. The guide was published twice, and hasn't. The rules, a
+ * policy for staff only, are a second address for the manual to collide with, and have one page;
+ * they and the empty book, which has none, were never published. The last was, then withdrawn.
+ */
+async function seedBooks(
+  payload: Payload,
+  airportPages: MadeIn,
+  publisher: Made,
+): Promise<{ books: MadeIn; 'book-pages': MadeIn; 'book-revisions': MadeIn }> {
+  const books: MadeIn = {}
+  const pages: MadeIn = {}
+  const revisions: MadeIn = {}
+  const manual = await make(payload, books, 'books', 'manual', {
+    title: 'Example Field Manual',
+    category: 'handbook',
+    path: '/reference/example-field-manual',
+    audience: 'everyone',
+    summary: 'A made-up manual for a field that isn’t there.',
+    editors: [BOOK_EDITOR_CID],
+  })
+  const rules = await make(payload, books, 'books', 'rules', {
+    title: 'Made-up Quiet Hours',
+    category: 'policy',
+    path: '/rules/quiet-hours',
+    audience: 'staff',
+    summary: 'When the example field keeps quiet.',
+  })
+  const guide = await make(payload, books, 'books', 'guide', {
+    title: 'Example Headset Guide',
+    category: 'guide',
+    path: '/guides/example-headset',
+    audience: 'everyone',
+  })
+  await make(payload, books, 'books', 'empty', {
+    title: 'Made-up Visitor Desk',
+    category: 'staff-handbook',
+    path: '/staff/visitor-desk',
+    audience: 'staff',
+  })
+  const withdrawn = await make(payload, books, 'books', 'withdrawn', {
+    title: 'Old Example Manual',
+    category: 'handbook',
+    path: '/reference/old-example-manual',
+    audience: 'everyone',
+  })
+
+  const page = (key: string, data: object) => make(payload, pages, 'book-pages', key, data)
+  const top = await page('level 1', {
+    book: manual,
+    title: 'Working the example tower',
+    order: 1,
+    summary: 'What a made-up shift is like.',
+  })
+  const middle = await page('level 2', {
+    book: manual,
+    parent: top,
+    title: 'Handing over',
+    order: 1,
+  })
+  await page('level 3', {
+    book: manual,
+    parent: middle,
+    title: 'The handover list',
+    order: 1,
+    body: {
+      root: richTextNode('root', [
+        richTextNode('paragraph', [
+          words('Say who is '),
+          pageLink('5eed00000000000000000006', airportPages.published, 'coming over the lake'),
+          words('.'),
+        ]),
+      ]),
+    },
+  })
+  await page('same slug, level 2', {
+    book: manual,
+    parent: top,
+    title: 'Who to ask on shift',
+    slug: 'who-to-ask',
+    order: 2,
+  })
+  await page('same slug, level 1', {
+    book: manual,
+    title: 'Who to ask',
+    order: 2,
+    body: {
+      root: richTextNode('root', [
+        richTextNode('paragraph', [
+          words('Before asking, read '),
+          bookPageLink('5eed00000000000000000007', pages['level 3'], 'the handover list'),
+          words('.'),
+        ]),
+      ]),
+    },
+  })
+  await page('in the rules', { book: rules, title: 'When it is quiet', order: 1 })
+  const inGuide = await page('in the guide', { book: guide, title: 'Plugging it in', order: 1 })
+  await page('in the withdrawn', { book: withdrawn, title: 'How it was done', order: 1 })
+
+  /** Publishes a book as the form does, as the books editor. */
+  const publish = async (key: string, sent: { approvedBy?: string; note?: string }) => {
+    const user = await payload.findByID({ collection: 'users', id: publisher.id, depth: 0 })
+    const req = await createLocalReq({ user: { ...user, collection: 'users' } }, payload)
+    const { number } = await inTransaction(req, () => publishBook(req, books[key].id, sent))
+    const { docs } = await payload.find({
+      collection: 'book-revisions',
+      where: { book: { equals: books[key].id }, number: { equals: number } },
+      select: {},
+      depth: 0,
+      overrideAccess: true,
+    })
+    revisions[`${key} ${number}`] = made('book-revisions', docs[0].id)
+  }
+  const change = (collection: 'books' | 'book-pages', id: string, data: object) =>
+    payload.update({ collection, id, data, depth: 0, overrideAccess: true })
+
+  await publish('manual', { approvedBy: 'The made-up tower chief', note: 'The first edition.' })
+  await change('book-pages', middle, { summary: 'Added after the manual was published.' })
+  await publish('guide', { approvedBy: 'The example equipment desk' })
+  await change('book-pages', inGuide, { summary: 'Which end goes where.' })
+  await publish('guide', {
+    note: 'Says which end goes where.\nThe rest reads as it did: this note is only long enough to run over several lines of the list, at any width.',
+  })
+  await publish('withdrawn', { note: 'The only edition.' })
+  await change('books', withdrawn, { withdrawn: true })
+  return { books, 'book-pages': pages, 'book-revisions': revisions }
+}
+
+/** Ends KXAA's history with a link to a book's page, which its named editor can't read. */
+async function linkHistoryToBook(payload: Payload, airport: Made, page: Made): Promise<void> {
+  const { history } = await payload.findByID({
+    collection: 'airports',
+    id: airport.id,
+    depth: 0,
+    overrideAccess: true,
+  })
+  const more = richTextNode('paragraph', [
+    words('How its tower is worked is in '),
+    bookPageLink('5eed00000000000000000008', page, 'the example manual'),
+    words('.'),
+  ])
+  await payload.update({
+    collection: 'airports',
+    id: airport.id,
+    data: {
+      history: {
+        ...history!,
+        root: { ...history!.root, children: [...history!.root.children, more] },
+      },
+    },
+    depth: 0,
+    overrideAccess: true,
+  })
+}
+
+// ---------------------------------------------------------------------------------------------
 
 /**
  * Seeds the database `payload` is connected to. Refuses one that has rows unless `reset`, which
@@ -1095,6 +1753,7 @@ export async function seedCheck(
   const records: SeedMap = {}
   records.users = await seedUsers(payload)
   records.credentials = await seedCredentials(payload)
+  records['optional-courses'] = await seedOptionalCourses(payload, records.credentials)
   const { frameworks, competencies } = await seedFrameworks(payload)
   records.frameworks = frameworks
   records.competencies = competencies
@@ -1103,6 +1762,13 @@ export async function seedCheck(
   await seedGridTasks(payload, records.tasks)
   records['grading-scales'] = await seedGradingScales(payload)
   records.positions = await seedPositions(payload, records.credentials)
+  records.airports = await seedAirports(payload)
+  // Before the courses, whose scenarios pick them.
+  records['atctrainer-scenarios'] = await seedAtctrainerScenarios(
+    payload,
+    records.airports,
+    records.positions,
+  )
   Object.assign(
     records,
     await seedCourses({
@@ -1111,11 +1777,11 @@ export async function seedCheck(
       tasks: records.tasks,
       scales: records['grading-scales'],
       positions: records.positions,
+      atctrainerScenarios: records['atctrainer-scenarios'],
     }),
   )
   await seedGridLessonPlan(payload, records.tasks, records as Courseware)
   await retireDroppedPosition(payload, records.positions)
-  records.airports = await seedAirports(payload)
   records['aircraft-classes'] = await seedAircraftClasses(payload)
   records.adars = await seedRoutes(payload, records.airports, records['aircraft-classes'])
   records['nav-criteria'] = await seedNavCriteria(payload)
@@ -1125,6 +1791,16 @@ export async function seedCheck(
   records.airways = await seedAirways(payload)
   records['departure-procedures'] = await seedDepartureProcedures(payload)
   records['arrival-procedures'] = await seedArrivalProcedures(payload)
+  records.simulators = await seedSimulators(payload)
+  records['airport-pages'] = await seedAirportPages(payload, records.airports)
+  records.media = await seedPilotAirport(
+    payload,
+    records.airports,
+    records.simulators,
+    records['airport-pages'],
+  )
+  Object.assign(records, await seedBooks(payload, records['airport-pages'], records.users.books))
+  await linkHistoryToBook(payload, records.airports.KXAA, records['book-pages']['level 1'])
   return { records, accounts: ACCOUNTS }
 }
 
@@ -1142,7 +1818,7 @@ async function main() {
     console.log('\nAccounts (all with the same password):')
     for (const account of accounts)
       console.log(
-        `  ${account.email}  CID ${account.cid}  ${account.roles.join(', ') || 'course author'}  ${account.password}`,
+        `  ${account.email}  CID ${account.cid}  ${account.roles.join(', ') || 'no role'}  ${account.password}`,
       )
   } catch (error) {
     console.error((error as Error).message)

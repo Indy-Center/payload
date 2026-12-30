@@ -19,6 +19,8 @@ import { Tasks } from './collections/courseware/Tasks'
 import { GradingScales } from './collections/courseware/GradingScales'
 import { Scenarios } from './collections/courseware/Scenarios'
 import { Positions } from './collections/courseware/Positions'
+import { AtctrainerScenarios } from './collections/courseware/AtctrainerScenarios'
+import { OptionalCourses } from './collections/training/OptionalCourses'
 import { PartnerCategories } from './collections/partners/PartnerCategories'
 import { Partners } from './collections/partners/Partners'
 import { Adars } from './collections/routing/Adars'
@@ -31,14 +33,22 @@ import { Cdrs } from './collections/routing/Cdrs'
 import { DepartureProcedures } from './collections/routing/DepartureProcedures'
 import { Fixes } from './collections/routing/Fixes'
 import { NavCriteria } from './collections/routing/NavCriteria'
+import { AirportPages } from './collections/airports/AirportPages'
+import { Simulators } from './collections/airports/Simulators'
+import { BookPages } from './collections/books/BookPages'
+import { BookRevisions } from './collections/books/BookRevisions'
+import { Books } from './collections/books/Books'
 import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
 import { ADAPTATION_UPLOAD_PATH } from './routing/adaptation/form'
 import { adaptationEndpoints } from './routing/adaptation/upload'
+import { atctrainerEndpoints } from './atctrainer/endpoints'
+import { booksEndpoints } from './books/endpoints'
 import { routingEndpoints } from './routing/endpoints'
 import { coursewareEndpoints } from './courseware/endpoints'
 import { IMPORT_FRAMEWORKS_PATH } from './courseware/import/form'
 import { partnersEndpoints } from './partners/endpoints'
+import { pilotsEndpoints } from './pilots/endpoints'
 import { positionsEndpoints } from './positions/endpoints'
 import { jobs } from './positions/jobs'
 import { publicEndpoints } from './public/endpoints'
@@ -91,9 +101,12 @@ export default buildConfig({
     LessonPlans,
     Scenarios,
     Positions,
+    AtctrainerScenarios,
+    OptionalCourses,
     PartnerCategories,
     Partners,
     Airports,
+    AirportPages,
     AircraftClasses,
     Adars,
     Cdrs,
@@ -103,12 +116,19 @@ export default buildConfig({
     Airways,
     DepartureProcedures,
     ArrivalProcedures,
+    Simulators,
+    Books,
+    BookPages,
+    BookRevisions,
   ],
   globals: [TeacherResources, AdaptationData],
   endpoints: [
     ...adaptationEndpoints,
+    ...atctrainerEndpoints,
+    ...booksEndpoints,
     ...coursewareEndpoints,
     ...partnersEndpoints,
+    ...pilotsEndpoints,
     ...positionsEndpoints,
     ...publicEndpoints,
     ...routingEndpoints,

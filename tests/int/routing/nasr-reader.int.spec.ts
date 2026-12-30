@@ -418,6 +418,8 @@ describe('a bundle refused', () => {
     ['FIX_BASE.csv', 'LAT_DECIMAL'],
     ['NAV_BASE.csv', 'NAV_STATUS'],
     ['APT_BASE.csv', 'ICAO_ID'],
+    ['APT_BASE.csv', 'SITE_TYPE_CODE'],
+    ['APT_BASE.csv', 'FACILITY_USE_CODE'],
     ['ARB_SEG.csv', 'POINT_SEQ'],
     ['AWY_SEG_ALT.csv', 'FROM_POINT'],
     ['DP_BASE.csv', 'GRAPHICAL_DP_TYPE'],

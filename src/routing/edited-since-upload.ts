@@ -1,4 +1,11 @@
-import type { PayloadRequest, Where } from 'payload'
+import {
+  APIError,
+  type CheckboxField,
+  type CollectionBeforeDeleteHook,
+  type DataFromCollectionSlug,
+  type PayloadRequest,
+  type Where,
+} from 'payload'
 
 /**
  * Routes, airports and aircraft classes remember when someone edited a record an upload filled in
@@ -34,6 +41,15 @@ const comparable = (value: unknown): unknown => {
 export const sameValue = (a: unknown, b: unknown): boolean =>
   JSON.stringify(comparable(a)) === JSON.stringify(comparable(b))
 
+/** The mark itself, on each record an upload fills in. */
+export const editedSinceUploadField: CheckboxField = {
+  name: 'editedSinceUpload',
+  label: 'Edited since upload',
+  type: 'checkbox',
+  defaultValue: false,
+  admin: { readOnly: true },
+}
+
 type Args = {
   data: Record<string, unknown>
   originalDoc?: Record<string, unknown>
@@ -67,6 +83,30 @@ export const routesUsing = async (req: PayloadRequest, where: Where): Promise<nu
   return new Set(found.docs.map((route) => route.id)).size
 }
 
-/** The refusal for deleting an airport or class that routes use. */
-export const usedMessage = (code: string, count: number) =>
+const usedMessage = (code: string, count: number) =>
   `${code} is used by ${count} ${count === 1 ? 'route' : 'routes'}. Remove it from them first.`
+
+/** Refuses to delete an airport or class that routes use, naming it by `codeOf`. */
+export const refuseDeleteWhileUsed =
+  <Slug extends 'airports' | 'aircraft-classes'>(
+    collection: Slug,
+    codeOf: (doc: DataFromCollectionSlug<Slug>) => string,
+    where: (id: number | string) => Where,
+  ): CollectionBeforeDeleteHook =>
+  async ({ id, req }) => {
+    const doc = await req.payload.findByID({
+      collection,
+      id,
+      depth: 0,
+      req,
+      overrideAccess: true,
+    })
+    const used = await routesUsing(req, where(id))
+    if (used > 0)
+      throw new APIError(
+        usedMessage(codeOf(doc as DataFromCollectionSlug<Slug>), used),
+        400,
+        undefined,
+        true,
+      )
+  }

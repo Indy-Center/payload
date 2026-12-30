@@ -7,10 +7,10 @@ import { NotTheSheet, parseSheets, type Sheets } from './sheets'
 import { dryRunStore, requestStore } from './store'
 
 /**
- * The admin's import page (ticket 14): the Training Admin uploads the sheet's six tabs, saved as
- * CSV, and names the USA and GCAP editions. "Check" runs the import without writing; "Import" runs
- * it as the signed-in person, through the collections' own rules. The files are read in memory and
- * never stored.
+ * The admin's import page: the Training Admin uploads the sheet's six tabs, saved as CSV, and
+ * names the USA and GCAP editions. "Check" runs the import without writing; "Import" runs it as the
+ * signed-in person, through the collections' own rules. The files are read in memory and never
+ * stored.
  */
 
 export type ImportOutcome = {

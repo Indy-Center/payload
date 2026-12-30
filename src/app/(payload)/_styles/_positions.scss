@@ -1,5 +1,6 @@
 // "Sync from vNAS" above the Positions list (src/components/admin/positions/SyncPositionsButton.tsx)
-// and what the last sync reported. Theme-neutral: Payload's own error colour flips for dark.
+// and the ATCTrainer scenarios (src/components/admin/atctrainer/SyncScenariosButton.tsx), and what
+// the last sync reported. Theme-neutral: Payload's own error colour flips for dark.
 
 .positions-sync {
   display: flex;

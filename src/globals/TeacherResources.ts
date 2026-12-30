@@ -1,20 +1,7 @@
-import type { GlobalConfig, TextFieldSingleValidation } from 'payload'
+import type { GlobalConfig } from 'payload'
+import { httpsAddress } from '@/courseware/https-link'
 import { trainingAdministratorsOnly } from '@/training/access'
 import { TEACHER_RESOURCE_ICONS } from '@/training/icons'
-
-/**
- * A link training-tools puts in an `href`. Only `https`, which training-tools checks again: the
- * pages it links to are other sites, and nothing else, such as `javascript:`, may run in a
- * teacher's browser.
- */
-const httpsAddress: TextFieldSingleValidation = (value) => {
-  try {
-    if (new URL(value ?? '').protocol === 'https:') return true
-  } catch {
-    // Not an address at all
-  }
-  return 'Enter a web address starting with https://.'
-}
 
 /**
  * The links every teacher sees on training-tools' `/teach` (training-app decision 0036). Only the

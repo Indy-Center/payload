@@ -2,6 +2,8 @@
  * Reading ZID's positions from vNAS Data Admin. Public, no key; about 1 MB, with no caching
  * headers, so the CMS reads it once a day and when a CMS admin syncs, and no other app calls it.
  */
+import { hasText } from '@/has-text'
+
 export const VNAS_ZID_URL = 'https://data-api.vnas.vatsim.net/api/artccs/ZID'
 
 /** One position as the CMS copies it from vNAS. */
@@ -34,10 +36,14 @@ export class VnasUnusable extends Error {
 }
 
 /** Fetches ZID's positions, or throws `VnasUnusable`. */
-export async function fetchZidPositions(): Promise<VnasPosition[]> {
+export const fetchZidPositions = async (): Promise<VnasPosition[]> =>
+  readPositions(await fetchVnas(VNAS_ZID_URL))
+
+/** The JSON at one of vNAS's public addresses, given 30 seconds, or `VnasUnusable`. */
+export async function fetchVnas(url: string): Promise<unknown> {
   let response: Response
   try {
-    response = await fetch(VNAS_ZID_URL, {
+    response = await fetch(url, {
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(30_000),
     })
@@ -45,22 +51,16 @@ export async function fetchZidPositions(): Promise<VnasPosition[]> {
     throw new VnasUnusable(`vNAS could not be reached: ${(error as Error).message}`)
   }
   if (!response.ok) throw new VnasUnusable(`vNAS answered ${response.status}.`)
-  let body: unknown
   try {
-    body = await response.json()
+    return await response.json()
   } catch {
     throw new VnasUnusable('vNAS answered with something that is not JSON.')
   }
-  return readPositions(body)
 }
 
 type Json = Record<string, unknown>
-const isObject = (value: unknown): value is Json =>
+export const isObject = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-/** A string with something in it besides spaces: every copied field must be one. */
-const hasText = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim() !== ''
-
 /** Some radio names carry doubled or trailing spaces ("Cincinnati  Tower"). */
 const tidy = (value: string) => value.trim().replace(/\s+/g, ' ')
 

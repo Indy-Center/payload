@@ -43,12 +43,15 @@ export async function cdrsDocument(req: PayloadRequest): Promise<PublicCdrs> {
 
   const data = await req.payload.findGlobal({
     slug: 'adaptation-data',
+    // Past access, for the public read (payload 0005) and the guarded one (payload 0006).
+    overrideAccess: true,
     depth: 0,
     select: { cdrs: { uploadedAt: true } },
     req,
   })
   const { docs } = await req.payload.find({
     collection: 'cdrs',
+    overrideAccess: true,
     where: { and },
     pagination: false,
     sort: 'code',

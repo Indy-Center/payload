@@ -1,7 +1,10 @@
-import { APIError } from 'payload'
 import type { CollectionConfig } from 'payload'
 import { routingAccess } from '@/routing/access'
-import { markEdited, routesUsing, usedMessage } from '@/routing/edited-since-upload'
+import {
+  editedSinceUploadField,
+  markEdited,
+  refuseDeleteWhileUsed,
+} from '@/routing/edited-since-upload'
 import {
   carriersProblem,
   codeProblem,
@@ -29,17 +32,11 @@ export const AircraftClasses: CollectionConfig = {
         markEdited({ data, originalDoc, operation, context, counts: ['types', 'carriers'] }),
     ],
     beforeDelete: [
-      async ({ id, req }) => {
-        const found = await req.payload.findByID({
-          collection: 'aircraft-classes',
-          id,
-          depth: 0,
-          req,
-          overrideAccess: true,
-        })
-        const used = await routesUsing(req, { aircraftClasses: { equals: id } })
-        if (used > 0) throw new APIError(usedMessage(found.code, used), 400, undefined, true)
-      },
+      refuseDeleteWhileUsed(
+        'aircraft-classes',
+        (found) => found.code,
+        (id) => ({ aircraftClasses: { equals: id } }),
+      ),
     ],
   },
   fields: [
@@ -59,7 +56,8 @@ export const AircraftClasses: CollectionConfig = {
       admin: { description: 'A plain name, such as Jets.' },
     },
     {
-      // One text array in a single column: NATP has 1,853 types, too many for a row each.
+      // A list of values, each stored as its own row: NATP has 1,853 types, too many to edit as
+      // an array's rows.
       name: 'types',
       type: 'text',
       hasMany: true,
@@ -80,12 +78,6 @@ export const AircraftClasses: CollectionConfig = {
           'Three-letter airline codes, such as DAL. A flight fits the class by its type or by its carrier.',
       },
     },
-    {
-      name: 'editedSinceUpload',
-      label: 'Edited since upload',
-      type: 'checkbox',
-      defaultValue: false,
-      admin: { readOnly: true },
-    },
+    editedSinceUploadField,
   ],
 }

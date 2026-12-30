@@ -1,4 +1,6 @@
 import type { CollectionConfig } from 'payload'
+import { AIRPORTS_EDITOR } from '@/airports/access'
+import { BOOKS_EDITOR } from '@/books/access'
 import { CMS_ADMIN } from '@/cms-admin'
 import { ROLES, trainingAdministratorsField, userAccess } from '@/courseware/access'
 import { PARTNERS_EDITOR } from '@/partners/access'
@@ -24,13 +26,24 @@ export const Users: CollectionConfig = {
       type: 'text',
       index: true,
       access: { create: trainingAdministratorsField, update: trainingAdministratorsField },
-      admin: { className: 'cid', description: 'Matches course authors named on a course.' },
+      admin: {
+        className: 'cid',
+        description:
+          'Matches course authors named on a course, and editors named on an airport or a book.',
+      },
     },
     {
       name: 'roles',
       type: 'select',
       hasMany: true,
-      options: [CMS_ADMIN, ...ROLES, PARTNERS_EDITOR, ROUTING_EDITOR].map((role) => ({
+      options: [
+        CMS_ADMIN,
+        ...ROLES,
+        PARTNERS_EDITOR,
+        ROUTING_EDITOR,
+        AIRPORTS_EDITOR,
+        BOOKS_EDITOR,
+      ].map((role) => ({
         label: role,
         value: role,
       })),
@@ -38,7 +51,7 @@ export const Users: CollectionConfig = {
       access: { create: trainingAdministratorsField, update: trainingAdministratorsField },
       admin: {
         description:
-          'cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports.',
+          'cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports; airports:editor edits simulators and what airports tell pilots; books:editor makes books, names their editors and publishes them.',
       },
     },
   ],

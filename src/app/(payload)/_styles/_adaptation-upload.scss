@@ -9,6 +9,14 @@
   &__current {
     max-width: 48rem;
     margin-block-end: var(--base);
+    // Words and file names stay whole: on a phone the table scrolls inside its section.
+    overflow-wrap: normal;
+    overflow-x: auto;
+
+    time,
+    td:nth-child(3) {
+      white-space: nowrap;
+    }
 
     h2 {
       margin: 0 0 calc(var(--base) * 0.5);

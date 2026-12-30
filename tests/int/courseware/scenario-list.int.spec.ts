@@ -60,6 +60,7 @@ const scenario = (name: string, data: Partial<ScenarioRow> = {}): ScenarioRow =>
   studentPosition: 'XYZ_GND',
   description: `About ${name}`,
   retired: false,
+  mark: null,
   ...data,
 })
 
@@ -146,6 +147,22 @@ describe('the Scenarios tab', () => {
     ])
     const cells = [...group('Retired').querySelectorAll('tbody td')].map((td) => td.textContent)
     expect(cells).toEqual(['KXYZ_TWR_OLD', 'XYZ_GND', 'About KXYZ_TWR_OLD'])
+  })
+
+  it('marks a scenario beside its name, outside the link that opens it', () => {
+    show({
+      ...tab,
+      offeredByNone: [
+        scenario('One', { mark: 'Not linked' }),
+        scenario('Two', { mark: 'Removed from ATCTrainer' }),
+        scenario('Three'),
+      ],
+    })
+
+    const label = 'Offered by no lesson plan'
+    expect(namesIn(label)).toEqual(['One Not linked', 'Two Removed from ATCTrainer', 'Three'])
+    const links = [...group(label).querySelectorAll('tbody button')]
+    expect(links.map((link) => link.textContent)).toEqual(['One', 'Two', 'Three'])
   })
 
   it('lists every scenario under offered by none, and no edition line, for a course with no editions', () => {

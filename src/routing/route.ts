@@ -2,6 +2,8 @@
  * The rules for a route (routing decisions 0001, 0005, 0006 and 0007). The messages are what an
  * editor reads when a save is refused.
  */
+import { hasText } from '@/has-text'
+
 export const ROUTE_STRING_PATTERN = /^[A-Z0-9./+]{1,97}$/
 export const MAX_ALTITUDE = 99900
 
@@ -50,8 +52,6 @@ export function navRequirementsProblem(
 }
 
 export type EventParts = { name?: string | null; start?: string | null; end?: string | null }
-
-const hasText = (value: unknown) => typeof value === 'string' && value.trim() !== ''
 
 /** True when any part of the event is filled: the route is an event route, or meant to be. */
 export const hasEventPart = (event: EventParts | null | undefined): boolean =>

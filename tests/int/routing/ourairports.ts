@@ -11,6 +11,7 @@ export type MadeUpRow = {
   type?: string
   name?: string
   region?: string
+  city?: string
   icao?: string
   iata?: string
   gps?: string
@@ -32,7 +33,7 @@ export function listOf(rows: MadeUpRow[]): string {
       'NA',
       (row.region ?? '').slice(0, 2),
       row.region ?? '',
-      '',
+      quoted(row.city ?? ''),
       'no',
       row.icao ?? '',
       row.iata ?? '',

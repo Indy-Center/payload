@@ -1,5 +1,6 @@
 import { ValidationError, type PayloadRequest } from 'payload'
 import type { Adar } from '@/payload-types'
+import { airportsByIdentifier } from '@/routing/airport'
 import { ADAPTATION_UPLOAD, sameValue } from '@/routing/edited-since-upload'
 import {
   NO_ROUTES_MESSAGE,
@@ -20,13 +21,14 @@ import type { RecordReport } from './form'
  * `editedSinceUpload` false.
  */
 
+/** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
 export const context = { [ADAPTATION_UPLOAD]: true }
 
 export type Identifiers = Map<string, string>
 
 /** An airport identifier as a new airport's one identifier: ICAO when it looks like one. */
 const ICAO_SHAPE = /^[KCP][A-Z]{3}$/
-const identifierField = (id: string) => (ICAO_SHAPE.test(id) ? { icao: id } : { faa: id })
+export const identifierField = (id: string) => (ICAO_SHAPE.test(id) ? { icao: id } : { faa: id })
 
 /** The ids a relationship holds, sorted, so two can be compared whatever their order. */
 export const ids = (list: readonly unknown[] | null | undefined): string[] =>
@@ -93,11 +95,9 @@ export async function airportsNamed(
     select: { icao: true, faa: true },
     ...as,
   })
-  const airports: Identifiers = new Map()
-  for (const doc of stored.docs) {
-    if (doc.faa) airports.set(doc.faa, doc.id)
-    if (doc.icao) airports.set(doc.icao, doc.id)
-  }
+  const airports: Identifiers = new Map(
+    [...airportsByIdentifier(stored.docs)].map(([code, doc]) => [code, doc.id]),
+  )
 
   const created: string[] = []
   for (const code of codes) {

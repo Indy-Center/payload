@@ -1,19 +1,10 @@
 import { ValidationError, type CollectionConfig } from 'payload'
 import { array, text, textarea } from 'payload/shared'
-import { partnersAccess } from '@/partners/access'
+import { hiddenFromReaders, partnerAccess } from '@/partners/access'
 import { bannerRule, galleryRule, imageFilter, logoFilter, logoRule } from '@/partners/images'
 import { SOCIAL_PLATFORMS, urlField } from '@/partners/links'
 import { withPublishingRule } from '@/partners/publishing'
-
-/** "Example Tools & Co." becomes "example-tools-co"; "Café" becomes "cafe". */
-const slugify = (text: string) =>
-  text
-    .normalize('NFKD')
-    // The accents NFKD split off their letters
-    .replace(/\p{Mn}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+import { slugify } from '@/slugify'
 
 /**
  * Someone Indy Center works with, shown on the community site's partners page once published.
@@ -26,8 +17,9 @@ export const Partners: CollectionConfig = {
     useAsTitle: 'name',
     defaultColumns: ['name', 'category', 'status', 'order'],
     group: 'Partners',
+    hidden: hiddenFromReaders,
   },
-  access: partnersAccess,
+  access: partnerAccess,
   fields: [
     { name: 'name', type: 'text', required: true },
     {
