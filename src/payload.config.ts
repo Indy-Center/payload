@@ -36,12 +36,14 @@ import { NavCriteria } from './collections/routing/NavCriteria'
 import { AirportPages } from './collections/airports/AirportPages'
 import { Simulators } from './collections/airports/Simulators'
 import { BookPages } from './collections/books/BookPages'
+import { BookRevisions } from './collections/books/BookRevisions'
 import { Books } from './collections/books/Books'
 import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
 import { ADAPTATION_UPLOAD_PATH } from './routing/adaptation/form'
 import { adaptationEndpoints } from './routing/adaptation/upload'
 import { atctrainerEndpoints } from './atctrainer/endpoints'
+import { booksEndpoints } from './books/endpoints'
 import { routingEndpoints } from './routing/endpoints'
 import { coursewareEndpoints } from './courseware/endpoints'
 import { IMPORT_FRAMEWORKS_PATH } from './courseware/import/form'
@@ -116,11 +118,13 @@ export default buildConfig({
     Simulators,
     Books,
     BookPages,
+    BookRevisions,
   ],
   globals: [TeacherResources, AdaptationData],
   endpoints: [
     ...adaptationEndpoints,
     ...atctrainerEndpoints,
+    ...booksEndpoints,
     ...coursewareEndpoints,
     ...partnersEndpoints,
     ...positionsEndpoints,

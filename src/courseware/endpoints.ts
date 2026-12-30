@@ -64,8 +64,8 @@ const queryText = (req: PayloadRequest, name: string) => {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
-/** The request's JSON body, or `{}` when it has none or it isn't JSON: the action then refuses. */
-async function jsonBody(req: PayloadRequest): Promise<Record<string, unknown>> {
+/** The request's JSON body, or `{}` when it has none or it isn't JSON. */
+export async function jsonBody(req: PayloadRequest): Promise<Record<string, unknown>> {
   try {
     return ((await req.json?.()) ?? {}) as Record<string, unknown>
   } catch {
@@ -103,7 +103,11 @@ async function answer(
 }
 
 /** `answer`, for an action on the record the route's `:id` names, in one transaction. */
-const act = (req: PayloadRequest, status: number, action: (id: string) => Promise<unknown>) =>
+export const act = (
+  req: PayloadRequest,
+  status: number,
+  action: (id: string) => Promise<unknown>,
+) =>
   answer(req, status, () =>
     inTransaction(req, () => action((req.routeParams as { id: string }).id)),
   )

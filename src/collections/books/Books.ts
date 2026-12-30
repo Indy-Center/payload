@@ -2,12 +2,13 @@ import type { CollectionConfig } from 'payload'
 import { bookAccess } from '@/books/access'
 import { bookAddress } from '@/books/address'
 import { pagesFollowBook, refuseDeleteWithPages } from '@/books/pages'
+import { refuseDeletePublished } from '@/books/publishing'
 import { cidsOnly } from '@/named-editors'
 import { slugField, summaryField } from '@/page-collections/definition'
 
 /**
  * A handbook, a policy or a guide (payload decision 0008): a title and an address for pages that
- * are published together. Nothing here is served.
+ * are published together, as a revision (`BookRevisions.ts`). Nothing here is served.
  */
 export const Books: CollectionConfig = {
   slug: 'books',
@@ -19,7 +20,8 @@ export const Books: CollectionConfig = {
   },
   access: bookAccess,
   hooks: {
-    beforeDelete: [refuseDeleteWithPages],
+    // Published first: for such a book, deleting its pages wouldn't help.
+    beforeDelete: [refuseDeletePublished, refuseDeleteWithPages],
     afterChange: [pagesFollowBook],
   },
   fields: [

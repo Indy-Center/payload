@@ -62,6 +62,7 @@ import * as migration_20261230_043858_scenario_event_flight_plan from './2026123
 import * as migration_20261230_060539_airport_pages from './20261230_060539_airport_pages';
 import * as migration_20261230_104037_books from './20261230_104037_books';
 import * as migration_20261230_110848_book_pages from './20261230_110848_book_pages';
+import * as migration_20261230_140222_book_revisions from './20261230_140222_book_revisions';
 
 export const migrations = [
   {
@@ -382,6 +383,11 @@ export const migrations = [
   {
     up: migration_20261230_110848_book_pages.up,
     down: migration_20261230_110848_book_pages.down,
-    name: '20261230_110848_book_pages'
+    name: '20261230_110848_book_pages',
+  },
+  {
+    up: migration_20261230_140222_book_revisions.up,
+    down: migration_20261230_140222_book_revisions.down,
+    name: '20261230_140222_book_revisions'
   },
 ];

@@ -99,6 +99,7 @@ export interface Config {
     simulators: Simulator;
     books: Book;
     'book-pages': BookPage;
+    'book-revisions': BookRevision;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -143,6 +144,7 @@ export interface Config {
     simulators: SimulatorsSelect<false> | SimulatorsSelect<true>;
     books: BooksSelect<false> | BooksSelect<true>;
     'book-pages': BookPagesSelect<false> | BookPagesSelect<true>;
+    'book-revisions': BookRevisionsSelect<false> | BookRevisionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -1694,6 +1696,30 @@ export interface BookPage {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "book-revisions".
+ */
+export interface BookRevision {
+  id: string;
+  book: string | Book;
+  number: number;
+  publishedAt: string;
+  publishedBy?: (string | null) | User;
+  approvedBy?: string | null;
+  note?: string | null;
+  document:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1944,6 +1970,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'book-pages';
         value: string | BookPage;
+      } | null)
+    | ({
+        relationTo: 'book-revisions';
+        value: string | BookRevision;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -2884,6 +2914,21 @@ export interface BookPagesSelect<T extends boolean = true> {
   body?: T;
   order?: T;
   path?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "book-revisions_select".
+ */
+export interface BookRevisionsSelect<T extends boolean = true> {
+  book?: T;
+  number?: T;
+  publishedAt?: T;
+  publishedBy?: T;
+  approvedBy?: T;
+  note?: T;
+  document?: T;
   updatedAt?: T;
   createdAt?: T;
 }

@@ -91,10 +91,11 @@ export const setPath: FieldHook<BookPage> = async ({ data, req }) => {
 }
 
 /**
- * Makes the changes to a book's pages wait for each other, until the request's transaction ends.
- * Two at once could otherwise put two pages under each other, or miss each other's paths.
+ * Makes the changes to a book's pages, and its publications, wait for each other, until the
+ * request's transaction ends. Two at once could otherwise put two pages under each other, miss each
+ * other's paths, or publish half of a change.
  */
-async function lockBook(req: PayloadRequest, book: string | null) {
+export async function lockBook(req: PayloadRequest, book: string | null) {
   if (!book) return
   const { db, table } = await databaseOf(req, 'books')
   await db.execute(
