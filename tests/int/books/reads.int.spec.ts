@@ -154,11 +154,12 @@ describe('every library read of books', () => {
 
 describe('GET /api/library/books', () => {
   it('lists the served books by category then title', async () => {
-    await makePublished('Guide', { category: 'guide' })
-    await makePublished('Staff handbook', { category: 'staff-handbook' })
+    // Published out of order: neither the list's order nor its reverse.
     await makePublished('Handbook', { category: 'handbook' })
-    await makePublished('Policy B', { category: 'policy' })
     await makePublished('Policy A', { category: 'policy' })
+    await makePublished('Guide', { category: 'guide' })
+    await makePublished('Policy B', { category: 'policy' })
+    await makePublished('Staff handbook', { category: 'staff-handbook' })
     const { book } = await makePublished('Withdrawn')
     await saveBook(book.id, { withdrawn: true })
     await makePage(await makeBook('Never published'), 'Opening')
@@ -191,9 +192,9 @@ describe('GET /api/library/books', () => {
   })
 
   it('narrows to a category, an audience or both', async () => {
-    await makePublished('Open guide', { audience: 'everyone' })
     await makePublished('Closed guide')
     await makePublished('Open policy', { category: 'policy', audience: 'everyone' })
+    await makePublished('Open guide', { audience: 'everyone' })
 
     expect(await titles('?category=guide')).toEqual(['Closed guide', 'Open guide'])
     expect(await titles('?audience=everyone')).toEqual(['Open policy', 'Open guide'])
