@@ -346,7 +346,7 @@ describe('GET /api/pilots/airports/:faa', () => {
   it('lists its published pages by order then title, as readers have them', async () => {
     const airport = await makeAirport(payload, { faa: 'XX1' })
     const other = await makeAirport(payload, { faa: 'XX2' })
-    await makePage(payload, airport, { title: 'Last', order: 2 })
+    await makePage(payload, airport, { title: 'Aardvark', order: 2 })
     await makePage(payload, airport, { title: 'Beta', order: 1 })
     const changed = await makePage(payload, airport, { title: 'Alpha', order: 1 })
     await draftPage(payload, changed.id, { title: 'Zulu', slug: 'zulu', order: 9 })
@@ -356,7 +356,7 @@ describe('GET /api/pilots/airports/:faa', () => {
     expect((await one('XX1')).pages).toEqual([
       { title: 'Alpha', slug: 'alpha', summary: '', path: '/pilots/xx1/alpha' },
       { title: 'Beta', slug: 'beta', summary: '', path: '/pilots/xx1/beta' },
-      { title: 'Last', slug: 'last', summary: '', path: '/pilots/xx1/last' },
+      { title: 'Aardvark', slug: 'aardvark', summary: '', path: '/pilots/xx1/aardvark' },
     ])
   })
 })
