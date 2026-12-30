@@ -59,19 +59,20 @@ describe('GET /api/routing/v1/scenarios', () => {
   })
 
   it('serves every scenario by name, removed ones included, counting the aircraft not removed', async () => {
-    await scenario('made-up-2', {
+    // Ids and creation order both differ from the names' order.
+    await scenario('made-up-1', {
       name: 'Invented Departures',
       airportCode: 'CMH',
       minimumRating: 'S1',
       aircraft: [aircraft('a1'), aircraft('a2'), aircraft('a3', { removed: true })],
     })
-    await scenario('made-up-3', { name: 'Invented Enroute', removed: true })
-    await scenario('made-up-1', { name: 'Invented Arrivals', airportCode: 'SDF' })
+    await scenario('made-up-2', { name: 'Invented Enroute', removed: true })
+    await scenario('made-up-3', { name: 'Invented Arrivals', airportCode: 'SDF' })
 
     expect((await listed()).body).toEqual({
       scenarios: [
         {
-          id: 'made-up-1',
+          id: 'made-up-3',
           name: 'Invented Arrivals',
           airport: 'SDF',
           studentPosition: 'vnas-XYZ_GND',
@@ -80,7 +81,7 @@ describe('GET /api/routing/v1/scenarios', () => {
           aircraftCount: 0,
         },
         {
-          id: 'made-up-2',
+          id: 'made-up-1',
           name: 'Invented Departures',
           airport: 'CMH',
           studentPosition: 'vnas-XYZ_GND',
@@ -89,7 +90,7 @@ describe('GET /api/routing/v1/scenarios', () => {
           aircraftCount: 2,
         },
         {
-          id: 'made-up-3',
+          id: 'made-up-2',
           name: 'Invented Enroute',
           airport: null,
           studentPosition: 'vnas-XYZ_GND',
