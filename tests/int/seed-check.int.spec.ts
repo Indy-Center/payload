@@ -22,6 +22,7 @@ describe('the browser-check seed', () => {
       'author@example.test',
       'routing@example.test',
       'airports@example.test',
+      'named-editor@example.test',
     ])
 
     const { user } = await payload.login({
@@ -142,6 +143,38 @@ describe('the browser-check seed', () => {
       ['x-plane-12', false],
       ['x-plane-11', false],
       ['efs-9', true],
+    ])
+
+    // KXAA's named editor, who has no role, reads it alone, with everything pilots are told.
+    const { user: named } = await payload.login({
+      collection: 'users',
+      data: { email: 'named-editor@example.test', password: PASSWORD },
+    })
+    const { docs: theirs } = await payload.find({
+      collection: 'airports',
+      depth: 1,
+      user: named,
+      overrideAccess: false,
+    })
+    expect(theirs.map((airport) => airport.id)).toEqual([records.airports.KXAA.id])
+    const [filled] = theirs
+    // The first bundle's switch-on takes ZID's airports only.
+    expect(filled).toMatchObject({ artcc: 'ZID', showToPilots: true, editedSinceUpload: false })
+    expect(filled.city).toBeTruthy()
+    expect(filled.description).toBeTruthy()
+    expect(JSON.stringify(filled.history)).toContain('"url":"https://')
+    expect(filled.images).toHaveLength(2)
+    for (const { image, caption, credit } of filled.images!) {
+      expect(image).toMatchObject({ mimeType: 'image/svg+xml' })
+      expect(caption && credit).toBeTruthy()
+    }
+    expect(filled.parking!.map((area) => area.rows!.map((row) => row.airlines))).toEqual([
+      [['EXA', 'EXB'], ['EXC']],
+      [[]],
+    ])
+    expect(filled.scenery!.map(({ by, simulators }) => [by, simulators.length])).toEqual([
+      ['developer', 2],
+      ['none', 1],
     ])
 
     // A satellite tower carries its TRACON as its parent facility.
