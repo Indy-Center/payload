@@ -236,6 +236,13 @@ describe.each(places)('a link in %s', (_name, place) => {
   })
 
   it("is saved to a page the saver can't read", async () => {
+    // Books editors read the published ones.
+    if (unread === 'airport-pages')
+      await payload.update({
+        collection: unread,
+        id: linkedPage(),
+        data: { _status: 'draft' },
+      })
     const { docs } = await payload
       .find({ collection: unread, user, overrideAccess: false })
       .catch(() => ({ docs: [] }))

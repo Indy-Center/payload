@@ -1,0 +1,318 @@
+import {
+  createLocalReq,
+  Forbidden,
+  getAccessResults,
+  isEntityHidden,
+  NotFound,
+  type Payload,
+} from 'payload'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { AirportPage, Book, User } from '@/payload-types'
+import { resetDatabase, testPayload } from '../courseware/helpers'
+import { link, paragraph, state } from '../courseware/lexical'
+
+/**
+ * Books editors and the people a book names read published airport pages, to link to one from a
+ * book's page. They change none, and the admin's Airport pages stay with those who edit them.
+ */
+
+let payload: Payload
+let book: Book
+let field: string
+let other: string
+/** Published, and published with a newer draft, on one airport; a draft alone; and one of another airport. */
+let published: string
+let redrafted: string
+let draft: string
+let elsewhere: string
+
+const BOOK_CID = '9000001'
+const AIRPORT_CID = '9000002'
+const BOTH_CID = '9000003'
+
+const accounts = {
+  booksEditor: { roles: ['books:editor'] },
+  namedOnBook: { cid: BOOK_CID },
+  // Holds a CID that no airport lists, as most accounts do.
+  booksEditorWithCid: { roles: ['books:editor'], cid: '9000004' },
+  namedOnAirport: { cid: AIRPORT_CID },
+  namedOnBoth: { cid: BOTH_CID },
+  airportsEditor: { roles: ['airports:editor'] },
+  airportsAndBooks: { roles: ['airports:editor', 'books:editor'] },
+  admin: { roles: ['cms:admin'] },
+  noRole: { cid: '9000005' },
+  noCid: {},
+} satisfies Record<string, Partial<User>>
+type Who = keyof typeof accounts
+
+const account = (who: Who): Promise<User> =>
+  payload.create({
+    collection: 'users',
+    data: {
+      email: `${who.toLowerCase()}@example.com`,
+      password: 'example-password',
+      ...accounts[who],
+    },
+  })
+
+beforeAll(async () => {
+  payload = await testPayload()
+})
+
+beforeEach(async () => {
+  await resetDatabase(payload)
+  const airport = async (faa: string) =>
+    (
+      await payload.create({
+        collection: 'airports',
+        data: { faa, editors: faa === 'XX1' ? [AIRPORT_CID, BOTH_CID] : [] } as never,
+      })
+    ).id
+  field = await airport('XX1')
+  other = await airport('XX2')
+  book = await payload.create({
+    collection: 'books',
+    data: {
+      title: 'Example Manual',
+      category: 'guide',
+      path: '/reference/example-manual',
+      audience: 'staff',
+      editors: [BOOK_CID, BOTH_CID],
+    },
+  })
+  const page = async (title: string, on: string, _status: 'draft' | 'published') =>
+    (
+      await payload.create({
+        collection: 'airport-pages',
+        data: { airport: on, title, _status } as never,
+        draft: _status === 'draft',
+      })
+    ).id
+  const redraft = (id: string, title: string) =>
+    payload.update({ collection: 'airport-pages', id, data: { title }, draft: true })
+  published = await page('Live', field, 'published')
+  redrafted = await page('Live with a draft', field, 'published')
+  await redraft(redrafted, 'Unpublished words')
+  draft = await page('Draft alone', field, 'draft')
+  elsewhere = await page('Live elsewhere', other, 'published')
+  await redraft(elsewhere, 'Unpublished words elsewhere')
+})
+
+const as = (user: User) => ({ user, overrideAccess: false })
+
+const titles = async (user: User, draft?: boolean) =>
+  (await payload.find({ collection: 'airport-pages', draft, sort: 'title', ...as(user) })).docs.map(
+    ({ title }) => title,
+  )
+
+const read = (user: User, id: string, draft?: boolean): Promise<AirportPage> =>
+  payload.findByID({ collection: 'airport-pages', id, draft, ...as(user) })
+
+const linkers: Who[] = ['booksEditor', 'namedOnBook', 'booksEditorWithCid']
+
+describe.each(linkers)('%s', (who) => {
+  let user: User
+  beforeEach(async () => {
+    user = await account(who)
+  })
+
+  it.each([undefined, true])(
+    'reads published pages as published, with draft %s',
+    async (asDraft) => {
+      expect(await titles(user, asDraft)).toEqual(['Live', 'Live elsewhere', 'Live with a draft'])
+      expect((await read(user, published, asDraft)).title).toBe('Live')
+      expect((await read(user, redrafted, asDraft)).title).toBe('Live with a draft')
+      await expect(read(user, draft, asDraft)).rejects.toThrow(NotFound)
+    },
+  )
+
+  it('finds nothing by the words of a draft', async () => {
+    const { totalDocs } = await payload.find({
+      collection: 'airport-pages',
+      draft: true,
+      where: { title: { like: 'Unpublished' } },
+      ...as(user),
+    })
+    expect(totalDocs).toBe(0)
+  })
+
+  it('no longer reads a page once it is unpublished', async () => {
+    await payload.update({
+      collection: 'airport-pages',
+      id: published,
+      data: { _status: 'draft' },
+    })
+    expect(await titles(user, true)).toEqual(['Live elsewhere', 'Live with a draft'])
+    await expect(read(user, published, true)).rejects.toThrow(NotFound)
+  })
+
+  it('reads no versions', async () => {
+    await expect(
+      payload.findVersions({ collection: 'airport-pages', ...as(user) }),
+    ).rejects.toThrow(Forbidden)
+    const { docs } = await payload.findVersions({ collection: 'airport-pages', limit: 1 })
+    await expect(
+      payload.findVersionByID({ collection: 'airport-pages', id: docs[0].id, ...as(user) }),
+    ).rejects.toThrow(Forbidden)
+  })
+
+  it('makes, changes and deletes none', async () => {
+    for (const asDraft of [false, true]) {
+      await expect(
+        payload.create({
+          collection: 'airport-pages',
+          data: { airport: field, title: 'New' } as never,
+          draft: asDraft,
+          ...as(user),
+        }),
+      ).rejects.toThrow(Forbidden)
+      await expect(
+        payload.update({
+          collection: 'airport-pages',
+          id: published,
+          data: { title: 'Renamed' },
+          draft: asDraft,
+          ...as(user),
+        }),
+      ).rejects.toThrow(Forbidden)
+    }
+    await expect(
+      payload.delete({ collection: 'airport-pages', id: published, ...as(user) }),
+    ).rejects.toThrow(Forbidden)
+  })
+
+  it('reads no airport', async () => {
+    await expect(payload.find({ collection: 'airports', ...as(user) })).rejects.toThrow(Forbidden)
+    expect((await read(user, published)).airport).toBe(field)
+  })
+
+  it("is given a linked page's title when it is published, and its id alone when not", async () => {
+    const linkTo = (value: string) =>
+      state([
+        paragraph([
+          link(
+            'made-up-link',
+            { linkType: 'internal', newTab: false, doc: { relationTo: 'airport-pages', value } },
+            'Made-up words',
+          ),
+        ]),
+      ])
+    const linked = async (id: string) => {
+      const page = await payload.findByID({ collection: 'book-pages', id, depth: 1, ...as(user) })
+      const [words] = (page.body?.root.children[0] as unknown as { children: unknown[] }).children
+      return (words as { fields: { doc: { value: unknown } } }).fields.doc.value
+    }
+    const { id } = await payload.create({
+      collection: 'book-pages',
+      data: { book: book.id, title: 'Linking page', order: 0, body: linkTo(redrafted) } as never,
+      ...as(user),
+    })
+    expect(await linked(id)).toMatchObject({ id: redrafted, title: 'Live with a draft' })
+
+    await payload.update({
+      collection: 'book-pages',
+      id,
+      data: { body: linkTo(draft) } as never,
+      ...as(user),
+    })
+    expect(await linked(id)).toBe(draft)
+  })
+})
+
+describe('someone named on a book and on an airport', () => {
+  let user: User
+  beforeEach(async () => {
+    user = await account('namedOnBoth')
+  })
+
+  it("reads their airport's pages, drafts included, and the published pages of others", async () => {
+    expect(await titles(user)).toEqual([
+      'Draft alone',
+      'Live',
+      'Live elsewhere',
+      'Live with a draft',
+    ])
+    expect((await read(user, redrafted, true)).title).toBe('Unpublished words')
+    expect((await read(user, draft, true)).title).toBe('Draft alone')
+    expect((await read(user, elsewhere, true)).title).toBe('Live elsewhere')
+  })
+
+  it('misses no page, and no draft of another airport, when drafts are asked for', async () => {
+    const { docs } = await payload.find({ collection: 'airport-pages', draft: true, ...as(user) })
+    expect(docs.map(({ id }) => id).sort()).toEqual([published, redrafted, draft, elsewhere].sort())
+    expect(docs.find(({ id }) => id === elsewhere)?.title).toBe('Live elsewhere')
+  })
+
+  it("is given the newest drafts in a list of their airport's pages", async () => {
+    const { docs } = await payload.find({
+      collection: 'airport-pages',
+      draft: true,
+      where: { airport: { equals: field } },
+      sort: 'title',
+      ...as(user),
+    })
+    expect(docs.map(({ title }) => title)).toEqual(['Draft alone', 'Live', 'Unpublished words'])
+  })
+
+  it("reads versions of their airport's pages alone, and changes no other page", async () => {
+    const { docs } = await payload.findVersions({ collection: 'airport-pages', ...as(user) })
+    expect(docs.map(({ parent }) => parent)).not.toContain(elsewhere)
+    expect(docs.map(({ parent }) => parent)).toContain(redrafted)
+    await expect(
+      payload.update({
+        collection: 'airport-pages',
+        id: elsewhere,
+        data: { title: 'Renamed' },
+        draft: true,
+        ...as(user),
+      }),
+    ).rejects.toThrow(Forbidden)
+  })
+})
+
+describe('those who read more already', () => {
+  it.each(['airportsEditor', 'airportsAndBooks', 'admin'] as const)(
+    '%s is given every page with its newest draft',
+    async (who) => {
+      expect(await titles(await account(who), true)).toEqual([
+        'Draft alone',
+        'Live',
+        'Unpublished words',
+        'Unpublished words elsewhere',
+      ])
+    },
+  )
+
+  it("an airport's named editor is given that airport's alone, with their newest drafts", async () => {
+    expect(await titles(await account('namedOnAirport'), true)).toEqual([
+      'Draft alone',
+      'Live',
+      'Unpublished words',
+    ])
+  })
+})
+
+it.each(['noRole', 'noCid'] as const)('%s is refused', async (who) => {
+  const user = await account(who)
+  await expect(titles(user)).rejects.toThrow(Forbidden)
+  await expect(read(user, published)).rejects.toThrow(Forbidden)
+})
+
+describe('Airport pages in the admin', () => {
+  it.each([
+    ['booksEditor', false],
+    ['namedOnBook', false],
+    ['booksEditorWithCid', false],
+    ['namedOnAirport', true],
+    ['namedOnBoth', true],
+    ['airportsEditor', true],
+    ['airportsAndBooks', true],
+    ['admin', true],
+  ] as [Who, boolean][])('to %s, shown: %s', async (who, shown) => {
+    const req = await createLocalReq({ user: await account(who) }, payload)
+    // As every page of the admin does before it asks what to show.
+    await getAccessResults({ req })
+    const { hidden } = payload.collections['airport-pages'].config.admin
+    expect(isEntityHidden({ hidden, user: req.user! })).toBe(!shown)
+  })
+})

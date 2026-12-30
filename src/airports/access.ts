@@ -8,7 +8,8 @@
  *   one.
  * - Airport pages: people with `airports:editor` and the CMS admin do everything; an account an
  *   airport lists in `editors` reads, makes and changes that airport's pages, always as drafts: it
- *   neither publishes nor unpublishes. Nobody else reads one.
+ *   neither publishes nor unpublishes. People with `books:editor`, and those a book lists in its
+ *   `editors`, read the published ones, to link to. Nobody else reads one.
  * - Simulators: every signed-in CMS account reads them, people with `airports:editor` and the CMS
  *   admin write them, and nobody deletes one: a simulator leaves use by being retired.
  *
@@ -23,6 +24,7 @@ import {
   type PayloadRequest,
   type Where,
 } from 'payload'
+import { isBooksEditor } from '@/books/access'
 import { mayActAs } from '@/cms-admin'
 import { idOf } from '@/courseware/ids'
 import { idsNaming, recordsNaming } from '@/named-editors'
@@ -74,9 +76,64 @@ const editorsOrNamedOnPages =
     return theirs
   }
 
+const PUBLISHED: Where = { _status: { equals: 'published' } }
+
+/** Whether they write books' pages, and so may read a published airport page, to link to it. */
+const writesBookPages = async (req: PayloadRequest) =>
+  isBooksEditor(req) || Boolean(await recordsNaming(req, 'books'))
+
+/** The accounts whose read of pages was last found to be for links alone; one object a request. */
+const onlyLinking = new WeakSet<object>()
+
+const readsPages: Access = async (args) => {
+  const { req } = args
+  const keeps = await editorsOrNamedOnPages('airport')(args)
+  if (keeps === true || !(await writesBookPages(req))) return keeps
+  if (typeof keeps === 'object') return { or: [keeps, PUBLISHED] }
+  onlyLinking.add(req.user!)
+  return PUBLISHED
+}
+
+/**
+ * Keeps the admin's Airport pages from those who read pages only to link to them. Payload gives
+ * this the account alone, which doesn't say whether an airport names it, and can't wait for a
+ * lookup, so it goes by what the read rule found: the admin asks that first for every screen.
+ */
+export const hiddenFromLinkers = ({ user }: { user: unknown }) => onlyLinking.has(user as object)
+
+/**
+ * A list with drafts holds each page's newest version alone, so the published rule would drop a
+ * published page that has a newer draft. For those who read pages by that rule, the list is of the
+ * pages as readers have them. A named editor's list of their own airport's pages keeps its drafts.
+ */
+export const listPublishedToLinkers: CollectionBeforeOperationHook = async ({
+  args,
+  operation,
+  overrideAccess,
+  req,
+}) => {
+  const { id, draft, where } = args as { id?: string; draft?: boolean; where?: Where }
+  if (operation !== 'read' || overrideAccess || !draft || id) return args
+  if (mayActAs(person(req), AIRPORTS_EDITOR) || !(await writesBookPages(req))) return args
+  const { totalDocs: others } = await req.payload.count({
+    collection: 'airport-pages',
+    where: {
+      and: [
+        PUBLISHED,
+        { airport: { not_in: await idsNaming(req, 'airports') } },
+        ...(where ? [where] : []),
+      ],
+    },
+    user: req.user,
+    overrideAccess: false,
+    req,
+  })
+  return others > 0 ? { ...args, draft: false } : args
+}
+
 /** A page's airport can't change (its own check), so an update needs no look at where it goes. */
 export const airportPageAccess: CollectionConfig['access'] = {
-  read: editorsOrNamedOnPages('airport'),
+  read: readsPages,
   // Payload lets every account read versions unless told otherwise.
   readVersions: editorsOrNamedOnPages('version.airport'),
   create: async ({ req, data }) => {
