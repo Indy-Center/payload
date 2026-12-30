@@ -7,7 +7,7 @@ import { idOf } from '@/courseware/ids'
 import { callEndpoint, resetDatabase, scenarioPositions, testPayload } from './helpers'
 
 /**
- * Lesson plans edited from their module on the course page (ticket 21, decisions 0023 and 0055):
+ * Lesson plans edited from their module on the course page (courseware 0023 and 0055):
  * adding one to a module, moving it between modules and up or down, and taking it out of the
  * outline, as a signed-in user. The outline lives on the edition's `modules[].lessonPlans`; the
  * lesson plan stays its own record.

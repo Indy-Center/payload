@@ -5,8 +5,8 @@ import { useConfig, useListDrawerContext } from '@payloadcms/ui'
 import { formatAdminURL } from 'payload/shared'
 
 /**
- * The Courses list's two tabs, Courses and Credentials (ticket 22). Each is its own address, so
- * coming back from a credential finds the tab again. Not shown when the list opens in a drawer.
+ * The Courses list's two tabs, Courses and Credentials. Each is its own address, so coming back
+ * from a credential finds the tab again. Not shown when the list opens in a drawer.
  */
 export function CourseListTabs({ current }: { current: 'courses' | 'credentials' }) {
   const {

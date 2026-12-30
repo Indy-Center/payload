@@ -226,8 +226,8 @@ export const Courses: CollectionConfig = {
   defaultSort: 'code',
   access: staffAccess,
   // Details reads in the order the Training Admin thinks about a course: its basics, then who may
-  // enrol, then what finishing involves and earns (ticket 22). The groups are unnamed, so they
-  // only lay the form out: the stored data and the API keep their shape.
+  // enrol, then what finishing involves and earns. The groups are unnamed, so they only lay the
+  // form out: the stored data and the API keep their shape.
   fields: [
     {
       type: 'row',

@@ -5,7 +5,7 @@ import type { User } from '@/payload-types'
 
 /**
  * The line a course author sees on Details, after code and title, which they read but cannot change: a
- * course's fields are the Training Admin's and leads' (0054, ticket 07).
+ * course's fields are the Training Admin's and leads'.
  */
 export function StaffOnlyNote({ req }: UIFieldServerProps) {
   if (isStaff(req.user as User | null)) return null

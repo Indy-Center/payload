@@ -8,7 +8,7 @@ import { mayChangePublishedEdition } from './structure'
  * An edition's outline (decisions 0016, 0023): which of its lesson plans sit in which module, in
  * order. It lives on the edition's `modules[].lessonPlans`, so every change here is an update to
  * the edition, made as the signed-in person through the edition's own access rules and hooks. A
- * course author's change to a published edition's outline is refused there (0055, ticket 09). The
+ * course author's change to a published edition's outline is refused there (courseware 0055). The
  * lesson plan itself is never changed: one taken out of every module stays a record of its edition.
  */
 
