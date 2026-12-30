@@ -1,5 +1,10 @@
-import type { CollectionSlug, RichTextFieldValidation } from 'payload'
-import { richText } from 'payload/shared'
+import type {
+  CollectionSlug,
+  RelationshipField,
+  RelationshipFieldSingleValidation,
+  RichTextFieldValidation,
+} from 'payload'
+import { relationship, richText } from 'payload/shared'
 import {
   BoldFeature,
   EXPERIMENTAL_TableFeature,
@@ -18,14 +23,34 @@ import { isHttpsLink } from '@/courseware/https-link'
 /** What a page's body may hold, and what a link in one may point at (payload decision 0007). */
 
 /** Every collection that holds pages: what a link to a page may be a record of. */
-export const PAGE_COLLECTIONS: CollectionSlug[] = ['airport-pages']
+export const PAGE_COLLECTIONS: CollectionSlug[] = ['airport-pages', 'book-pages']
 
 const LINK_MESSAGE = 'Links start with https://.'
 
+/**
+ * What a link points at: a record of a collection that holds pages. Payload also wants the person
+ * saving to be able to read it, which would stop everyone else from saving text that has the link:
+ * an airport's editors where it is to a book's page, and anyone once the page is deleted.
+ */
+const linkedPage: RelationshipFieldSingleValidation = (value, options) => {
+  const to = (value as { relationTo?: CollectionSlug } | null | undefined)?.relationTo
+  const holdsPages = to !== undefined && PAGE_COLLECTIONS.includes(to)
+  return relationship(value, holdsPages ? { ...options, filterOptions: undefined } : options)
+}
+
 /** Links to a page or an `https` address, for any editor whose field `linksToPagesOrHttps` checks. */
 export const pageLinks = () =>
-  // A typed email address or http:// address stays text, not a link the save would refuse.
-  LinkFeature({ enabledCollections: PAGE_COLLECTIONS, disableAutoLinks: true })
+  LinkFeature({
+    enabledCollections: PAGE_COLLECTIONS,
+    // A typed email address or http:// address stays text, not a link the save would refuse.
+    disableAutoLinks: true,
+    fields: ({ defaultFields }) =>
+      defaultFields.map((field) =>
+        field.name === 'doc' && field.type === 'relationship'
+          ? ({ ...field, validate: linkedPage } as RelationshipField)
+          : field,
+      ),
+  })
 
 /** Prose, images from the public media store, tables, and links; no lesson plan blocks. */
 export const pageBodyEditor = lexicalEditor({
