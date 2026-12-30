@@ -75,21 +75,27 @@ async function isTaken(
   return (await holds(false, [{ _status: { equals: 'published' } }])) || holds(true, [])
 }
 
+/** The slug a save would store: on a new page, one left empty is made from the title. */
+const slugToSave = (value: unknown, title: unknown, operation: unknown) =>
+  operation === 'create' && !hasText(value) && hasText(title) ? slugify(title) : value
+
+/**
+ * Holds for a save and for the form's own check alike. The form checks again after a refused save,
+ * and drops the message of any field that passes, so a check that let more through would lose it.
+ */
 const slugRule =
   ({ drafts, slug }: PageOptions): TextFieldSingleValidation =>
   async (value, options) => {
-    const { data, event, operation } = options
-    if (!hasText(value)) {
-      const { title } = data as { title?: unknown }
-      // A new page's form may leave it empty: saving makes it. With no title, the title is refused.
-      const madeOnSave = operation === 'create' && (event === 'onChange' || !hasText(title))
-      return madeOnSave || SLUG_MESSAGE
-    }
-    if (!/^[a-z0-9-]+$/.test(value)) return SLUG_MESSAGE
-    const valid = await text(value, options)
-    if (valid !== true || event === 'onChange') return valid
+    const { data, operation } = options
+    const { title } = data as { title?: unknown }
+    // With no title to make a new page's slug from, the title is refused.
+    if (operation === 'create' && !hasText(value) && !hasText(title)) return true
+    const saved = slugToSave(value, title, operation)
+    if (!hasText(saved) || !/^[a-z0-9-]+$/.test(saved)) return SLUG_MESSAGE
+    const valid = await text(saved, options)
+    if (valid !== true) return valid
     const among = slug.among(data as Record<string, unknown>)
-    return among && (await isTaken(value, among, drafts, options)) ? slug.taken : true
+    return among && (await isTaken(saved, among, drafts, options)) ? slug.taken : true
   }
 
 const summary: TextareaFieldValidation = (value) =>
@@ -117,10 +123,7 @@ export function pageDefinition(options: PageOptions): {
         validate: slugRule(options),
         hooks: {
           beforeValidate: [
-            ({ value, data, operation }) =>
-              operation === 'create' && !hasText(value) && hasText(data?.title)
-                ? slugify(data.title)
-                : value,
+            ({ value, data, operation }) => slugToSave(value, data?.title, operation),
           ],
         },
         admin: {

@@ -1,4 +1,12 @@
-import { APIError, Forbidden, NotFound, type Payload } from 'payload'
+import {
+  APIError,
+  createLocalReq,
+  Forbidden,
+  NotFound,
+  type Payload,
+  type TextField,
+  type TextFieldSingleValidation,
+} from 'payload'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Airport, AirportPage, User } from '@/payload-types'
 import { resetDatabase, testPayload } from '../courseware/helpers'
@@ -106,6 +114,36 @@ describe("a page's slug", () => {
     expect(await invalid(create({ slug: 'published' }))).toEqual([TAKEN])
     expect(await invalid(create({ slug: 'newest-draft' }))).toEqual([TAKEN])
     expect((await create({ slug: 'older-draft' })).slug).toBe('older-draft')
+  })
+
+  // After a refused save the form checks its fields again, and a check that passes clears the
+  // refusal's message.
+  it('is still refused by the check a form makes after a refused save', async () => {
+    const { id } = await create({ slug: 'mine' })
+    await create({ slug: 'example' })
+    const { config } = payload.collections['airport-pages']
+    const { validate } = config.flattenedFields.find(({ name }) => name === 'slug') as TextField
+    const req = await createLocalReq({}, payload)
+    const check = (slug: string, page?: string, title = 'Example page') =>
+      (validate as TextFieldSingleValidation)(slug, {
+        collectionSlug: 'airport-pages',
+        data: { airport: field.id, title, slug },
+        event: 'onChange',
+        id: page,
+        operation: page ? 'update' : 'create',
+        req,
+      } as unknown as Parameters<TextFieldSingleValidation>[1])
+
+    expect(await check('example')).toBe(TAKEN)
+    expect(await check('example', id)).toBe(TAKEN)
+    expect(await check('mine', id)).toBe(true)
+    expect(await check('free')).toBe(true)
+    // Left empty on a new page, the slug is the one the title would make.
+    expect(await check('', undefined, 'Example')).toBe(TAKEN)
+    expect(await check('', undefined, '???')).toBe(SLUG_MESSAGE)
+    expect(await check('', undefined, 'Free')).toBe(true)
+    expect(await check('', undefined, '')).toBe(true)
+    expect(await check('', id)).toBe(SLUG_MESSAGE)
   })
 })
 
