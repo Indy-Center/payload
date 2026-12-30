@@ -697,14 +697,9 @@ export interface LessonPlan {
 export interface Scenario {
   id: string;
   course: string | Course;
-  /**
-   * As it is named in ATCTrainer, so teachers can find it there.
-   */
+  atctrainerScenario?: (string | null) | AtctrainerScenario;
   name: string;
-  /**
-   * Such as KIND.
-   */
-  airport: string;
+  airport?: string | null;
   studentPosition: string | Position;
   teacherPosition: string | Position;
   /**
@@ -733,13 +728,75 @@ export interface Scenario {
       }[]
     | null;
   /**
-   * The scenario's link or ID in ATCTrainer
-   */
-  atctrainer?: string | null;
-  /**
    * Retired scenarios stay where they are offered but are not offered anew.
    */
   retired?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "atctrainer-scenarios".
+ */
+export interface AtctrainerScenario {
+  id: string;
+  name: string;
+  airportCode?: string | null;
+  studentPosition?: (string | null) | Position;
+  minimumRating?: string | null;
+  airport?: (string | null) | Airport;
+  studentPositionVnasId: string;
+  aircraft?:
+    | {
+        vnasId: string;
+        callsign: string;
+        aircraftType: string;
+        difficulty: 'easy' | 'medium' | 'hard';
+        start?:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
+        presetCommands?:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
+        flightPlan?:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
+        removed?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  vnasId: string;
+  /**
+   * vNAS no longer lists it. The sync sets this, and clears it if vNAS restores it.
+   */
+  removed?: boolean | null;
+  raw?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -822,72 +879,6 @@ export interface Position {
    * vNAS no longer lists it. The sync sets this, and clears it if vNAS restores it.
    */
   retired?: boolean | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "atctrainer-scenarios".
- */
-export interface AtctrainerScenario {
-  id: string;
-  name: string;
-  airportCode?: string | null;
-  studentPosition?: (string | null) | Position;
-  minimumRating?: string | null;
-  airport?: (string | null) | Airport;
-  studentPositionVnasId: string;
-  aircraft?:
-    | {
-        vnasId: string;
-        callsign: string;
-        aircraftType: string;
-        difficulty: 'easy' | 'medium' | 'hard';
-        start?:
-          | {
-              [k: string]: unknown;
-            }
-          | unknown[]
-          | string
-          | number
-          | boolean
-          | null;
-        presetCommands?:
-          | {
-              [k: string]: unknown;
-            }
-          | unknown[]
-          | string
-          | number
-          | boolean
-          | null;
-        flightPlan?:
-          | {
-              [k: string]: unknown;
-            }
-          | unknown[]
-          | string
-          | number
-          | boolean
-          | null;
-        removed?: boolean | null;
-        id?: string | null;
-      }[]
-    | null;
-  vnasId: string;
-  /**
-   * vNAS no longer lists it. The sync sets this, and clears it if vNAS restores it.
-   */
-  removed?: boolean | null;
-  raw?:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2033,6 +2024,7 @@ export interface LessonPlansSelect<T extends boolean = true> {
  */
 export interface ScenariosSelect<T extends boolean = true> {
   course?: T;
+  atctrainerScenario?: T;
   name?: T;
   airport?: T;
   studentPosition?: T;
@@ -2047,7 +2039,6 @@ export interface ScenariosSelect<T extends boolean = true> {
         description?: T;
         id?: T;
       };
-  atctrainer?: T;
   retired?: T;
   updatedAt?: T;
   createdAt?: T;

@@ -1,5 +1,12 @@
 import type { CollectionConfig } from 'payload'
 import { scenarioAccess, staffOnlyField } from '@/courseware/access'
+import {
+  nameFromPick,
+  pickableScenarios,
+  requiredPick,
+  studentPositionFromPick,
+  takeFromPick,
+} from '@/courseware/atctrainer-pick'
 import { hideRetiredUnlessAsked } from '@/courseware/retired'
 import { positionPickerComponents, pickedPosition } from '@/courseware/position-picker'
 import { rowLabelComponent } from '@/courseware/row-label-component'
@@ -7,8 +14,9 @@ import { rowLabelComponent } from '@/courseware/row-label-component'
 /**
  * A setup a teacher may pick for a lesson plan; it holds no tasks, which are all on the lesson
  * plan (decision 0065). It belongs to one course, and any lesson plan in any version of that
- * course may offer it (decision 0026). Its student and teacher positions are picked from
- * Positions (decision 0060).
+ * course may offer it (decision 0026). It picks an ATCTrainer scenario, which gives it its name,
+ * airport and student position (decision 0081); its teacher position is picked from Positions
+ * (decision 0060).
  */
 export const Scenarios: CollectionConfig = {
   slug: 'scenarios',
@@ -22,6 +30,7 @@ export const Scenarios: CollectionConfig = {
     baseFilter: hideRetiredUnlessAsked,
   },
   access: scenarioAccess,
+  hooks: { beforeChange: [takeFromPick] },
   fields: [
     {
       name: 'course',
@@ -35,13 +44,25 @@ export const Scenarios: CollectionConfig = {
       },
     },
     {
+      // More than one scenario may pick the same one. None: a scenario from before there were picks,
+      // or a retired one.
+      name: 'atctrainerScenario',
+      label: 'ATCTrainer scenario',
+      type: 'relationship',
+      relationTo: 'atctrainer-scenarios',
+      index: true,
+      filterOptions: pickableScenarios,
+      validate: requiredPick,
+    },
+    // These three are the pick's, set by `takeFromPick` on every save.
+    {
       name: 'name',
-      label: 'ATCT scenario name',
       type: 'text',
       required: true,
-      admin: { description: 'As it is named in ATCTrainer, so teachers can find it there.' },
+      validate: nameFromPick,
+      admin: { readOnly: true },
     },
-    { name: 'airport', type: 'text', required: true, admin: { description: 'Such as KIND.' } },
+    { name: 'airport', type: 'text', admin: { readOnly: true } },
     {
       name: 'studentPosition',
       label: 'Student position',
@@ -49,8 +70,8 @@ export const Scenarios: CollectionConfig = {
       relationTo: 'positions',
       required: true,
       index: true,
-      validate: pickedPosition('studentPosition'),
-      admin: { components: positionPickerComponents() },
+      validate: studentPositionFromPick,
+      admin: { readOnly: true, components: positionPickerComponents() },
     },
     {
       name: 'teacherPosition',
@@ -116,12 +137,6 @@ export const Scenarios: CollectionConfig = {
           },
         },
       ],
-    },
-    {
-      name: 'atctrainer',
-      label: 'ATCTrainer',
-      type: 'text',
-      admin: { description: "The scenario's link or ID in ATCTrainer" },
     },
     {
       // Read-only: which lesson plans offer this scenario, which is set on each lesson plan.

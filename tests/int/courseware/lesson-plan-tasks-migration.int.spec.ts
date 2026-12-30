@@ -2,7 +2,7 @@ import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import type { Payload, PayloadRequest } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as migration from '@/migrations/20261108_050841_lesson_plans_hold_every_task'
-import { resetDatabase, scenarioPositions, testPayload } from './helpers'
+import { resetDatabase, scenarioSetup, testPayload } from './helpers'
 
 /**
  * The migration to lesson plans that hold every task (decision 0065), run over theory items and
@@ -107,9 +107,7 @@ async function setting() {
     collection: 'scenarios',
     data: {
       course: course.id,
-      name: 'Quiet',
-      airport: 'KXYZ',
-      ...(await scenarioPositions(payload)),
+      ...(await scenarioSetup(payload, 'Quiet')),
     },
   })
   return {

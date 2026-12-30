@@ -291,7 +291,7 @@ function scenario(
   return {
     id: record.id,
     name: record.name,
-    airport: record.airport,
+    airport: record.airport ?? '',
     studentPosition: positionOf(record.studentPosition),
     teacherPosition: positionOf(record.teacherPosition),
     description: record.description ?? '',
@@ -302,7 +302,7 @@ function scenario(
       aircraftType: event.aircraftType ?? '',
       description: event.description,
     })),
-    atctrainer: record.atctrainer ?? '',
+    atctrainer: '',
     retired: record.retired ?? false,
   }
 }

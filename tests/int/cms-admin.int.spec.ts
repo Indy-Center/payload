@@ -1,7 +1,7 @@
 import { Forbidden, type Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { User } from '@/payload-types'
-import { resetDatabase, scenarioPositions, testPayload } from './courseware/helpers'
+import { resetDatabase, scenarioSetup, testPayload } from './courseware/helpers'
 
 let payload: Payload
 let cmsAdmin: User
@@ -108,9 +108,7 @@ describe('the CMS admin', () => {
       collection: 'scenarios',
       data: {
         course: course.id,
-        name: 'Quiet',
-        airport: 'KXYZ',
-        ...(await scenarioPositions(payload)),
+        ...(await scenarioSetup(payload, 'Quiet')),
       },
       ...as(cmsAdmin),
     })

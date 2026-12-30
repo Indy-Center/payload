@@ -101,6 +101,10 @@ export type ScenarioEvent = {
 export type Scenario = {
   id: string
   name: string
+  /**
+   * vNAS's FAA code for the primary airport of the ATCTrainer scenario it picks, such as "HUF"; ''
+   * when vNAS names none. A scenario with no pick keeps what was typed.
+   */
   airport: string
   /**
    * The position's vNAS id, the `id` of one of the catalogue's `positions` (decisions 0060, 0073).
@@ -114,7 +118,7 @@ export type Scenario = {
   description: string
   /** Every event, in the scenario's order. Harder difficulties keep what easier ones have. */
   events: ScenarioEvent[]
-  /** The scenario's link or ID in ATCTrainer; empty when unset. */
+  /** Always ''. Kept until the library and training-tools have dropped it. */
   atctrainer: string
   retired: boolean
 }

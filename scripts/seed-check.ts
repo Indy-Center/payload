@@ -318,16 +318,18 @@ type Ctx = {
   tasks: MadeIn
   scales: MadeIn
   positions: MadeIn
+  atctrainerScenarios: MadeIn
 }
 
 type Courseware = Record<'courses' | 'course-versions' | 'lesson-plans' | 'scenarios', MadeIn>
 
 /**
  * X-GC (three editions: an older published one, the live one and a draft; four scenarios: one
- * offered by two lesson plans of the draft, one by none, one retired) and X-TWR (no editions). The scenarios pick positions: one
- * shown by vNAS's short name (IND_83_CTR, "FLM 83 · Falmouth 83"), the others by a generated one
- * (LOU_TWR is "LOU LC"), and PKB_TWR, which `seedPositions` retires afterwards, so a scenario
- * names a retired position.
+ * offered by two lesson plans of the draft, one by none, one retired) and X-TWR (no editions). Each
+ * scenario picks an ATCTrainer scenario of its own, which gives it its name, airport and student
+ * position. Their positions are one shown by vNAS's short name (IND_83_CTR, "FLM 83 · Falmouth
+ * 83"), others by a generated one (LOU_TWR is "LOU LC"), and PKB_TWR, which
+ * `retireDroppedPosition` retires afterwards, so a scenario names a retired position.
  */
 async function seedCourses({
   payload,
@@ -335,6 +337,7 @@ async function seedCourses({
   tasks,
   scales,
   positions,
+  atctrainerScenarios,
 }: Ctx): Promise<Courseware> {
   const out: Courseware = { courses: {}, 'course-versions': {}, 'lesson-plans': {}, scenarios: {} }
   const scale = scales['three-point'].id
@@ -358,11 +361,9 @@ async function seedCourses({
   // Scenarios first: a lesson plan offers them. They hold no tasks.
   const scenarioOne = await make(payload, out.scenarios, 'scenarios', 'ground-push', {
     course,
-    name: 'Example ground push',
-    airport: 'KIND',
-    studentPosition: positions.LOU_TWR.id,
+    atctrainerScenario: atctrainerScenarios.push.id,
     teacherPosition: positions.SDF_D_APP.id,
-    description: 'Made-up setup: three departures from KIND, flight plans already filed.',
+    description: 'Made-up setup: a push of departures, flight plans already filed.',
     events: [
       {
         difficulty: 'easy',
@@ -382,13 +383,10 @@ async function seedCourses({
         description: 'The TMU calls a ground stop for departures to the north.',
       },
     ],
-    atctrainer: 'example-ground-push',
   })
   const scenarioTwo = await make(payload, out.scenarios, 'scenarios', 'departure-release', {
     course,
-    name: 'Example departure release',
-    airport: 'KIND',
-    studentPosition: positions.IND_83_CTR.id,
+    atctrainerScenario: atctrainerScenarios.quiet.id,
     teacherPosition: positions.PKB_TWR.id,
     description: 'Made-up setup: a busy departure push with releases to call.',
   })
@@ -482,17 +480,13 @@ async function seedCourses({
   // For the course page's Scenarios tab: one no lesson plan offers, and a retired one.
   await make(payload, out.scenarios, 'scenarios', 'event-rush', {
     course,
-    name: 'Example event rush',
-    airport: 'KIND',
-    studentPosition: positions.LOU_TWR.id,
+    atctrainerScenario: atctrainerScenarios.rush.id,
     teacherPosition: positions.SDF_D_APP.id,
     description: 'Made-up setup: thirty movements in forty minutes. No lesson plan offers it yet.',
   })
   await make(payload, out.scenarios, 'scenarios', 'old-ground', {
     course,
-    name: 'Example old ground',
-    airport: 'KIND',
-    studentPosition: positions.LOU_TWR.id,
+    atctrainerScenario: atctrainerScenarios.old.id,
     teacherPosition: positions.SDF_D_APP.id,
     description: 'Made-up setup from before the taxiway rebuild.',
     retired: true,
@@ -1177,9 +1171,10 @@ const PUSH_AIRCRAFT: AtctrainerAircraft[] = [
 ]
 
 /**
- * Two made-up ATCTrainer scenarios, stored as the sync stores them: `push`, with an airport and
- * twelve aircraft, too wide for a phone, and `quiet`, a center's, with no airport or minimum rating
- * and one aircraft. vNAS has neither, so a real sync marks both removed.
+ * Four made-up ATCTrainer scenarios, stored as the sync stores them, one for each of X-GC's
+ * scenarios to pick: `push`, with an airport and twelve aircraft, too wide for a phone; `quiet`, a
+ * center's, with no airport or minimum rating and one aircraft; and `rush` and `old`, with an
+ * airport and no aircraft. vNAS has none of them, so a real sync marks all four removed.
  */
 async function seedAtctrainerScenarios(
   payload: Payload,
@@ -1219,6 +1214,18 @@ async function seedAtctrainerScenarios(
       }),
     ],
   })
+  for (const [key, vnasId, name] of [
+    ['rush', 'example-scenario-3', 'Example Event Rush'],
+    ['old', 'example-scenario-4', 'Example Old Ground'],
+  ])
+    await make(payload, into, 'atctrainer-scenarios', key, {
+      vnasId,
+      name,
+      minimumRating: 'S1',
+      airportCode: 'XAA',
+      airport: airports.KXAA.id,
+      ...(await position('LOU_TWR')),
+    })
   return into
 }
 
@@ -1252,6 +1259,13 @@ export async function seedCheck(
   await seedGridTasks(payload, records.tasks)
   records['grading-scales'] = await seedGradingScales(payload)
   records.positions = await seedPositions(payload, records.credentials)
+  records.airports = await seedAirports(payload)
+  // Before the courses, whose scenarios pick them.
+  records['atctrainer-scenarios'] = await seedAtctrainerScenarios(
+    payload,
+    records.airports,
+    records.positions,
+  )
   Object.assign(
     records,
     await seedCourses({
@@ -1260,11 +1274,11 @@ export async function seedCheck(
       tasks: records.tasks,
       scales: records['grading-scales'],
       positions: records.positions,
+      atctrainerScenarios: records['atctrainer-scenarios'],
     }),
   )
   await seedGridLessonPlan(payload, records.tasks, records as Courseware)
   await retireDroppedPosition(payload, records.positions)
-  records.airports = await seedAirports(payload)
   records['aircraft-classes'] = await seedAircraftClasses(payload)
   records.adars = await seedRoutes(payload, records.airports, records['aircraft-classes'])
   records['nav-criteria'] = await seedNavCriteria(payload)
@@ -1274,11 +1288,6 @@ export async function seedCheck(
   records.airways = await seedAirways(payload)
   records['departure-procedures'] = await seedDepartureProcedures(payload)
   records['arrival-procedures'] = await seedArrivalProcedures(payload)
-  records['atctrainer-scenarios'] = await seedAtctrainerScenarios(
-    payload,
-    records.airports,
-    records.positions,
-  )
   return { records, accounts: ACCOUNTS }
 }
 

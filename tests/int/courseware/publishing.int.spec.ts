@@ -1,7 +1,7 @@
 import { NotFound, ValidationError, type Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { User } from '@/payload-types'
-import { callEndpoint, resetDatabase, scenarioPositions, testPayload } from './helpers'
+import { callEndpoint, resetDatabase, scenarioSetup, testPayload } from './helpers'
 
 let payload: Payload
 
@@ -347,9 +347,7 @@ describe('publishing', () => {
       collection: 'scenarios',
       data: {
         course: course.id,
-        name: 'Quiet',
-        airport: 'KXYZ',
-        ...(await scenarioPositions(payload)),
+        ...(await scenarioSetup(payload, 'Quiet')),
       },
     })
     await payload.update({
@@ -455,9 +453,7 @@ describe('a published edition', () => {
       depth: 0,
       data: {
         course: course.id,
-        name: 'Quiet',
-        airport: 'KXYZ',
-        ...(await scenarioPositions(payload)),
+        ...(await scenarioSetup(payload, 'Quiet')),
       },
     })
     const plan = await payload.update({
@@ -708,10 +704,10 @@ describe('a published edition', () => {
     const renoted = await payload.update({
       collection: 'scenarios',
       id: scenario.id,
-      data: { airport: 'KXYW' },
+      data: { description: 'Reworded.' },
       ...as(author),
     })
-    expect(renoted.airport).toBe('KXYW')
+    expect(renoted.description).toBe('Reworded.')
   })
 
   it('leaves a course author free to change anything a draft holds', async () => {
@@ -721,9 +717,7 @@ describe('a published edition', () => {
       depth: 0,
       data: {
         course: course.id,
-        name: 'Busy',
-        airport: 'KXYZ',
-        ...(await scenarioPositions(payload)),
+        ...(await scenarioSetup(payload, 'Busy')),
       },
     })
 

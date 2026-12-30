@@ -137,6 +137,30 @@ describe('the browser-check seed', () => {
       }),
     ).toMatchObject({ parentFacilityId: 'SDF', parentFacilityName: 'Louisville ATCT/TRACON' })
 
+    // Each scenario picks an ATCTrainer scenario, and has its name, airport and student position.
+    const { docs: scenarios } = await payload.find({
+      collection: 'scenarios',
+      sort: 'name',
+      depth: 0,
+      user,
+      overrideAccess: false,
+    })
+    const { LOU_TWR, IND_83_CTR } = records.positions
+    expect(
+      scenarios.map((one) => [
+        one.name,
+        one.atctrainerScenario,
+        one.airport,
+        one.studentPosition,
+        one.retired,
+      ]),
+    ).toEqual([
+      ['Example Event Rush', records['atctrainer-scenarios'].rush.id, 'XAA', LOU_TWR.id, false],
+      ['Example Morning Push', records['atctrainer-scenarios'].push.id, 'XAA', LOU_TWR.id, false],
+      ['Example Old Ground', records['atctrainer-scenarios'].old.id, 'XAA', LOU_TWR.id, true],
+      ['Example Quiet Sector', records['atctrainer-scenarios'].quiet.id, '', IND_83_CTR.id, false],
+    ])
+
     // A scenario names a position vNAS has since dropped.
     const release = await payload.findByID({
       collection: 'scenarios',
@@ -212,8 +236,13 @@ describe('the browser-check seed', () => {
       user,
       overrideAccess: false,
     })
-    expect(docs.map(({ name }) => name)).toEqual(['Example Morning Push', 'Example Quiet Sector'])
-    const [push, quiet] = docs
+    expect(docs.map(({ name }) => name)).toEqual([
+      'Example Event Rush',
+      'Example Morning Push',
+      'Example Old Ground',
+      'Example Quiet Sector',
+    ])
+    const [, push, , quiet] = docs
     expect(push).toMatchObject({
       airport: records.airports.KXAA.id,
       studentPosition: records.positions.LOU_TWR.id,

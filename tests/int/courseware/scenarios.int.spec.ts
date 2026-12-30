@@ -2,8 +2,9 @@ import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { ValidationError, type Payload, type PayloadRequest } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as scenarioMigration from '@/migrations/20261026_021707_scenario_positions_and_difficulty'
+import * as pickMigration from '@/migrations/20261230_034427_scenarios_pick_atctrainer'
 import type { Position, Scenario, User } from '@/payload-types'
-import { callEndpoint, position, resetDatabase, testPayload } from './helpers'
+import { atctrainerScenario, callEndpoint, position, resetDatabase, testPayload } from './helpers'
 
 let payload: Payload
 /** Live positions any scenario here may pick. */
@@ -32,17 +33,21 @@ async function course(code: string, authors: string[] = []) {
   return { course: record, version }
 }
 
-function scenario(courseId: string) {
+/**
+ * What a scenario is saved with, but for its course: a pick of its own, "Busy afternoon" at XYZ
+ * with this student position, and the teacher on the center.
+ */
+async function setup(student: Position = tower) {
+  const taken = { name: 'Busy afternoon', studentPosition: student.id }
+  const pick = await atctrainerScenario(payload, taken)
+  return { atctrainerScenario: pick.id, ...taken, teacherPosition: center.id }
+}
+
+async function scenario(courseId: string) {
   return payload.create({
     collection: 'scenarios',
     depth: 0,
-    data: {
-      course: courseId,
-      name: 'Busy afternoon',
-      airport: 'KXYZ',
-      studentPosition: tower.id,
-      teacherPosition: center.id,
-    },
+    data: { course: courseId, ...(await setup()) },
   })
 }
 
@@ -103,18 +108,11 @@ describe('a scenario saved by its course’s author', () => {
     courseId = (await course('X-TWR', [author.cid!])).course.id
   })
 
-  function save(data: Partial<Scenario>) {
+  async function save(data: Partial<Scenario>, student?: Position) {
     return payload.create({
       collection: 'scenarios',
       depth: 0,
-      data: {
-        course: courseId,
-        name: 'Busy afternoon',
-        airport: 'KXYZ',
-        studentPosition: tower.id,
-        teacherPosition: center.id,
-        ...data,
-      },
+      data: { course: courseId, ...(await setup(student)), ...data },
       user: author,
       overrideAccess: false,
     })
@@ -131,54 +129,170 @@ describe('a scenario saved by its course’s author', () => {
     })
   }
 
-  it('lets their course author set a description and an ATCTrainer link', async () => {
-    const saved = await save({
-      description: 'Three departures, flight plans filed.',
-      atctrainer: 'busy-afternoon-1',
-    })
+  it('lets their course author set a description', async () => {
+    const saved = await save({ description: 'Three departures, flight plans filed.' })
 
-    expect(saved).toMatchObject({
-      description: 'Three departures, flight plans filed.',
-      atctrainer: 'busy-afternoon-1',
-    })
+    expect(saved).toMatchObject({ description: 'Three departures, flight plans filed.' })
     expect(saved).not.toHaveProperty('mode')
-    const changed = await change(saved.id, { description: 'Reworded.', atctrainer: 'other' })
-    expect(changed).toMatchObject({ description: 'Reworded.', atctrainer: 'other' })
+    const changed = await change(saved.id, { description: 'Reworded.' })
+    expect(changed).toMatchObject({ description: 'Reworded.' })
   })
 
-  it('picks its student position and teacher position from Positions', async () => {
-    const saved = await save({ studentPosition: center.id, teacherPosition: tower.id })
+  it('takes its name, airport and student position from its pick, whatever was sent', async () => {
+    const saved = await save({
+      name: 'Typed name',
+      airport: 'KTYP',
+      studentPosition: center.id,
+    })
+    const taken = { name: 'Busy afternoon', airport: 'XYZ', studentPosition: tower.id }
+    expect(saved).toMatchObject(taken)
 
-    expect(saved).toMatchObject({ studentPosition: center.id, teacherPosition: tower.id })
+    expect(
+      await change(saved.id, { name: 'Typed name', airport: 'KTYP', studentPosition: center.id }),
+    ).toMatchObject(taken)
+
+    // Another pick, from which vNAS names no primary airport.
+    const other = await atctrainerScenario(payload, {
+      name: 'Quiet night',
+      airportCode: null,
+      studentPosition: center.id,
+    })
+    expect(await change(saved.id, { atctrainerScenario: other.id })).toMatchObject({
+      name: 'Quiet night',
+      airport: '',
+      studentPosition: center.id,
+    })
   })
 
-  it('needs a student position and a teacher position', async () => {
-    const refused = await refusal(save({ studentPosition: null!, teacherPosition: null! }))
+  it('follows a change to its pick when it is next saved', async () => {
+    const saved = await save({})
+    await payload.update({
+      collection: 'atctrainer-scenarios',
+      id: saved.atctrainerScenario as string,
+      data: { name: 'Busy evening', airportCode: 'ABC', studentPosition: center.id },
+    })
 
-    expect(refused).toEqual([
-      { path: 'studentPosition', message: 'This field is required.' },
+    expect(await change(saved.id, { description: 'Reworded.' })).toMatchObject({
+      name: 'Busy evening',
+      airport: 'ABC',
+      studentPosition: center.id,
+    })
+  })
+
+  it('may pick the same ATCTrainer scenario as another', async () => {
+    const first = await save({})
+    const second = await save({ atctrainerScenario: first.atctrainerScenario })
+
+    expect(second.id).not.toBe(first.id)
+    expect(second.atctrainerScenario).toBe(first.atctrainerScenario)
+    expect(second.name).toBe(first.name)
+  })
+
+  it('is refused without a pick, however it lost it', async () => {
+    const refused = [{ path: 'atctrainerScenario', message: 'Pick the ATCTrainer scenario.' }]
+
+    expect(await refusal(save({ atctrainerScenario: null }))).toEqual(refused)
+    // As the form sends a new scenario, whose name and student position nobody can type.
+    expect(
+      await refusal(save({ atctrainerScenario: null, name: null!, studentPosition: null! })),
+    ).toEqual(refused)
+    const saved = await save({})
+    expect(await refusal(change(saved.id, { atctrainerScenario: null }))).toEqual(refused)
+    // Retiring is staff's, so an author's save doesn't retire it.
+    expect(await refusal(save({ atctrainerScenario: null, retired: true }))).toEqual(refused)
+  })
+
+  it('needs no pick when the save leaves it retired, and then keeps what it holds', async () => {
+    const saved = await save({})
+    const retired = await payload.update({
+      collection: 'scenarios',
+      id: saved.id,
+      depth: 0,
+      data: { atctrainerScenario: null, retired: true },
+    })
+    const held = { name: 'Busy afternoon', airport: 'XYZ', studentPosition: tower.id }
+    expect(retired).toMatchObject({ atctrainerScenario: null, retired: true, ...held })
+
+    expect(
+      await change(saved.id, {
+        name: 'Typed name',
+        airport: 'KTYP',
+        studentPosition: center.id,
+        description: 'Reworded.',
+      }),
+    ).toMatchObject({ ...held, description: 'Reworded.' })
+    // Back in use, it needs one.
+    expect(
+      await refusal(
+        payload.update({ collection: 'scenarios', id: saved.id, data: { retired: false } }),
+      ),
+    ).toEqual([{ path: 'atctrainerScenario', message: 'Pick the ATCTrainer scenario.' }])
+  })
+
+  it('is refused a pick whose student position Positions lacks', async () => {
+    const pick = await atctrainerScenario(payload, { name: 'Quiet night' })
+
+    expect(await refusal(save({ atctrainerScenario: pick.id }))).toEqual([
+      {
+        path: 'atctrainerScenario',
+        message:
+          "That ATCTrainer scenario's student position isn't in Positions. Sync positions, then scenarios.",
+      },
+    ])
+  })
+
+  it('is refused a pick vNAS has removed, unless it already has it', async () => {
+    const saved = await save({})
+    const pick = saved.atctrainerScenario as string
+    await payload.update({
+      collection: 'atctrainer-scenarios',
+      id: pick,
+      data: { removed: true },
+    })
+
+    expect(await change(saved.id, { description: 'Reworded.' })).toMatchObject({
+      atctrainerScenario: pick,
+      name: 'Busy afternoon',
+    })
+    expect(await refusal(save({ atctrainerScenario: pick }))).toEqual([
+      {
+        path: 'atctrainerScenario',
+        message: expect.stringContaining('This field has the following invalid selections:'),
+      },
+    ])
+  })
+
+  it('is refused a pick that doesn’t exist', async () => {
+    expect(await refusal(save({ atctrainerScenario: tower.id }))).toEqual([
+      {
+        path: 'atctrainerScenario',
+        message: expect.stringContaining('This field has the following invalid selections:'),
+      },
+    ])
+  })
+
+  it('needs a teacher position', async () => {
+    expect(await refusal(save({ teacherPosition: null! }))).toEqual([
       { path: 'teacherPosition', message: 'This field is required.' },
     ])
   })
 
-  it('refuses a retired position', async () => {
+  it('refuses a retired teacher position, and takes a retired student position from its pick', async () => {
     const dropped = await position(payload, 'XYZ_GND', { retired: true })
 
-    expect(await refusal(save({ studentPosition: dropped.id }))).toEqual([
-      { path: 'studentPosition', message: RETIRED },
-    ])
     expect(await refusal(save({ teacherPosition: dropped.id }))).toEqual([
       { path: 'teacherPosition', message: RETIRED },
     ])
+    expect(await save({}, dropped)).toMatchObject({ studentPosition: dropped.id })
   })
 
   it('keeps a position it already names when vNAS drops it', async () => {
     const saved = await save({})
     await payload.update({ collection: 'positions', id: center.id, data: { retired: true } })
 
-    const changed = await change(saved.id, { name: 'Busy evening' })
+    const changed = await change(saved.id, { description: 'Reworded.' })
 
-    expect(changed).toMatchObject({ name: 'Busy evening', teacherPosition: center.id })
+    expect(changed).toMatchObject({ description: 'Reworded.', teacherPosition: center.id })
   })
 
   it('refuses a retired position it does not already name', async () => {
@@ -195,15 +309,13 @@ describe('a scenario saved by its course’s author', () => {
     await payload.update({ collection: 'positions', id: tower.id, data: { retired: true } })
     await payload.update({ collection: 'positions', id: center.id, data: { retired: true } })
 
-    // Each stays where it is, even when the save sets them again.
-    expect(
-      await change(saved.id, { studentPosition: tower.id, teacherPosition: center.id }),
-    ).toMatchObject({ studentPosition: tower.id, teacherPosition: center.id })
-    // Swapped, each is picked into the slot that doesn't name it.
-    expect(
-      await refusal(change(saved.id, { studentPosition: center.id, teacherPosition: tower.id })),
-    ).toEqual([
-      { path: 'studentPosition', message: RETIRED },
+    // Each stays where it is, even when the save sets it again.
+    expect(await change(saved.id, { teacherPosition: center.id })).toMatchObject({
+      studentPosition: tower.id,
+      teacherPosition: center.id,
+    })
+    // The student's, picked for the teacher.
+    expect(await refusal(change(saved.id, { teacherPosition: tower.id }))).toEqual([
       { path: 'teacherPosition', message: RETIRED },
     ])
   })
@@ -327,6 +439,49 @@ describe('the migration to scenario events', () => {
   })
 })
 
+describe('the migration to ATCTrainer scenarios picked', () => {
+  it('carries existing scenarios with no pick and all else they hold, and drops the typed link', async () => {
+    const { pool, drizzle } = payload.db as unknown as PostgresAdapter
+    const { course: owner } = await course('X-TWR')
+    const events = [{ difficulty: 'hard' as const, callsign: 'QQQ101', description: 'Calls.' }]
+    const made = await payload.create({
+      collection: 'scenarios',
+      data: { course: owner.id, ...(await setup()), description: 'As it was.', events },
+    })
+    const args = { db: drizzle, payload, req: {} as PayloadRequest }
+
+    // Back to the old shape, then fill it as the old schema allowed.
+    await pickMigration.down(args)
+    try {
+      await pool.query(
+        `update "scenarios" set "name" = 'Typed name', "airport" = 'KXYZ', "atctrainer" = 'made-up-link'`,
+      )
+    } finally {
+      await pickMigration.up(args)
+    }
+
+    expect(await payload.findByID({ collection: 'scenarios', id: made.id, depth: 0 })).toEqual({
+      id: made.id,
+      course: owner.id,
+      atctrainerScenario: null,
+      name: 'Typed name',
+      airport: 'KXYZ',
+      studentPosition: tower.id,
+      teacherPosition: center.id,
+      description: 'As it was.',
+      events: [expect.objectContaining({ ...events[0], id: made.events![0].id })],
+      retired: false,
+      createdAt: made.createdAt,
+      updatedAt: made.updatedAt,
+    })
+    const { rows } = await pool.query(
+      `select column_name from information_schema.columns
+       where table_name = 'scenarios' and column_name = 'atctrainer'`,
+    )
+    expect(rows).toEqual([])
+  })
+})
+
 describe('the migration to Easy, Medium and Hard', () => {
   type OldScenario = { course: string; name: string; difficulty: string | null }
 
@@ -405,14 +560,7 @@ describe('scenarios offered by a lesson plan', () => {
     const { course: owner, version } = await course('X-TWR')
     const offered = await payload.create({
       collection: 'scenarios',
-      data: {
-        course: owner.id,
-        name: 'Busy afternoon',
-        airport: 'KXYZ',
-        studentPosition: tower.id,
-        teacherPosition: center.id,
-        ...data,
-      },
+      data: { course: owner.id, ...(await setup()), ...data },
     })
     const plan = await payload.create({
       collection: 'lesson-plans',
@@ -428,10 +576,9 @@ describe('scenarios offered by a lesson plan', () => {
     return { offered, scenarios: body.modules[0].lessonPlans[0].scenarios }
   }
 
-  it('are served with their positions, description, events and ATCTrainer link, and no tasks, mode or difficulty', async () => {
+  it('are served with their positions, description and events, an empty ATCTrainer link, and no tasks, mode or difficulty', async () => {
     const { offered, scenarios } = await served({
       description: 'Three departures, flight plans filed.',
-      atctrainer: 'busy-afternoon-1',
       events: [
         {
           difficulty: 'medium',
@@ -447,7 +594,7 @@ describe('scenarios offered by a lesson plan', () => {
       {
         id: offered.id,
         name: 'Busy afternoon',
-        airport: 'KXYZ',
+        airport: 'XYZ',
         // Each position by its vNAS id.
         studentPosition: 'vnas-XYZ_TWR',
         teacherPosition: 'vnas-XYZ_83_CTR',
@@ -469,7 +616,7 @@ describe('scenarios offered by a lesson plan', () => {
             description: 'TMU ground stop.',
           },
         ],
-        atctrainer: 'busy-afternoon-1',
+        atctrainer: '',
         retired: false,
       },
     ])
@@ -477,10 +624,10 @@ describe('scenarios offered by a lesson plan', () => {
     expect(scenarios[0]).not.toHaveProperty('difficulty')
   })
 
-  it('serve an empty description and ATCTrainer link when unset', async () => {
+  it('serve an empty description when unset', async () => {
     const { scenarios } = await served({})
 
-    expect(scenarios[0]).toMatchObject({ description: '', atctrainer: '' })
+    expect(scenarios[0]).toMatchObject({ description: '' })
   })
 
   it('serve no events for a scenario with none', async () => {
