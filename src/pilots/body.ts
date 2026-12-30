@@ -47,7 +47,9 @@ type Node = {
   } | null
 }
 
-const isPageLink = ({ type, fields }: Node) => type === 'link' && fields?.linkType === 'internal'
+/** An `autolink` too: the editor makes none to a page, but a save through the API may. */
+const isPageLink = ({ type, fields }: Node) =>
+  (type === 'link' || type === 'autolink') && fields?.linkType === 'internal'
 
 const everyNode = (nodes: Node[]): Node[] =>
   nodes.flatMap((node) => [node, ...everyNode(node.children ?? [])])

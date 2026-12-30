@@ -39,35 +39,32 @@ beforeEach(async () => {
 
 afterAll(() => clear(payload))
 
-const linking = () =>
-  state([
-    paragraph([
-      link(
-        'made-up-link',
-        {
-          linkType: 'internal',
-          newTab: false,
-          doc: { relationTo: 'book-pages', value: bookPage.id },
-        },
-        'Made-up words',
-      ),
-    ]),
-  ])
+const linking = (type: 'link' | 'autolink' = 'link') => {
+  const node = link(
+    'made-up-link',
+    { linkType: 'internal', newTab: false, doc: { relationTo: 'book-pages', value: bookPage.id } },
+    'Made-up words',
+  )
+  return state([paragraph([{ ...node, type }])])
+}
 
 const words = () => state([paragraph([text('Made-up words')])])
 
 describe('a link to a book page', () => {
-  it('is its words in an airport’s history', async () => {
-    await payload.update({
-      collection: 'airports',
-      id: airport.id,
-      data: { history: linking() } as never,
-    })
+  it.each(['link', 'autolink'] as const)(
+    'saved as a %s node is its words in an airport’s history',
+    async (type) => {
+      await payload.update({
+        collection: 'airports',
+        id: airport.id,
+        data: { history: linking(type) } as never,
+      })
 
-    const { status, body } = await readPilots(payload, 'airports/XX1')
-    expect(status).toBe(200)
-    expect(body.history).toEqual(words())
-  })
+      const { status, body } = await readPilots(payload, 'airports/XX1')
+      expect(status).toBe(200)
+      expect(body.history).toEqual(words())
+    },
+  )
 
   it('is its words in an airport page’s body, read and previewed', async () => {
     await makePage(payload, airport, { title: 'Example page', body: linking() })
