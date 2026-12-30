@@ -25,6 +25,8 @@ describe('the browser-check seed', () => {
       'routing@example.test',
       'airports@example.test',
       'named-editor@example.test',
+      'books@example.test',
+      'book-editor@example.test',
     ])
 
     const { user } = await payload.login({
@@ -389,6 +391,61 @@ describe('the browser-check seed', () => {
     )
     expect(aircraft.filter(({ flightPlan }) => flightPlan === null)).toHaveLength(2)
     expect(aircraft.map(({ removed }) => removed).indexOf(true)).toBe(11)
+  })
+
+  it('makes two books, one with pages three levels deep and an editor of its own', async () => {
+    const { records } = await seedCheck(payload)
+    const signedIn = async (email: string) =>
+      (await payload.login({ collection: 'users', data: { email, password: PASSWORD } })).user
+    const booksEditor = await signedIn('books@example.test')
+    const named = await signedIn('book-editor@example.test')
+    const read = async (user: typeof named) => ({
+      books: (
+        await payload.find({ collection: 'books', sort: 'title', user, overrideAccess: false })
+      ).docs.map(({ id, audience }) => [id, audience]),
+      paths: (
+        await payload.find({ collection: 'book-pages', sort: 'path', user, overrideAccess: false })
+      ).docs.map(({ path }) => path),
+    })
+
+    const { manual, rules } = records.books
+    const address = '/reference/example-field-manual'
+    const inManual = [
+      `${address}/who-to-ask`,
+      `${address}/working-the-example-tower`,
+      `${address}/working-the-example-tower/handing-over`,
+      `${address}/working-the-example-tower/handing-over/the-handover-list`,
+      `${address}/working-the-example-tower/who-to-ask`,
+    ]
+    expect(await read(booksEditor)).toEqual({
+      books: [
+        [manual.id, 'everyone'],
+        [rules.id, 'staff'],
+      ],
+      paths: [...inManual, '/rules/quiet-hours/when-it-is-quiet'],
+    })
+    // The manual's editor, who has no role, reads it and its pages alone.
+    expect(await read(named)).toEqual({ books: [[manual.id, 'everyone']], paths: inManual })
+
+    // The links: a book page to another, a book page to an airport's, KXAA's history to a book page.
+    const pages = records['book-pages']
+    const body = async (key: string) =>
+      JSON.stringify(
+        (await payload.findByID({ collection: 'book-pages', id: pages[key].id, depth: 0 })).body,
+      )
+    const linkTo = (collection: string, id: string) =>
+      `"doc":{"value":"${id}","relationTo":"${collection}"}`
+    expect(await body('same slug, level 1')).toContain(linkTo('book-pages', pages['level 3'].id))
+    expect(await body('level 3')).toContain(
+      linkTo('airport-pages', records['airport-pages'].published.id),
+    )
+    const { history } = await payload.findByID({
+      collection: 'airports',
+      id: records.airports.KXAA.id,
+      depth: 0,
+    })
+    expect(JSON.stringify(history)).toContain(linkTo('book-pages', pages['level 1'].id))
+    expect(pages['level 3'].url).toBe(`/admin/collections/book-pages/${pages['level 3'].id}`)
   })
 
   it('refuses a database that has rows, unless asked to reset it', async () => {
