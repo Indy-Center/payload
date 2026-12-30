@@ -234,16 +234,44 @@ describe('a scenario saved by its course’s author', () => {
     ).toEqual([{ path: 'atctrainerScenario', message: 'Pick the ATCTrainer scenario.' }])
   })
 
-  it('is refused a pick whose student position Positions lacks', async () => {
+  it('is refused a new pick whose student position Positions lacks', async () => {
     const pick = await atctrainerScenario(payload, { name: 'Quiet night' })
-
-    expect(await refusal(save({ atctrainerScenario: pick.id }))).toEqual([
+    const refused = [
       {
         path: 'atctrainerScenario',
         message:
           "That ATCTrainer scenario's student position isn't in Positions. Sync positions, then scenarios.",
       },
-    ])
+    ]
+
+    expect(await refusal(save({ atctrainerScenario: pick.id }))).toEqual(refused)
+    const saved = await save({})
+    expect(await refusal(change(saved.id, { atctrainerScenario: pick.id }))).toEqual(refused)
+  })
+
+  it('still saves when the pick it has loses its student position, and keeps its last one', async () => {
+    const saved = await save({})
+    const pick = saved.atctrainerScenario as string
+    await payload.update({
+      collection: 'atctrainer-scenarios',
+      id: pick,
+      data: { name: 'Busy evening', studentPosition: null },
+    })
+    const kept = { atctrainerScenario: pick, name: 'Busy evening', studentPosition: tower.id }
+
+    expect(
+      await change(saved.id, { description: 'Reworded.', studentPosition: center.id }),
+    ).toMatchObject({ ...kept, description: 'Reworded.' })
+    // As the form does, sending the pick again.
+    expect(await change(saved.id, { atctrainerScenario: pick })).toMatchObject(kept)
+    expect(
+      await payload.update({
+        collection: 'scenarios',
+        id: saved.id,
+        depth: 0,
+        data: { retired: true },
+      }),
+    ).toMatchObject({ ...kept, retired: true })
   })
 
   it('is refused a pick vNAS has removed, unless it already has it', async () => {

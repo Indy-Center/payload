@@ -86,7 +86,15 @@ export const takeFromPick: CollectionBeforeChangeHook<Scenario> = async ({
 }) => {
   const pick = await findPick(req, sent.atctrainerScenario)
   const data = { ...sent, events: withAircraft(sent.events, pick, originalDoc?.events) }
-  if (pick) return { ...data, ...takenFrom(pick) }
+  if (pick) {
+    const taken = takenFrom(pick)
+    // Its student position gone, the scenario keeps its last; `requiredPick` refuses a new such pick.
+    return {
+      ...data,
+      ...taken,
+      studentPosition: taken.studentPosition ?? idOf(originalDoc?.studentPosition),
+    }
+  }
   if (operation === 'create') return data
   return {
     ...data,
@@ -151,10 +159,12 @@ export async function bringInStep(req: PayloadRequest): Promise<void> {
   }
 }
 
-/** ATCTrainer scenarios vNAS still lists, and the one the stored scenario already picks. */
-export const pickableScenarios: FilterOptions = async ({ id, req }) => {
-  const listed = { removed: { not_equals: true } }
-  if (!id) return listed
+/** The pick the stored scenario already has, by id; null for a new scenario. */
+async function storedPick(
+  req: PayloadRequest,
+  id: number | string | undefined,
+): Promise<string | null> {
+  if (!id) return null
   const stored = await req.payload.findByID({
     collection: 'scenarios',
     id: String(id),
@@ -164,17 +174,27 @@ export const pickableScenarios: FilterOptions = async ({ id, req }) => {
     overrideAccess: true,
     req,
   })
-  const picked = idOf(stored?.atctrainerScenario)
+  return idOf(stored?.atctrainerScenario)
+}
+
+/** ATCTrainer scenarios vNAS still lists, and the one the stored scenario already picks. */
+export const pickableScenarios: FilterOptions = async ({ id, req }) => {
+  const listed = { removed: { not_equals: true } }
+  const picked = await storedPick(req, id)
   return picked ? { or: [listed, { id: { equals: picked } }] } : listed
 }
 
-/** A pick with a student position, unless the scenario is retired: then it may have no pick. */
+/**
+ * A pick, unless the scenario is retired. A new or changed one needs a student position; one the
+ * scenario already has may have lost it since, and `takeFromPick` keeps the scenario's last.
+ */
 export const requiredPick: RelationshipFieldSingleValidation = async (value, options) => {
   if (!value) return (options.data as Partial<Scenario>).retired === true || NO_PICK
   const valid = await validations.relationship(value, options)
   if (valid !== true) return valid
   const pick = await findPick(options.req, value as string)
-  return !pick || pick.studentPosition ? true : PICK_WITHOUT_POSITION
+  if (!pick || pick.studentPosition) return true
+  return (await storedPick(options.req, options.id)) === pick.id || PICK_WITHOUT_POSITION
 }
 
 export const DETAILS_NOT_TIED = 'Tie the event to an aircraft to give it flight plan details.'
