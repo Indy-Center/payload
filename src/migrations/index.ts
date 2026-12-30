@@ -51,6 +51,7 @@ import * as migration_20261226_185218_nasr_parts from './20261226_185218_nasr_pa
 import * as migration_20261227_013500_adars from './20261227_013500_adars';
 import * as migration_20261227_060146_arrival_routes from './20261227_060146_arrival_routes';
 import * as migration_20261230_005838_simulators from './20261230_005838_simulators';
+import * as migration_20261230_020219_airport_pilot_information from './20261230_020219_airport_pilot_information';
 
 export const migrations = [
   {
@@ -316,6 +317,11 @@ export const migrations = [
   {
     up: migration_20261230_005838_simulators.up,
     down: migration_20261230_005838_simulators.down,
-    name: '20261230_005838_simulators'
+    name: '20261230_005838_simulators',
+  },
+  {
+    up: migration_20261230_020219_airport_pilot_information.up,
+    down: migration_20261230_020219_airport_pilot_information.down,
+    name: '20261230_020219_airport_pilot_information'
   },
 ];

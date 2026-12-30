@@ -1,4 +1,5 @@
 import type { CollectionConfig, TextField, TextFieldSingleValidation, Where } from 'payload'
+import { forPilots, showToPilotsField } from '@/airports/pilot-fields'
 import { hasText } from '@/has-text'
 import { airportCode } from '@/routing/airport'
 import { routingAccess } from '@/routing/access'
@@ -109,5 +110,7 @@ export const Airports: CollectionConfig = {
     { name: 'artcc', label: 'Owning center', type: 'text' },
     { name: 'logo', type: 'upload', relationTo: 'media' },
     editedSinceUploadField,
+    showToPilotsField,
+    forPilots,
   ],
 }

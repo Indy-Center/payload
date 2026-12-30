@@ -947,6 +947,110 @@ export interface Airport {
   artcc?: string | null;
   logo?: (string | null) | Media;
   editedSinceUpload?: boolean | null;
+  showToPilots?: boolean | null;
+  /**
+   * These people may edit this airport's pilot information and write drafts of its pages.
+   */
+  editors?: string[] | null;
+  /**
+   * From the FAA.
+   */
+  facilityKind?: ('airport' | 'heliport' | 'seaplane-base' | 'balloonport' | 'gliderport' | 'ultralight') | null;
+  /**
+   * From the FAA.
+   */
+  publicUse?: boolean | null;
+  city?: string | null;
+  /**
+   * At most 300 characters.
+   */
+  description?: string | null;
+  history?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * The first is the main photo. At most 12.
+   */
+  images?:
+    | {
+        image: string | Media;
+        caption?: string | null;
+        credit?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  parking?:
+    | {
+        name: string;
+        for: ('airline' | 'cargo' | 'general-aviation' | 'business' | 'military' | 'helicopter' | 'other')[];
+        /**
+         * Who parks where, in words.
+         */
+        rows?:
+          | {
+              who: string;
+              where: string;
+              /**
+               * Optional. Three letters, such as AAL.
+               */
+              airlines?: string[] | null;
+              id?: string | null;
+            }[]
+          | null;
+        notes?: string | null;
+        image?: (string | null) | Media;
+        id?: string | null;
+      }[]
+    | null;
+  scenery?:
+    | {
+        simulators: (string | Simulator)[];
+        title: string;
+        url: string;
+        type: 'freeware' | 'payware';
+        by: 'none' | 'developer' | 'partner';
+        developer?: string | null;
+        partner?: (string | null) | Partner;
+        image?: (string | null) | Media;
+        credit?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "simulators".
+ */
+export interface Simulator {
+  id: string;
+  name: string;
+  shortName: string;
+  /**
+   * Lower-case letters, digits and hyphens. It can’t change once saved.
+   */
+  slug: string;
+  /**
+   * Lower comes first.
+   */
+  order: number;
+  /**
+   * Retired simulators stay where they are named but aren’t offered for new picks.
+   */
+  retired?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1348,29 +1452,6 @@ export interface ArrivalProcedure {
         id?: string | null;
       }[]
     | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "simulators".
- */
-export interface Simulator {
-  id: string;
-  name: string;
-  shortName: string;
-  /**
-   * Lower-case letters, digits and hyphens. It can’t change once saved.
-   */
-  slug: string;
-  /**
-   * Lower comes first.
-   */
-  order: number;
-  /**
-   * Retired simulators stay where they are named but aren’t offered for new picks.
-   */
-  retired?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2115,6 +2196,52 @@ export interface AirportsSelect<T extends boolean = true> {
   artcc?: T;
   logo?: T;
   editedSinceUpload?: T;
+  showToPilots?: T;
+  editors?: T;
+  facilityKind?: T;
+  publicUse?: T;
+  city?: T;
+  description?: T;
+  history?: T;
+  images?:
+    | T
+    | {
+        image?: T;
+        caption?: T;
+        credit?: T;
+        id?: T;
+      };
+  parking?:
+    | T
+    | {
+        name?: T;
+        for?: T;
+        rows?:
+          | T
+          | {
+              who?: T;
+              where?: T;
+              airlines?: T;
+              id?: T;
+            };
+        notes?: T;
+        image?: T;
+        id?: T;
+      };
+  scenery?:
+    | T
+    | {
+        simulators?: T;
+        title?: T;
+        url?: T;
+        type?: T;
+        by?: T;
+        developer?: T;
+        partner?: T;
+        image?: T;
+        credit?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }
