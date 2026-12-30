@@ -98,6 +98,7 @@ export interface Config {
     'arrival-procedures': ArrivalProcedure;
     simulators: Simulator;
     books: Book;
+    'book-pages': BookPage;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -141,6 +142,7 @@ export interface Config {
     'arrival-procedures': ArrivalProceduresSelect<false> | ArrivalProceduresSelect<true>;
     simulators: SimulatorsSelect<false> | SimulatorsSelect<true>;
     books: BooksSelect<false> | BooksSelect<true>;
+    'book-pages': BookPagesSelect<false> | BookPagesSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -1643,6 +1645,55 @@ export interface Book {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "book-pages".
+ */
+export interface BookPage {
+  id: string;
+  /**
+   * It can’t change once saved.
+   */
+  book: string | Book;
+  /**
+   * The page this one sits under. Left empty, it is at the top level.
+   */
+  parent?: (string | null) | BookPage;
+  title: string;
+  /**
+   * The last part of the page’s address: lower-case letters, digits and hyphens. Left empty on a new page, it is made from the title.
+   */
+  slug?: string | null;
+  /**
+   * Shown where the page is listed. At most 300 characters.
+   */
+  summary?: string | null;
+  body?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Where the page sits among those with the same parent, lower first, then by title.
+   */
+  order: number;
+  /**
+   * Where the library shows the page, from its book, the pages above and its slug.
+   */
+  path?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1889,6 +1940,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'books';
         value: string | Book;
+      } | null)
+    | ({
+        relationTo: 'book-pages';
+        value: string | BookPage;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -2813,6 +2868,22 @@ export interface BooksSelect<T extends boolean = true> {
   summary?: T;
   editors?: T;
   withdrawn?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "book-pages_select".
+ */
+export interface BookPagesSelect<T extends boolean = true> {
+  book?: T;
+  parent?: T;
+  title?: T;
+  slug?: T;
+  summary?: T;
+  body?: T;
+  order?: T;
+  path?: T;
   updatedAt?: T;
   createdAt?: T;
 }

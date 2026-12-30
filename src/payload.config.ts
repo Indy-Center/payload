@@ -35,6 +35,7 @@ import { Fixes } from './collections/routing/Fixes'
 import { NavCriteria } from './collections/routing/NavCriteria'
 import { AirportPages } from './collections/airports/AirportPages'
 import { Simulators } from './collections/airports/Simulators'
+import { BookPages } from './collections/books/BookPages'
 import { Books } from './collections/books/Books'
 import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
@@ -114,6 +115,7 @@ export default buildConfig({
     ArrivalProcedures,
     Simulators,
     Books,
+    BookPages,
   ],
   globals: [TeacherResources, AdaptationData],
   endpoints: [

@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 import { bookAccess } from '@/books/access'
 import { bookAddress } from '@/books/address'
+import { pagesFollowBook, refuseDeleteWithPages } from '@/books/pages'
 import { cidsOnly } from '@/named-editors'
 import { slugField, summaryField } from '@/page-collections/definition'
 
@@ -17,6 +18,10 @@ export const Books: CollectionConfig = {
     group: 'Books',
   },
   access: bookAccess,
+  hooks: {
+    beforeDelete: [refuseDeleteWithPages],
+    afterChange: [pagesFollowBook],
+  },
   fields: [
     { name: 'title', type: 'text', required: true },
     {
