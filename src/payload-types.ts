@@ -81,6 +81,7 @@ export interface Config {
     'lesson-plans': LessonPlan;
     scenarios: Scenario;
     positions: Position;
+    'atctrainer-scenarios': AtctrainerScenario;
     'partner-categories': PartnerCategory;
     partners: Partner;
     airports: Airport;
@@ -119,6 +120,7 @@ export interface Config {
     'lesson-plans': LessonPlansSelect<false> | LessonPlansSelect<true>;
     scenarios: ScenariosSelect<false> | ScenariosSelect<true>;
     positions: PositionsSelect<false> | PositionsSelect<true>;
+    'atctrainer-scenarios': AtctrainerScenariosSelect<false> | AtctrainerScenariosSelect<true>;
     'partner-categories': PartnerCategoriesSelect<false> | PartnerCategoriesSelect<true>;
     partners: PartnersSelect<false> | PartnersSelect<true>;
     airports: AirportsSelect<false> | AirportsSelect<true>;
@@ -824,6 +826,110 @@ export interface Position {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "atctrainer-scenarios".
+ */
+export interface AtctrainerScenario {
+  id: string;
+  name: string;
+  airportCode?: string | null;
+  studentPosition?: (string | null) | Position;
+  minimumRating?: string | null;
+  airport?: (string | null) | Airport;
+  studentPositionVnasId: string;
+  aircraft?:
+    | {
+        vnasId: string;
+        callsign: string;
+        aircraftType: string;
+        difficulty: 'easy' | 'medium' | 'hard';
+        start?:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
+        presetCommands?:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
+        flightPlan?:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
+        removed?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  vnasId: string;
+  /**
+   * vNAS no longer lists it. The sync sets this, and clears it if vNAS restores it.
+   */
+  removed?: boolean | null;
+  raw?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airports".
+ */
+export interface Airport {
+  id: string;
+  code?: string | null;
+  /**
+   * Upper-case. An airport needs an ICAO or an FAA identifier.
+   */
+  icao?: string | null;
+  /**
+   * Upper-case.
+   */
+  faa?: string | null;
+  /**
+   * Upper-case. Optional.
+   */
+  iata?: string | null;
+  name?: string | null;
+  /**
+   * Two letters, for US airports.
+   */
+  state?: string | null;
+  /**
+   * Decimal degrees.
+   */
+  latitude?: number | null;
+  /**
+   * Decimal degrees.
+   */
+  longitude?: number | null;
+  artcc?: string | null;
+  logo?: (string | null) | Media;
+  editedSinceUpload?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "partner-categories".
  */
 export interface PartnerCategory {
@@ -905,44 +1011,6 @@ export interface Partner {
         id?: string | null;
       }[]
     | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "airports".
- */
-export interface Airport {
-  id: string;
-  code?: string | null;
-  /**
-   * Upper-case. An airport needs an ICAO or an FAA identifier.
-   */
-  icao?: string | null;
-  /**
-   * Upper-case.
-   */
-  faa?: string | null;
-  /**
-   * Upper-case. Optional.
-   */
-  iata?: string | null;
-  name?: string | null;
-  /**
-   * Two letters, for US airports.
-   */
-  state?: string | null;
-  /**
-   * Decimal degrees.
-   */
-  latitude?: number | null;
-  /**
-   * Decimal degrees.
-   */
-  longitude?: number | null;
-  artcc?: string | null;
-  logo?: (string | null) | Media;
-  editedSinceUpload?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1529,6 +1597,10 @@ export interface PayloadLockedDocument {
         value: string | Position;
       } | null)
     | ({
+        relationTo: 'atctrainer-scenarios';
+        value: string | AtctrainerScenario;
+      } | null)
+    | ({
         relationTo: 'partner-categories';
         value: string | PartnerCategory;
       } | null)
@@ -2020,6 +2092,36 @@ export interface PositionsSelect<T extends boolean = true> {
   vnasId?: T;
   starred?: T;
   retired?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "atctrainer-scenarios_select".
+ */
+export interface AtctrainerScenariosSelect<T extends boolean = true> {
+  name?: T;
+  airportCode?: T;
+  studentPosition?: T;
+  minimumRating?: T;
+  airport?: T;
+  studentPositionVnasId?: T;
+  aircraft?:
+    | T
+    | {
+        vnasId?: T;
+        callsign?: T;
+        aircraftType?: T;
+        difficulty?: T;
+        start?: T;
+        presetCommands?: T;
+        flightPlan?: T;
+        removed?: T;
+        id?: T;
+      };
+  vnasId?: T;
+  removed?: T;
+  raw?: T;
   updatedAt?: T;
   createdAt?: T;
 }
