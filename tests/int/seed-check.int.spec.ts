@@ -21,6 +21,7 @@ describe('the browser-check seed', () => {
       'lead@example.test',
       'author@example.test',
       'routing@example.test',
+      'airports@example.test',
     ])
 
     const { user } = await payload.login({
@@ -124,6 +125,24 @@ describe('the browser-check seed', () => {
     })
     expect(classes.docs.map((one) => one.code).sort()).toEqual(['XJET', 'XPIS'])
     expect(Math.max(...classes.docs.map((one) => one.types?.length ?? 0))).toBeGreaterThan(100)
+
+    // An airports editor reads the four simulators and a retired one.
+    const { user: airportsEditor } = await payload.login({
+      collection: 'users',
+      data: { email: 'airports@example.test', password: PASSWORD },
+    })
+    const simulators = await payload.find({
+      collection: 'simulators',
+      user: airportsEditor,
+      overrideAccess: false,
+    })
+    expect(simulators.docs.map((one) => [one.slug, one.retired])).toEqual([
+      ['msfs-2024', false],
+      ['msfs-2020', false],
+      ['x-plane-12', false],
+      ['x-plane-11', false],
+      ['efs-9', true],
+    ])
 
     // A satellite tower carries its TRACON as its parent facility.
     expect(

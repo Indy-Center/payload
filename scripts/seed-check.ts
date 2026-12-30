@@ -20,6 +20,7 @@ import { createLocalReq, getPayload, type CollectionSlug, type Payload } from 'p
 import { publishingFaults } from '../src/courseware/publishing'
 import { resetDatabase } from '../src/dev/reset-database'
 import { CREDENTIALS } from '../src/migrations/20261026_030346_credentials'
+import { SIMULATORS } from '../src/migrations/20261230_005838_simulators'
 import config from '../src/payload.config'
 import { storedFrom } from '../src/positions/sync'
 import { readPositions } from '../src/positions/vnas'
@@ -88,6 +89,12 @@ const ACCOUNTS: SeedAccount[] = [
     email: 'routing@example.test',
     cid: '1000004',
     roles: ['routing:editor'],
+    password: PASSWORD,
+  },
+  {
+    email: 'airports@example.test',
+    cid: '1000005',
+    roles: ['airports:editor'],
     password: PASSWORD,
   },
 ]
@@ -1074,6 +1081,33 @@ async function seedArrivalProcedures(payload: Payload): Promise<MadeIn> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Simulators
+
+/** The four the simulators migration makes, created only where missing, and one retired. */
+async function seedSimulators(payload: Payload): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const retired = {
+    name: 'Example Flight Sim 9',
+    shortName: 'EFS 9',
+    slug: 'efs-9',
+    order: 9,
+    retired: true,
+  }
+  for (const simulator of [...SIMULATORS, retired]) {
+    const { docs } = await payload.find({
+      collection: 'simulators',
+      where: { slug: { equals: simulator.slug } },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    })
+    if (docs[0]) into[simulator.slug] = made('simulators', docs[0].id)
+    else await make(payload, into, 'simulators', simulator.slug, simulator)
+  }
+  return into
+}
+
+// ---------------------------------------------------------------------------------------------
 
 /**
  * Seeds the database `payload` is connected to. Refuses one that has rows unless `reset`, which
@@ -1125,6 +1159,7 @@ export async function seedCheck(
   records.airways = await seedAirways(payload)
   records['departure-procedures'] = await seedDepartureProcedures(payload)
   records['arrival-procedures'] = await seedArrivalProcedures(payload)
+  records.simulators = await seedSimulators(payload)
   return { records, accounts: ACCOUNTS }
 }
 
