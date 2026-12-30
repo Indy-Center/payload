@@ -30,7 +30,15 @@ const COLUMNS = {
     'LAT_DECIMAL',
     'LONG_DECIMAL',
   ],
-  'APT_BASE.csv': ['EFF_DATE', 'ARPT_ID', 'LAT_DECIMAL', 'LONG_DECIMAL', 'ICAO_ID'],
+  'APT_BASE.csv': [
+    'EFF_DATE',
+    'SITE_TYPE_CODE',
+    'ARPT_ID',
+    'FACILITY_USE_CODE',
+    'LAT_DECIMAL',
+    'LONG_DECIMAL',
+    'ICAO_ID',
+  ],
   'ARB_SEG.csv': [
     'EFF_DATE',
     'LOCATION_ID',
@@ -155,6 +163,23 @@ const navaid = (
   LONG_DECIMAL: lon,
 })
 
+/** An airport or another facility, with its site type (`A`, `H`, …) and use (`PU` or `PR`). */
+const facility = (
+  ARPT_ID: string,
+  ICAO_ID: string,
+  SITE_TYPE_CODE: string,
+  FACILITY_USE_CODE: string,
+  lat: number,
+  lon: number,
+): Row => ({
+  SITE_TYPE_CODE,
+  ARPT_ID,
+  FACILITY_USE_CODE,
+  LAT_DECIMAL: lat,
+  LONG_DECIMAL: lon,
+  ICAO_ID,
+})
+
 /** The points of one body or transition of a procedure, each a name and a region. */
 const route = (
   code: string,
@@ -246,8 +271,8 @@ export function madeUpTables(): Tables {
       navaid('WXR', 'VOR/DME', 'XB', 'WEXRIDGE', 30.5, 40.5),
     ],
     'APT_BASE.csv': [
-      { ARPT_ID: 'XAA', ICAO_ID: 'KXAA', LAT_DECIMAL: 11, LONG_DECIMAL: 21 },
-      { ARPT_ID: 'XB1', ICAO_ID: '', LAT_DECIMAL: 11.1, LONG_DECIMAL: 21.1 },
+      facility('XAA', 'KXAA', 'A', 'PU', 11, 21),
+      facility('XB1', '', 'H', 'PR', 11.1, 21.1),
     ],
     'AWY_SEG_ALT.csv': [
       ...airwayPoints('WX901', 'C', [

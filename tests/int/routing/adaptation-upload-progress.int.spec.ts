@@ -54,6 +54,7 @@ describe('the last attempt', () => {
       'bundle: CDRs',
       'comparing with what is stored',
       'navigation data against what is stored',
+      'airports against what is stored',
       'CDRs against what is stored',
       'answered',
     ])

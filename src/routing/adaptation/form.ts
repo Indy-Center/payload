@@ -160,12 +160,33 @@ export type NavigationPart = Exclude<NasrPart, 'cdrs'>
 /** One collection's part of the bundle's report. */
 export type NasrPartReport = Pick<FileReport, 'records' | 'notes'>
 
+/** What the NASR bundle did to the airports the CMS holds (payload decision 0007). */
+export type NasrAirportsReport = {
+  /** How many had their kind or use set or changed. */
+  updated: number
+  /** How many the first upload showed to pilots; null for every later one. */
+  switchedOn: number | null
+  /** After the first: the codes of ZID's public-use airports that pilots aren't shown. */
+  notShown: string[]
+}
+
+/** The lines the screen shows for that. */
+export const airportLines = ({ updated, switchedOn, notShown }: NasrAirportsReport): string[] => [
+  `Airports: ${updated} kinds and uses updated`,
+  ...(switchedOn === null ? [] : [`Shown to pilots: ${switchedOn} airports switched on.`]),
+  ...(notShown.length === 0
+    ? []
+    : [`Public-use airports in ZID not shown to pilots: ${notShown.join(', ')}.`]),
+]
+
 /**
- * What the NASR bundle did: the one file fills five collections, with a report for each. It has
- * none for the CDRs where the CDR file was sent with it, which is then the one written.
+ * What the NASR bundle did: the one file fills five collections, with a report for each, and sets
+ * the airports' kinds and uses. It has none for the CDRs where the CDR file was sent with it,
+ * which is then the one written.
  */
 export type NasrReport = { release: Release } & Record<NavigationPart, NasrPartReport> & {
     cdrs?: NasrPartReport
+    airports: NasrAirportsReport
   }
 
 /** A report for each file sent; the bundle's is the one of another shape. */

@@ -2764,6 +2764,7 @@ export interface AdaptationDatum {
     uploadedAt?: string | null;
     uploadedBy?: (string | null) | User;
   };
+  pilotAirportsSwitchedOn?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -2889,6 +2890,7 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         uploadedAt?: T;
         uploadedBy?: T;
       };
+  pilotAirportsSwitchedOn?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;
