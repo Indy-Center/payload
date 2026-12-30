@@ -13,7 +13,8 @@ import config from '@/payload.config'
 const RESERVED = {
   public: 'every public read (decision 0005)',
   routing: 'every guarded routing read (decision 0006) and the adaptation upload',
-  library: "publishing a book and a book's status (payload decision 0008)",
+  library:
+    "the library's reads of books, and publishing one and its status (payload decision 0008)",
   pilots: 'every pilots read the library makes (decision 0007)',
 }
 
@@ -60,8 +61,8 @@ describe('the /api/public, /api/routing, /api/library and /api/pilots namespaces
   it('refuses a collection slugged library, saying why', () => {
     expect(() => assertNamespacesFree(withCollection('library'))).toThrow(
       "A collection's slug is `library`. Payload routes /api/library/* to that collection before " +
-        "root endpoints, so it would take publishing a book and a book's status (payload decision " +
-        '0008). Give it another slug.',
+        "root endpoints, so it would take the library's reads of books, and publishing one and its " +
+        'status (payload decision 0008). Give it another slug.',
     )
   })
 

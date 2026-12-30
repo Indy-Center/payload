@@ -8,7 +8,8 @@ import { slugField, summaryField } from '@/page-collections/definition'
 
 /**
  * A handbook, a policy or a guide (payload decision 0008): a title and an address for pages that
- * are published together, as a revision (`BookRevisions.ts`). Nothing here is served.
+ * are published together, as a revision (`BookRevisions.ts`). Readers get the
+ * newest revision; only the audience and Withdrawn act on them as soon as they are saved.
  */
 export const Books: CollectionConfig = {
   slug: 'books',

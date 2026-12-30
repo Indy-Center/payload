@@ -1,13 +1,15 @@
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 import { hasText } from '@payloadcms/richtext-lexical/shared'
 import type { CollectionSlug, PayloadRequest } from 'payload'
+import { publishedBookPages } from '@/books/newest-revisions'
 import { idOf } from '@/courseware/ids'
 import type { LinkedPage } from './document'
 import { loadImages } from './images'
 
 /**
- * Fills in a stored rich text for the library: an airport's history or a page's body. It is read
- * with `depth: 0`, so that uploads and links are ids, and only what a page draws is put in.
+ * Fills in a stored rich text for the library: an airport's history, or the body of an airport's
+ * page or a book's. It is read with `depth: 0`, or from a book's revision, so that uploads and links
+ * are ids, and only what a page draws is put in.
  */
 
 /** Of these pages of one collection, those readers have, by id. */
@@ -33,6 +35,7 @@ const publishedAirportPages: FindPages = async (req, ids) => {
  */
 const LINKED: Partial<Record<CollectionSlug, FindPages>> = {
   'airport-pages': publishedAirportPages,
+  'book-pages': publishedBookPages,
 }
 
 type RecordId = string | { id: string } | null
