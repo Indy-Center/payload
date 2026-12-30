@@ -7,6 +7,7 @@ import {
   type CollectionSlug,
   type Endpoint,
 } from 'payload'
+import { revertToPublished } from './revert'
 
 /** The versions a collection of pages with drafts keeps, and restoring one (payload 0007). */
 
@@ -138,5 +139,5 @@ export const pageVersions = (): Pick<CollectionConfig, 'versions' | 'hooks' | 'e
     afterChange: [keepUnpublished, dropOldVersions],
     beforeOperation: [refuseRestoreInPlace],
   },
-  endpoints: [restoreAsDraft],
+  endpoints: [restoreAsDraft, revertToPublished],
 })

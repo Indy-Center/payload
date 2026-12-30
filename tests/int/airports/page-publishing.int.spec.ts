@@ -350,6 +350,114 @@ describe('what is kept of a page', () => {
 const versionNamed = async (id: string, title: string) =>
   (await versionsOf(id)).find(({ version }) => version.title === title)!.id
 
+/** Payload's "Revert to published": the page as readers have it, read and sent back. */
+describe('reverting to the published page', () => {
+  const read = async (user: User, id: string) =>
+    (await send(user, 'GET', `/${id}?locale=undefined&fallback-locale=null&depth=0`)).body
+  const sendBack = (user: User, id: string, body: Record<string, unknown>) =>
+    send(user, 'PATCH', `/${id}?locale=undefined&fallback-locale=null&depth=0`, body)
+  const STALE =
+    'Someone else saved this since you opened it. Reload the page and make your changes again.'
+
+  const people: [string, () => User][] = [
+    ['airports:editor', () => publisher],
+    ['the named editor', () => named],
+  ]
+  it.each(people)('as %s discards the newer draft and changes nothing else', async (_n, who) => {
+    const { id } = await page('Page 1', 'published')
+    const fields = { linkType: 'custom', newTab: false, url: 'https://example.com' }
+    const body = state([paragraph([link('made-up-link', fields, 'Made-up words')])])
+    await update(id, { title: 'Page 2', body, _status: 'published' }, false, publisher)
+    const before = await versionsOf(id)
+    const live = await payload.findByID({ collection: 'airport-pages', id, depth: 0 })
+    await saveDraft(id, 'Next')
+    await saveDraft(id, 'Next again')
+
+    const sent = await sendBack(who(), id, await read(who(), id))
+
+    expect(sent).toMatchObject({
+      status: 200,
+      body: { doc: { title: 'Page 2', _status: 'published' }, message: 'Updated successfully.' },
+    })
+    expect(await payload.findByID({ collection: 'airport-pages', id, depth: 0 })).toEqual(live)
+    expect(await seen(id, true)).toBe('Page 2: published')
+    expect(await versionsOf(id)).toEqual(before)
+
+    // The form now holds the page as it was sent, and saves from it.
+    const { updatedAt } = sent.body.doc
+    expect((await update(id, { title: 'After', updatedAt }, true, who())).title).toBe('After')
+  })
+
+  it('answers the same when there is no draft left to discard', async () => {
+    const { id } = await page('Page 1', 'published')
+    const before = await versionsOf(id)
+    expect((await sendBack(named, id, await read(named, id))).status).toBe(200)
+    expect(await versionsOf(id)).toEqual(before)
+  })
+
+  it('is refused as stale once the page has been published again', async () => {
+    const { id } = await page('Page 1', 'published')
+    await saveDraft(id, 'Next')
+    const old = await read(publisher, id)
+    await publish(id, 'Page 2')
+    await saveDraft(id, 'Next again')
+    expect(await sendBack(publisher, id, old)).toMatchObject({ status: 409, message: STALE })
+    expect(await seen(id)).toBe('Page 2: published')
+    expect(await seen(id, true)).toBe('Next again: draft')
+  })
+
+  it('is not what a form opened before the draft sends: that is refused as stale', async () => {
+    const { id } = await page('Page 1', 'published')
+    const opened = await read(publisher, id)
+    await saveDraft(id, 'Next', named)
+    for (const [body, query] of [
+      [{ ...opened, title: 'Mine' }, ''],
+      [{ ...opened, title: 'Mine', _status: 'draft' }, '?draft=true'],
+      [opened, '?draft=true'],
+      [{ updatedAt: opened.updatedAt, _status: 'published' }, ''],
+    ] as const) {
+      const sent = await send(publisher, 'PATCH', `/${id}${query}`, body)
+      expect(sent).toMatchObject({ status: 409, message: STALE })
+    }
+    expect(await seen(id, true)).toBe('Next: draft')
+  })
+
+  it('is refused while someone else is editing the page', async () => {
+    const { id } = await page('Page 1', 'published')
+    await saveDraft(id, 'Next', named)
+    const lock = (user: User) =>
+      payload.create({
+        collection: 'payload-locked-documents',
+        data: {
+          document: { relationTo: 'airport-pages', value: id },
+          user: { relationTo: 'users', value: user.id },
+        },
+      })
+    const { id: theirs } = await lock(named)
+    const sent = await sendBack(publisher, id, await read(publisher, id))
+    expect(sent).toMatchObject({
+      status: 423,
+      message: `Document with ID ${id} is currently locked by another user and cannot be updated.`,
+    })
+    expect(await seen(id, true)).toBe('Next: draft')
+
+    await payload.delete({ collection: 'payload-locked-documents', id: theirs })
+    await lock(publisher)
+    expect((await sendBack(publisher, id, await read(publisher, id))).status).toBe(200)
+    expect(await seen(id, true)).toBe('Page 1: published')
+  })
+
+  it('is refused to someone without the page, who loses nothing of it', async () => {
+    const { id } = await page('Page 1', 'published')
+    const body = await read(publisher, id)
+    await saveDraft(id, 'Next')
+    const stranger = await account('stranger@example.com', { cid: '9000003' })
+    const sent = await sendBack(stranger, id, body)
+    expect(sent).toMatchObject({ status: 403, message: NOT_ALLOWED })
+    expect(await seen(id, true)).toBe('Next: draft')
+  })
+})
+
 describe('restoring a version', () => {
   // "Restore this version" sends `draft=false`, "Restore as draft" sends `draft=true`.
   it.each([
