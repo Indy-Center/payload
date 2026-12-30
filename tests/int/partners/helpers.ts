@@ -1,3 +1,4 @@
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { ValidationError, type Payload } from 'payload'
 import sharp from 'sharp'
 import type { Media } from '@/payload-types'
@@ -48,8 +49,17 @@ export function svg(): TestFile {
 /**
  * Deletes every media record through Payload, which removes its files too. Emptying the tables
  * alone would leave them in the local media folder.
+ *
+ * A picture in use may not delete (one an airport requires, say), and an earlier test file may
+ * have left some in use, so every table that refers to media is emptied first, below the API.
  */
 export async function removeUploads(payload: Payload): Promise<void> {
+  const { pool } = payload.db as unknown as PostgresAdapter
+  const { rows } = await pool.query<{ table: string }>(
+    `select distinct conrelid::regclass::text as table from pg_constraint
+     where contype = 'f' and confrelid = 'media'::regclass`,
+  )
+  if (rows.length > 0) await pool.query(`truncate ${rows.map((row) => row.table)} cascade`)
   await payload.delete({ collection: 'media', where: { id: { exists: true } } })
 }
 
