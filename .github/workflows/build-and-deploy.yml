@@ -95,7 +95,7 @@ jobs:
           status=0
           ssh vps "test ! -e apps/$APP/restore-failed" || status=$?
           if [ "$status" = 1 ]; then
-            echo "::error title=Unfinished restore::A restore of the CMS failed or is running. Finish it with deploy/restore.sh (README, Backups), then re-run this deploy."
+            echo "::error title=Unfinished restore::A restore of the CMS failed or is running. Finish it with deploy/restore.sh (the wiki's Data and backups page), then re-run this deploy."
             exit 1
           elif [ "$status" != 0 ]; then
             echo "::error title=VPS unreachable::Couldn't check the VPS for an unfinished restore (ssh exited $status)."

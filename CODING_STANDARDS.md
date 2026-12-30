@@ -22,6 +22,6 @@ Read at review. The pre-commit hook and CI already enforce formatting, types and
 
 A changed collection comes with its regenerated `src/payload-types.ts` and a migration from `npm run payload migrate:create`. Without the migration it works locally and fails on the VPS.
 
-## The README's rules
+## The wiki's rules
 
-`README.md`'s Courseware section states rules the code keeps (who may do what, how editions are numbered, what the documents serve). A change that alters one of those rules changes that sentence in the same commit; a README that describes the old behaviour is a defect of the change, not of the README.
+[The wiki](https://github.com/Indy-Center/payload/wiki) states rules the code keeps (who may do what, how editions are numbered, what each read serves), and `README.md` lists every route. A change that alters one of those rules, or adds or changes a route, updates the wiki page, and the README's line where it has one, before its pull request merges; the pull request says which pages changed. A page that describes the old behaviour is a defect of the change, not of the page.
