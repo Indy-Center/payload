@@ -114,7 +114,9 @@ export type PilotPage = {
    * - a link to a page, an airport's or a book's, has `fields.doc.value` as a `LinkedPage`. When
    *   that page isn't published there is no link: its words stand in its place, as plain text. A
    *   book's page is published while its book's newest revision has it and the book isn't
-   *   withdrawn.
+   *   withdrawn;
+   * - a link to an address has an `https` `fields.url` and no `doc`; one with another address, or
+   *   none, is its words too.
    */
   body: SerializedEditorState | null
   /** When this version was published; null for a draft. */

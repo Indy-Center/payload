@@ -1,9 +1,7 @@
 import type { PayloadRequest } from 'payload'
-import { idOf } from '@/courseware/ids'
+import { recordIdOf } from '@/courseware/ids'
 import type { Media } from '@/payload-types'
 import type { Image } from './document'
-
-type MediaValue = string | { id: string } | null | undefined
 
 function imageOf({ url, alt, width, height, sizes }: Media): Image | null {
   if (!url) return null
@@ -23,12 +21,15 @@ function imageOf({ url, alt, width, height, sizes }: Media): Image | null {
   }
 }
 
-/** Looks up the named `media` records, and gives each as an `Image`: null for none or a deleted one. */
+/**
+ * Looks up the named `media` records, and gives each as an `Image`: null for none, a deleted one or
+ * a value that is no id, which a rich text may hold.
+ */
 export async function loadImages(
   req: PayloadRequest,
-  named: MediaValue[],
-): Promise<(media: MediaValue) => Image | null> {
-  const ids = [...new Set(named.map(idOf).filter((id) => id !== null))]
+  named: unknown[],
+): Promise<(media: unknown) => Image | null> {
+  const ids = [...new Set(named.map(recordIdOf).filter((id) => id !== null))]
   const { docs } =
     ids.length === 0
       ? { docs: [] }
@@ -41,5 +42,5 @@ export async function loadImages(
           req,
         })
   const images = new Map(docs.map((media) => [media.id, imageOf(media)]))
-  return (media) => images.get(idOf(media) ?? '') ?? null
+  return (media) => images.get(recordIdOf(media) ?? '') ?? null
 }
