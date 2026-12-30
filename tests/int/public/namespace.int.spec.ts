@@ -6,13 +6,15 @@ import config from '@/payload.config'
  * Payload hands `/api/<slug>/*` to a collection before it looks at root endpoints
  * (`handleEndpoints.js` in payload 3.90.2), so a collection slugged `public` would silently take
  * every route under `/api/public/v1/`, one slugged `routing` every route under `/api/routing/`: the
- * guarded reads and the adaptation upload, and one slugged `library` every route under
- * `/api/library/`. Globals live under `/api/globals/`, so a global may take any of these names.
+ * guarded reads and the adaptation upload, one slugged `library` every route under `/api/library/`,
+ * and one slugged `pilots` the library's reads of airports under `/api/pilots/`. Globals live under
+ * `/api/globals/`, so a global may take any of these names.
  */
 const RESERVED = {
   public: 'every public read (decision 0005)',
   routing: 'every guarded routing read (decision 0006) and the adaptation upload',
   library: "publishing a book and a book's status (payload decision 0008)",
+  pilots: 'every pilots read the library makes (decision 0007)',
 }
 
 function assertNamespacesFree(config: { collections: { slug: string }[] }) {
@@ -35,7 +37,7 @@ const withCollection = (slug: string) => ({
   collections: [...built.collections, { ...built.collections[0], slug }],
 })
 
-describe('the /api/public, /api/routing and /api/library namespaces', () => {
+describe('the /api/public, /api/routing, /api/library and /api/pilots namespaces', () => {
   it('are not taken by any collection', () => {
     expect(() => assertNamespacesFree(built)).not.toThrow()
   })
@@ -63,7 +65,15 @@ describe('the /api/public, /api/routing and /api/library namespaces', () => {
     )
   })
 
-  it('leaves a global named public, routing or library alone', () => {
+  it('refuses a collection slugged pilots, saying why', () => {
+    expect(() => assertNamespacesFree(withCollection('pilots'))).toThrow(
+      "A collection's slug is `pilots`. Payload routes /api/pilots/* to that collection before " +
+        'root endpoints, so it would take every pilots read the library makes (decision 0007). ' +
+        'Give it another slug.',
+    )
+  })
+
+  it('leaves a global named public, routing, library or pilots alone', () => {
     const withGlobals = {
       ...built,
       globals: [
@@ -71,6 +81,7 @@ describe('the /api/public, /api/routing and /api/library namespaces', () => {
         { ...built.globals[0], slug: 'public' },
         { ...built.globals[0], slug: 'routing' },
         { ...built.globals[0], slug: 'library' },
+        { ...built.globals[0], slug: 'pilots' },
       ],
     }
     expect(() => assertNamespacesFree(withGlobals)).not.toThrow()

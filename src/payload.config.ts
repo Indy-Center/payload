@@ -48,6 +48,7 @@ import { routingEndpoints } from './routing/endpoints'
 import { coursewareEndpoints } from './courseware/endpoints'
 import { IMPORT_FRAMEWORKS_PATH } from './courseware/import/form'
 import { partnersEndpoints } from './partners/endpoints'
+import { pilotsEndpoints } from './pilots/endpoints'
 import { positionsEndpoints } from './positions/endpoints'
 import { jobs } from './positions/jobs'
 import { publicEndpoints } from './public/endpoints'
@@ -127,6 +128,7 @@ export default buildConfig({
     ...booksEndpoints,
     ...coursewareEndpoints,
     ...partnersEndpoints,
+    ...pilotsEndpoints,
     ...positionsEndpoints,
     ...publicEndpoints,
     ...routingEndpoints,
