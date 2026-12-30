@@ -6,10 +6,6 @@ import { removeUploads } from '../partners/helpers'
 
 /** Empties the database and the media folder. */
 export async function clear(payload: Payload) {
-  // A picture among an airport's images can't be deleted, so the airports go first.
-  const all = { id: { exists: true } }
-  await payload.delete({ collection: 'airport-pages', where: all })
-  await payload.delete({ collection: 'airports', where: all })
   await removeUploads(payload)
   await resetDatabase(payload)
 }
