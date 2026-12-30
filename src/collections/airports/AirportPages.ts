@@ -6,6 +6,7 @@ import type {
 } from 'payload'
 import { relationship } from 'payload/shared'
 import { airportPageAccess } from '@/airports/access'
+import { airportPagePath } from '@/airports/pages'
 import { idOf } from '@/courseware/ids'
 import { hasText } from '@/has-text'
 import { pageDefinition, pageOrderField } from '@/pages/definition'
@@ -13,9 +14,6 @@ import type { AirportPage } from '@/payload-types'
 
 const NO_FAA = "That airport has no FAA identifier, so it can't have pages."
 const STAYS = 'A page stays with its airport. Make a new page on the other airport.'
-
-/** Where the library shows an airport's page. */
-export const airportPagePath = (faa: string, slug: string) => `/pilots/${faa.toLowerCase()}/${slug}`
 
 /** The airport's FAA identifier, read past access: a page's editor may not read every airport. */
 async function faaOf(req: PayloadRequest, id: string): Promise<string | null> {

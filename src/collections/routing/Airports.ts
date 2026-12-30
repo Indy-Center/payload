@@ -1,5 +1,6 @@
 import type { CollectionConfig, TextField, TextFieldSingleValidation, Where } from 'payload'
 import { airportAccess, routingFieldAccess } from '@/airports/access'
+import { pagesFollowFaa, refuseDeleteWithPages } from '@/airports/pages'
 import { forPilots, showToPilotsField } from '@/airports/pilot-fields'
 import { hasText } from '@/has-text'
 import { airportCode } from '@/routing/airport'
@@ -62,7 +63,9 @@ export const Airports: CollectionConfig = {
       refuseDeleteWhileUsed('airports', airportCode, (id): Where => ({
         or: [{ departures: { equals: id } }, { arrivals: { equals: id } }],
       })),
+      refuseDeleteWithPages,
     ],
+    afterChange: [pagesFollowFaa],
   },
   fields: [
     // The airport's title in the admin, kept in step with its identifiers on every save.
