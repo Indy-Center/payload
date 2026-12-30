@@ -177,6 +177,45 @@ describe('the browser-check seed', () => {
       ['none', 1],
     ])
 
+    // They read its three pages: one published, one with a newer draft, one only a draft.
+    const pages = records['airport-pages']
+    const statuses = async (draft: boolean) => {
+      const { docs } = await payload.find({
+        collection: 'airport-pages',
+        sort: 'order',
+        draft,
+        depth: 0,
+        user: named,
+        overrideAccess: false,
+      })
+      return docs.map(({ id, _status }) => [id, _status])
+    }
+    expect(await statuses(false)).toEqual([
+      [pages.published.id, 'published'],
+      [pages['published with a newer draft'].id, 'published'],
+      [pages.draft.id, 'draft'],
+    ])
+    expect(await statuses(true)).toEqual([
+      [pages.published.id, 'published'],
+      [pages['published with a newer draft'].id, 'draft'],
+      [pages.draft.id, 'draft'],
+    ])
+    // The history links to one of them, which links to another.
+    const { body } = await payload.findByID({
+      collection: 'airport-pages',
+      id: pages.published.id,
+      depth: 0,
+    })
+    const inHistory = await payload.findByID({
+      collection: 'airports',
+      id: records.airports.KXAA.id,
+      depth: 0,
+    })
+    const linkTo = (id: string) => `"doc":{"value":"${id}","relationTo":"airport-pages"}`
+    expect(JSON.stringify(inHistory.history)).toContain(linkTo(pages.published.id))
+    expect(JSON.stringify(body)).toContain(linkTo(pages['published with a newer draft'].id))
+    expect(pages.draft.url).toBe(`/admin/collections/airport-pages/${pages.draft.id}`)
+
     // A satellite tower carries its TRACON as its parent facility.
     expect(
       await payload.findByID({

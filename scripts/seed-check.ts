@@ -1149,6 +1149,101 @@ const words = (text: string, format = 0) => ({
   text,
 })
 const BOLD = 1
+const pageLink = (id: string, page: Made, text: string) =>
+  richTextNode('link', [words(text)], {
+    id,
+    version: 3,
+    fields: {
+      linkType: 'internal',
+      newTab: false,
+      doc: { relationTo: 'airport-pages', value: page.id },
+    },
+  })
+const tableRow = (headerState: number, ...cells: string[]) =>
+  richTextNode(
+    'tablerow',
+    cells.map((cell) =>
+      richTextNode('tablecell', [richTextNode('paragraph', [words(cell)])], {
+        headerState,
+        colSpan: 1,
+        rowSpan: 1,
+        backgroundColor: null,
+      }),
+    ),
+  )
+
+/**
+ * KXAA's pages, saved as a person saves them, so that each has the versions theirs would: one
+ * published with a newer draft, one published that links to it, and one that is only a draft.
+ */
+async function seedAirportPages(payload: Payload, airports: MadeIn): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const draft = async (key: string, data: Record<string, unknown>) => {
+    const { id } = await payload.create({
+      collection: 'airport-pages',
+      data: { airport: airports.KXAA.id, ...data } as never,
+      draft: true,
+      depth: 0,
+      overrideAccess: true,
+    })
+    into[key] = made('airport-pages', id)
+    return id
+  }
+  const save = (id: string, data: Record<string, unknown>, asDraft: boolean) =>
+    payload.update({
+      collection: 'airport-pages',
+      id,
+      data: data as never,
+      draft: asDraft,
+      depth: 0,
+      overrideAccess: true,
+    })
+  const publish = (id: string) => save(id, { _status: 'published' }, false)
+
+  const ramps = await draft('published with a newer draft', {
+    title: 'Finding your ramp',
+    order: 2,
+    summary: 'Which made-up ramp to ask for.',
+    body: {
+      root: richTextNode('root', [
+        richTextNode('heading', [words('The two ramps')], { tag: 'h2' }),
+        richTextNode('table', [
+          tableRow(1, 'Ramp', 'Who parks there'),
+          tableRow(0, 'Example Terminal', 'Airlines'),
+          tableRow(0, 'North Ramp', 'Everyone else'),
+        ]),
+      ]),
+    },
+  })
+  await publish(ramps)
+  await save(ramps, { title: 'Finding your ramp, reworded' }, true)
+
+  const lake = await draft('published', {
+    title: 'Coming back over the example lake',
+    order: 1,
+    summary: 'A made-up way back to the field, flown nowhere else.',
+    body: {
+      root: richTextNode('root', [
+        richTextNode('heading', [words('Before the lake')], { tag: 'h2' }),
+        richTextNode('paragraph', [
+          words('Follow '),
+          words('the example shore', BOLD),
+          words(' to the field. Once down, see '),
+          pageLink('5eed00000000000000000004', into['published with a newer draft'], 'the ramps'),
+          words('.'),
+        ]),
+      ]),
+    },
+  })
+  await publish(lake)
+
+  await draft('draft', {
+    title: 'Visiting the example museum',
+    order: 3,
+    summary: 'Not published yet.',
+  })
+  return into
+}
 
 /**
  * Fills every field pilots are told on KXAA, shows it to pilots and names an editor. Its center
@@ -1159,6 +1254,7 @@ async function seedPilotAirport(
   payload: Payload,
   airports: MadeIn,
   simulators: MadeIn,
+  pages: MadeIn,
 ): Promise<MadeIn> {
   const media: MadeIn = {}
   const field = await makePicture(payload, media, 'field', 'Example Regional from the air')
@@ -1191,6 +1287,8 @@ async function seedPilotAirport(
                 url: 'https://example.com/example-regional/history',
               },
             }),
+            words(', and its lake is on '),
+            pageLink('5eed00000000000000000005', pages.published, 'a page of its own'),
             words('.'),
           ]),
           richTextNode(
@@ -1311,7 +1409,13 @@ export async function seedCheck(
   records['departure-procedures'] = await seedDepartureProcedures(payload)
   records['arrival-procedures'] = await seedArrivalProcedures(payload)
   records.simulators = await seedSimulators(payload)
-  records.media = await seedPilotAirport(payload, records.airports, records.simulators)
+  records['airport-pages'] = await seedAirportPages(payload, records.airports)
+  records.media = await seedPilotAirport(
+    payload,
+    records.airports,
+    records.simulators,
+    records['airport-pages'],
+  )
   return { records, accounts: ACCOUNTS }
 }
 
