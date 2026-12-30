@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createLocalReq, getPayload, type CollectionSlug, type Payload } from 'payload'
+import type { AtctrainerAircraft, AtctrainerFlightPlan } from '../src/atctrainer/aircraft'
 import { publishingFaults } from '../src/courseware/publishing'
 import { resetDatabase } from '../src/dev/reset-database'
 import { CREDENTIALS } from '../src/migrations/20261026_030346_credentials'
@@ -83,6 +84,8 @@ const ACCOUNTS: SeedAccount[] = [
     password: PASSWORD,
   },
   { email: 'lead@example.test', cid: '1000002', roles: ['training:lead'], password: PASSWORD },
+  // A training admin who isn't the CMS admin.
+  { email: 'training@example.test', cid: '1000009', roles: ['training:admin'], password: PASSWORD },
   { email: 'author@example.test', cid: '1000003', roles: [], password: PASSWORD },
   {
     email: 'routing@example.test',
@@ -1074,6 +1077,152 @@ async function seedArrivalProcedures(payload: Payload): Promise<MadeIn> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// ATCTrainer scenarios
+
+/** `n` numbers the aircraft within its scenario. */
+const aircraft = (
+  n: number,
+  data: Omit<AtctrainerAircraft, 'vnasId' | 'presetCommands' | 'removed'> &
+    Partial<AtctrainerAircraft>,
+): AtctrainerAircraft => ({
+  vnasId: `example-aircraft-${n}`,
+  presetCommands: [],
+  removed: false,
+  ...data,
+})
+
+const flightPlan = (
+  destination: string,
+  cruiseAltitude: number,
+  route: string,
+  data: Partial<AtctrainerFlightPlan> = {},
+): AtctrainerFlightPlan => ({
+  rules: 'IFR',
+  departure: 'KXAA',
+  destination,
+  cruiseAltitude,
+  cruiseSpeed: 440,
+  route,
+  remarks: 'MADE UP',
+  aircraftType: 'B738/L',
+  ...data,
+})
+
+/** Twelve aircraft that between them have each kind of start, no flight plan, and a removed one. */
+const PUSH_AIRCRAFT: AtctrainerAircraft[] = [
+  ...['KXBB', 'KXCC', 'KXDD', 'KXEE', 'KXFF', 'KXGG'].map((destination, at) =>
+    aircraft(at + 1, {
+      callsign: `EXA3${at}1`,
+      aircraftType: 'B738',
+      difficulty: at < 3 ? 'easy' : 'medium',
+      start: { type: 'Parking', parking: `EXAMPLE ${at + 1}` },
+      presetCommands: [{ id: `example-command-${at + 1}`, command: 'SAY READY', timeOffset: 60 }],
+      flightPlan: flightPlan(
+        destination,
+        31000 + at * 1000,
+        'HHHH3 IIIII X999 JJJJJ X998 KKKKK X997 LLLLL MMMMM NNNNN KKKKK2',
+      ),
+    }),
+  ),
+  aircraft(7, {
+    callsign: 'EXA371',
+    aircraftType: 'A320',
+    difficulty: 'hard',
+    start: { type: 'OnRunway', runway: '98' },
+    flightPlan: flightPlan('KXBB', 28000, 'HHHH3 JJJJJ', { aircraftType: 'A320/L' }),
+  }),
+  aircraft(8, {
+    callsign: 'EXA381',
+    aircraftType: 'E170',
+    difficulty: 'hard',
+    start: { type: 'FixOrFrd', fix: 'IIIII270012', altitude: 9000 },
+    flightPlan: flightPlan('KXAA', 9000, 'KKKKK IIIII', {
+      departure: 'KXCC',
+      aircraftType: 'E170/L',
+    }),
+  }),
+  aircraft(9, {
+    callsign: 'N901XX',
+    aircraftType: 'C172',
+    difficulty: 'medium',
+    start: { type: 'Coordinates', heading: 180 },
+    flightPlan: flightPlan('XB1', 4500, 'VFR', {
+      rules: 'VFR',
+      cruiseSpeed: 105,
+      aircraftType: 'C172/G',
+    }),
+  }),
+  aircraft(10, {
+    callsign: 'N902XX',
+    aircraftType: 'C172',
+    difficulty: 'easy',
+    start: { type: 'Parking', parking: 'EXAMPLE RAMP' },
+    flightPlan: null,
+  }),
+  aircraft(11, {
+    callsign: 'N903XX',
+    aircraftType: 'BE36',
+    difficulty: 'medium',
+    start: { type: 'OnRunway', runway: '99' },
+    flightPlan: null,
+  }),
+  aircraft(12, {
+    callsign: 'EXA391',
+    aircraftType: 'B738',
+    difficulty: 'easy',
+    start: { type: 'Parking', parking: 'EXAMPLE 9' },
+    flightPlan: flightPlan('KXBB', 24000, 'HHHH3 IIIII'),
+    removed: true,
+  }),
+]
+
+/**
+ * Two made-up ATCTrainer scenarios, stored as the sync stores them: `push`, with an airport and
+ * twelve aircraft, too wide for a phone, and `quiet`, a center's, with no airport or minimum rating
+ * and one aircraft. vNAS has neither, so a real sync marks both removed.
+ */
+async function seedAtctrainerScenarios(
+  payload: Payload,
+  airports: MadeIn,
+  positions: MadeIn,
+): Promise<MadeIn> {
+  const into: MadeIn = {}
+  const position = async (callsign: string) => {
+    const { id, vnasId } = await payload.findByID({
+      collection: 'positions',
+      id: positions[callsign].id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    return { studentPosition: id, studentPositionVnasId: vnasId }
+  }
+  await make(payload, into, 'atctrainer-scenarios', 'push', {
+    vnasId: 'example-scenario-1',
+    name: 'Example Morning Push',
+    minimumRating: 'S1',
+    airportCode: 'XAA',
+    airport: airports.KXAA.id,
+    ...(await position('LOU_TWR')),
+    aircraft: PUSH_AIRCRAFT,
+  })
+  await make(payload, into, 'atctrainer-scenarios', 'quiet', {
+    vnasId: 'example-scenario-2',
+    name: 'Example Quiet Sector',
+    ...(await position('IND_83_CTR')),
+    aircraft: [
+      aircraft(1, {
+        callsign: 'EXA401',
+        aircraftType: 'B738',
+        difficulty: 'easy',
+        start: { type: 'FixOrFrd', fix: 'JJJJJ', altitude: 33000 },
+        flightPlan: flightPlan('KXBB', 33000, 'IIIII X999 JJJJJ'),
+      }),
+    ],
+  })
+  return into
+}
+
+// ---------------------------------------------------------------------------------------------
 
 /**
  * Seeds the database `payload` is connected to. Refuses one that has rows unless `reset`, which
@@ -1125,6 +1274,11 @@ export async function seedCheck(
   records.airways = await seedAirways(payload)
   records['departure-procedures'] = await seedDepartureProcedures(payload)
   records['arrival-procedures'] = await seedArrivalProcedures(payload)
+  records['atctrainer-scenarios'] = await seedAtctrainerScenarios(
+    payload,
+    records.airports,
+    records.positions,
+  )
   return { records, accounts: ACCOUNTS }
 }
 

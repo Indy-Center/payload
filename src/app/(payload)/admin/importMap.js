@@ -51,6 +51,7 @@ import { ScenarioOfferedBy as ScenarioOfferedBy_a83931f45d1aa647407b3993858daa2d
 import { FrequencyCell as FrequencyCell_f3122caea05cacf86ae3a5350c5931cc } from '../../../components/admin/positions/Frequency'
 import { FrequencyField as FrequencyField_f3122caea05cacf86ae3a5350c5931cc } from '../../../components/admin/positions/Frequency'
 import { SyncPositionsButton as SyncPositionsButton_d6aabdefc1aed5d29734081fbdbd74d7 } from '../../../components/admin/positions/SyncPositionsButton'
+import { ScenarioAircraft as ScenarioAircraft_2d563eabe5438e8aa46af811a43aef40 } from '../../../components/admin/atctrainer/ScenarioAircraft'
 import { SyncScenariosButton as SyncScenariosButton_aa8271ee2f1c547da59c15f138ed150c } from '../../../components/admin/atctrainer/SyncScenariosButton'
 import { AdarNote as AdarNote_383a763bfc1f4334e24eb7c014ce049f } from '../../../components/admin/routing/AdarNote'
 import { KeepRefusedFields as KeepRefusedFields_729de7a11e264e14017ff4a7c285ae32 } from '../../../components/admin/routing/KeepRefusedFields'
@@ -120,6 +121,7 @@ export const importMap = {
   "/components/admin/positions/Frequency#FrequencyCell": FrequencyCell_f3122caea05cacf86ae3a5350c5931cc,
   "/components/admin/positions/Frequency#FrequencyField": FrequencyField_f3122caea05cacf86ae3a5350c5931cc,
   "/components/admin/positions/SyncPositionsButton#SyncPositionsButton": SyncPositionsButton_d6aabdefc1aed5d29734081fbdbd74d7,
+  "/components/admin/atctrainer/ScenarioAircraft#ScenarioAircraft": ScenarioAircraft_2d563eabe5438e8aa46af811a43aef40,
   "/components/admin/atctrainer/SyncScenariosButton#SyncScenariosButton": SyncScenariosButton_aa8271ee2f1c547da59c15f138ed150c,
   "/components/admin/routing/AdarNote#AdarNote": AdarNote_383a763bfc1f4334e24eb7c014ce049f,
   "/components/admin/routing/KeepRefusedFields#KeepRefusedFields": KeepRefusedFields_729de7a11e264e14017ff4a7c285ae32,

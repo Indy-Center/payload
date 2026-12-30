@@ -48,6 +48,15 @@ export const AtctrainerScenarios: CollectionConfig = {
         { name: 'minimumRating', label: 'Minimum rating', type: 'text', admin: fromVnas },
       ],
     },
+    {
+      // The form's read-only table of `aircraft`, which is hidden.
+      name: 'aircraftTable',
+      type: 'ui',
+      admin: {
+        disableListColumn: true,
+        components: { Field: '/components/admin/atctrainer/ScenarioAircraft#ScenarioAircraft' },
+      },
+    },
     { name: 'airport', type: 'relationship', relationTo: 'airports', admin: hidden },
     // Kept when Positions has no such position, so a later sync can find it.
     { name: 'studentPositionVnasId', type: 'text', required: true, admin: hidden },
