@@ -53,7 +53,11 @@
 }
 
 // Details, for a course author: "Only the Training Admin and leads change these."
-.staff-only-note {
+// A scenario event's flight plan details, once vNAS has the aircraft's own.
+// A scenario whose pick vNAS has dropped.
+.staff-only-note,
+.removed-pick-note,
+.unused-details-note {
   margin: 0 0 var(--base);
   padding: calc(var(--base) * 0.6) calc(var(--base) * 0.8);
   border: 1px solid var(--theme-border-color);

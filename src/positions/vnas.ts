@@ -36,10 +36,14 @@ export class VnasUnusable extends Error {
 }
 
 /** Fetches ZID's positions, or throws `VnasUnusable`. */
-export async function fetchZidPositions(): Promise<VnasPosition[]> {
+export const fetchZidPositions = async (): Promise<VnasPosition[]> =>
+  readPositions(await fetchVnas(VNAS_ZID_URL))
+
+/** The JSON at one of vNAS's public addresses, given 30 seconds, or `VnasUnusable`. */
+export async function fetchVnas(url: string): Promise<unknown> {
   let response: Response
   try {
-    response = await fetch(VNAS_ZID_URL, {
+    response = await fetch(url, {
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(30_000),
     })
@@ -47,17 +51,15 @@ export async function fetchZidPositions(): Promise<VnasPosition[]> {
     throw new VnasUnusable(`vNAS could not be reached: ${(error as Error).message}`)
   }
   if (!response.ok) throw new VnasUnusable(`vNAS answered ${response.status}.`)
-  let body: unknown
   try {
-    body = await response.json()
+    return await response.json()
   } catch {
     throw new VnasUnusable('vNAS answered with something that is not JSON.')
   }
-  return readPositions(body)
 }
 
 type Json = Record<string, unknown>
-const isObject = (value: unknown): value is Json =>
+export const isObject = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 /** Some radio names carry doubled or trailing spaces ("Cincinnati  Tower"). */
 const tidy = (value: string) => value.trim().replace(/\s+/g, ' ')

@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { aircraftOf } from '@/atctrainer/aircraft'
 import { PASSWORD, seedCheck } from '../../scripts/seed-check'
 import { resetDatabase, testPayload } from './courseware/helpers'
 
@@ -19,6 +20,7 @@ describe('the browser-check seed', () => {
     expect(accounts.map((account) => account.email)).toEqual([
       'admin@example.test',
       'lead@example.test',
+      'training@example.test',
       'author@example.test',
       'routing@example.test',
     ])
@@ -153,6 +155,53 @@ describe('the browser-check seed', () => {
       }),
     ).toMatchObject({ parentFacilityId: 'SDF', parentFacilityName: 'Louisville ATCT/TRACON' })
 
+    // Each scenario picks an ATCTrainer scenario, and has its name, airport and student position.
+    const { docs: scenarios } = await payload.find({
+      collection: 'scenarios',
+      sort: 'name',
+      depth: 0,
+      user,
+      overrideAccess: false,
+    })
+    const { LOU_TWR, IND_83_CTR } = records.positions
+    expect(
+      scenarios.map((one) => [
+        one.name,
+        one.atctrainerScenario,
+        one.airport,
+        one.studentPosition,
+        one.retired,
+      ]),
+    ).toEqual([
+      ['Example Event Rush', records['atctrainer-scenarios'].rush.id, 'XAA', LOU_TWR.id, false],
+      ['Example Morning Push', records['atctrainer-scenarios'].push.id, 'XAA', LOU_TWR.id, false],
+      ['Example Old Ground', records['atctrainer-scenarios'].old.id, 'XAA', LOU_TWR.id, true],
+      ['Example Quiet Sector', records['atctrainer-scenarios'].quiet.id, '', IND_83_CTR.id, false],
+    ])
+
+    // One event is tied to an aircraft of the pick, one vNAS gives no flight plan; the rest are by hand.
+    const push = scenarios.find((one) => one.id === records.scenarios['ground-push'].id)
+    expect(
+      push?.events?.map((event) => [
+        event.aircraft,
+        event.callsign,
+        event.aircraftType,
+        event.difficulty,
+      ]),
+    ).toEqual([
+      [null, 'EXA101', 'B738', 'easy'],
+      ['example-aircraft-10', 'N902XX', 'C172', 'easy'],
+      [null, 'EXA202', 'A321', 'medium'],
+      [null, null, null, 'hard'],
+    ])
+    // So that one has details of its own.
+    expect(push?.events?.map(({ flightPlan }) => flightPlan?.rules)).toEqual([
+      null,
+      'vfr',
+      null,
+      null,
+    ])
+
     // A scenario names a position vNAS has since dropped.
     const release = await payload.findByID({
       collection: 'scenarios',
@@ -211,6 +260,44 @@ describe('the browser-check seed', () => {
     })
     expect(ground.tasks).toHaveLength(8)
     expect(ground.tasks?.at(-1)?.task).toMatchObject({ name: 'Closing a taxiway', retired: true })
+  })
+
+  it('makes ATCTrainer scenarios, and a training admin who isn’t the CMS admin to read them', async () => {
+    const { records, accounts } = await seedCheck(payload)
+    expect(accounts.find(({ email }) => email === 'training@example.test')?.roles).toEqual([
+      'training:admin',
+    ])
+    const { user } = await payload.login({
+      collection: 'users',
+      data: { email: 'training@example.test', password: PASSWORD },
+    })
+    const { docs } = await payload.find({
+      collection: 'atctrainer-scenarios',
+      depth: 0,
+      user,
+      overrideAccess: false,
+    })
+    expect(docs.map(({ name }) => name)).toEqual([
+      'Example Event Rush',
+      'Example Morning Push',
+      'Example Old Ground',
+      'Example Quiet Sector',
+    ])
+    const [, push, , quiet] = docs
+    expect(push).toMatchObject({
+      airport: records.airports.KXAA.id,
+      studentPosition: records.positions.LOU_TWR.id,
+    })
+    expect(quiet.airportCode ?? null).toBeNull()
+
+    // For the aircraft table: each kind of start, aircraft with no flight plan, and a removed one, last.
+    const aircraft = aircraftOf(push)
+    expect(aircraft).toHaveLength(12)
+    expect(new Set(aircraft.map(({ start }) => start?.type))).toEqual(
+      new Set(['Parking', 'OnRunway', 'FixOrFrd', 'Coordinates']),
+    )
+    expect(aircraft.filter(({ flightPlan }) => flightPlan === null)).toHaveLength(2)
+    expect(aircraft.map(({ removed }) => removed).indexOf(true)).toBe(11)
   })
 
   it('refuses a database that has rows, unless asked to reset it', async () => {

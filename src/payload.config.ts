@@ -19,6 +19,7 @@ import { Tasks } from './collections/courseware/Tasks'
 import { GradingScales } from './collections/courseware/GradingScales'
 import { Scenarios } from './collections/courseware/Scenarios'
 import { Positions } from './collections/courseware/Positions'
+import { AtctrainerScenarios } from './collections/courseware/AtctrainerScenarios'
 import { OptionalCourses } from './collections/training/OptionalCourses'
 import { PartnerCategories } from './collections/partners/PartnerCategories'
 import { Partners } from './collections/partners/Partners'
@@ -36,6 +37,7 @@ import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
 import { ADAPTATION_UPLOAD_PATH } from './routing/adaptation/form'
 import { adaptationEndpoints } from './routing/adaptation/upload'
+import { atctrainerEndpoints } from './atctrainer/endpoints'
 import { routingEndpoints } from './routing/endpoints'
 import { coursewareEndpoints } from './courseware/endpoints'
 import { IMPORT_FRAMEWORKS_PATH } from './courseware/import/form'
@@ -92,6 +94,7 @@ export default buildConfig({
     LessonPlans,
     Scenarios,
     Positions,
+    AtctrainerScenarios,
     OptionalCourses,
     PartnerCategories,
     Partners,
@@ -109,6 +112,7 @@ export default buildConfig({
   globals: [TeacherResources, AdaptationData],
   endpoints: [
     ...adaptationEndpoints,
+    ...atctrainerEndpoints,
     ...coursewareEndpoints,
     ...partnersEndpoints,
     ...positionsEndpoints,

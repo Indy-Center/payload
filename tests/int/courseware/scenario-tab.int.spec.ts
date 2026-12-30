@@ -2,7 +2,7 @@ import { createLocalReq, type Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { loadOfferedBy, loadScenarioTab } from '@/components/admin/courses/scenarios'
 import type { Course, User } from '@/payload-types'
-import { position, resetDatabase, scenarioPositions, testPayload } from './helpers'
+import { atctrainerScenario, position, resetDatabase, scenarioSetup, testPayload } from './helpers'
 
 /**
  * The course page's Scenarios tab, as read for the signed-in person: the course's scenarios under
@@ -40,9 +40,7 @@ async function scenario(courseId: string, name: string, retired = false) {
     depth: 0,
     data: {
       course: courseId,
-      name,
-      airport: 'KXYZ',
-      ...(await scenarioPositions(payload)),
+      ...(await scenarioSetup(payload, name)),
       description: `About ${name}`,
       retired,
     },
@@ -124,7 +122,37 @@ describe('the Scenarios tab', () => {
       studentPosition: 'XYZ_GND',
       description: 'About Twice offered',
       retired: false,
+      mark: null,
     })
+  })
+
+  it('marks a scenario with no pick, and one whose pick vNAS has removed', async () => {
+    const { id } = await course()
+    const linked = await scenario(id, 'Linked')
+    const dropped = await scenario(id, 'Pick removed')
+    const unlinked = await scenario(id, 'No pick', true)
+    await payload.update({
+      collection: 'atctrainer-scenarios',
+      id: dropped.atctrainerScenario as string,
+      data: { removed: true },
+    })
+    await payload.update({
+      collection: 'scenarios',
+      id: unlinked.id,
+      data: { atctrainerScenario: null },
+    })
+    await edition(id, 1, 'draft', { twice: linked.id })
+
+    const tab = await loadScenarioTab(
+      await asAuthor(),
+      await payload.findByID({ collection: 'courses', id }),
+    )
+
+    expect(tab.offered[0].scenarios[0]).toMatchObject({ name: 'Linked', mark: null })
+    expect(tab.offeredByNone).toEqual([
+      expect.objectContaining({ name: 'Pick removed', mark: 'Removed from ATCTrainer' }),
+    ])
+    expect(tab.retired).toEqual([expect.objectContaining({ name: 'No pick', mark: 'Not linked' })])
   })
 
   it('shows the student position by short name, and by callsign where it has none', async () => {
@@ -132,15 +160,15 @@ describe('the Scenarios tab', () => {
     const named = await position(payload, 'XYZ_83_CTR', { shortName: 'EXA 83' })
     const unnamed = await position(payload, 'XYZ_RMP')
     const teacher = await position(payload, 'XYZ_TWR')
-    const make = (name: string, student: string) =>
+    const make = async (name: string, studentPosition: string) =>
       payload.create({
         collection: 'scenarios',
         depth: 0,
         data: {
           course: id,
+          atctrainerScenario: (await atctrainerScenario(payload, { name, studentPosition })).id,
           name,
-          airport: 'KXYZ',
-          studentPosition: student,
+          studentPosition,
           teacherPosition: teacher.id,
         },
       })

@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { createLocalReq, getPayload, type Endpoint, type Payload } from 'payload'
 import config from '@/payload.config'
+import type { AtctrainerScenario } from '@/payload-types'
 
 export const TOKEN = 'test-library-token'
 process.env.LIBRARY_API_TOKEN = TOKEN
@@ -134,10 +136,39 @@ export async function position(
 }
 
 /**
- * A made-up scenario's positions, `{ studentPosition, teacherPosition }` ids: XYZ_GND and
- * XYZ_TWR, made the first time they are asked for after a reset.
+ * A made-up ATCTrainer scenario for a course's scenario to pick, stored as the sync stores one,
+ * which is below access. It has no student position unless given one.
  */
-export async function scenarioPositions(payload: Payload) {
+export async function atctrainerScenario(
+  payload: Payload,
+  data: Partial<Omit<AtctrainerScenario, 'id'>> & { name: string },
+) {
+  return payload.create({
+    collection: 'atctrainer-scenarios',
+    depth: 0,
+    data: {
+      vnasId: `made-up-${randomUUID()}`,
+      airportCode: 'XYZ',
+      studentPositionVnasId: 'vnas-XYZ_GND',
+      ...data,
+    },
+  })
+}
+
+/**
+ * What a made-up scenario of a course is saved with, but for its course: a pick of its own named
+ * `name`, at XYZ with the student on XYZ_GND, and the teacher on XYZ_TWR. The CMS sets the name
+ * and student position from the pick; they are here because the types require them.
+ */
+export async function scenarioSetup(payload: Payload, name: string) {
+  const positions = await scenarioPositions(payload)
+  const { studentPosition } = positions
+  const pick = await atctrainerScenario(payload, { name, studentPosition })
+  return { atctrainerScenario: pick.id, name, ...positions }
+}
+
+/** XYZ_GND and XYZ_TWR, made the first time they are asked for after a reset. */
+async function scenarioPositions(payload: Payload) {
   const idOf = async (callsign: string) => {
     const { docs } = await payload.find({
       collection: 'positions',

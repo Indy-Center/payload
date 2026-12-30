@@ -51,6 +51,11 @@ import * as migration_20261226_185218_nasr_parts from './20261226_185218_nasr_pa
 import * as migration_20261227_013500_adars from './20261227_013500_adars';
 import * as migration_20261227_060146_arrival_routes from './20261227_060146_arrival_routes';
 import * as migration_20261230_005738_optional_courses from './20261230_005738_optional_courses';
+import * as migration_20261230_010238_atctrainer_scenarios from './20261230_010238_atctrainer_scenarios';
+import * as migration_20261230_012529_atctrainer_scenarios_job from './20261230_012529_atctrainer_scenarios_job';
+import * as migration_20261230_034427_scenarios_pick_atctrainer from './20261230_034427_scenarios_pick_atctrainer';
+import * as migration_20261230_041557_scenario_event_aircraft from './20261230_041557_scenario_event_aircraft';
+import * as migration_20261230_043858_scenario_event_flight_plan from './20261230_043858_scenario_event_flight_plan';
 
 export const migrations = [
   {
@@ -316,6 +321,31 @@ export const migrations = [
   {
     up: migration_20261230_005738_optional_courses.up,
     down: migration_20261230_005738_optional_courses.down,
-    name: '20261230_005738_optional_courses'
+    name: '20261230_005738_optional_courses',
+  },
+  {
+    up: migration_20261230_010238_atctrainer_scenarios.up,
+    down: migration_20261230_010238_atctrainer_scenarios.down,
+    name: '20261230_010238_atctrainer_scenarios',
+  },
+  {
+    up: migration_20261230_012529_atctrainer_scenarios_job.up,
+    down: migration_20261230_012529_atctrainer_scenarios_job.down,
+    name: '20261230_012529_atctrainer_scenarios_job',
+  },
+  {
+    up: migration_20261230_034427_scenarios_pick_atctrainer.up,
+    down: migration_20261230_034427_scenarios_pick_atctrainer.down,
+    name: '20261230_034427_scenarios_pick_atctrainer',
+  },
+  {
+    up: migration_20261230_041557_scenario_event_aircraft.up,
+    down: migration_20261230_041557_scenario_event_aircraft.down,
+    name: '20261230_041557_scenario_event_aircraft',
+  },
+  {
+    up: migration_20261230_043858_scenario_event_flight_plan.up,
+    down: migration_20261230_043858_scenario_event_flight_plan.down,
+    name: '20261230_043858_scenario_event_flight_plan'
   },
 ];

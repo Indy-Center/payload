@@ -81,6 +81,7 @@ export interface Config {
     'lesson-plans': LessonPlan;
     scenarios: Scenario;
     positions: Position;
+    'atctrainer-scenarios': AtctrainerScenario;
     'optional-courses': OptionalCourse;
     'partner-categories': PartnerCategory;
     partners: Partner;
@@ -120,6 +121,7 @@ export interface Config {
     'lesson-plans': LessonPlansSelect<false> | LessonPlansSelect<true>;
     scenarios: ScenariosSelect<false> | ScenariosSelect<true>;
     positions: PositionsSelect<false> | PositionsSelect<true>;
+    'atctrainer-scenarios': AtctrainerScenariosSelect<false> | AtctrainerScenariosSelect<true>;
     'optional-courses': OptionalCoursesSelect<false> | OptionalCoursesSelect<true>;
     'partner-categories': PartnerCategoriesSelect<false> | PartnerCategoriesSelect<true>;
     partners: PartnersSelect<false> | PartnersSelect<true>;
@@ -161,6 +163,7 @@ export interface Config {
   jobs: {
     tasks: {
       syncPositions: TaskSyncPositions;
+      syncAtctrainerScenarios: TaskSyncAtctrainerScenarios;
       inline: {
         input: unknown;
         output: unknown;
@@ -696,14 +699,9 @@ export interface LessonPlan {
 export interface Scenario {
   id: string;
   course: string | Course;
-  /**
-   * As it is named in ATCTrainer, so teachers can find it there.
-   */
+  atctrainerScenario?: (string | null) | AtctrainerScenario;
   name: string;
-  /**
-   * Such as KIND.
-   */
-  airport: string;
+  airport?: string | null;
   studentPosition: string | Position;
   teacherPosition: string | Position;
   /**
@@ -715,6 +713,7 @@ export interface Scenario {
    */
   events?:
     | {
+        aircraft?: string | null;
         difficulty: 'easy' | 'medium' | 'hard';
         /**
          * Such as AAL1423.
@@ -728,17 +727,95 @@ export interface Scenario {
          * What happens: an aircraft's request, or a coordination such as a TMU ground stop.
          */
         description: string;
+        flightPlan?: {
+          rules?: ('vfr' | 'ifr') | null;
+          /**
+           * Such as KLAF, or northbound.
+           */
+          destination?: string | null;
+          altitude?: number | null;
+          /**
+           * For an IFR request.
+           */
+          route?: string | null;
+          /**
+           * What the pilot asks for, such as flight following or closed traffic.
+           */
+          remarks?: string | null;
+        };
         id?: string | null;
       }[]
     | null;
   /**
-   * The scenario's link or ID in ATCTrainer
-   */
-  atctrainer?: string | null;
-  /**
    * Retired scenarios stay where they are offered but are not offered anew.
    */
   retired?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "atctrainer-scenarios".
+ */
+export interface AtctrainerScenario {
+  id: string;
+  name: string;
+  airportCode?: string | null;
+  studentPosition?: (string | null) | Position;
+  minimumRating?: string | null;
+  airport?: (string | null) | Airport;
+  studentPositionVnasId: string;
+  aircraft?:
+    | {
+        vnasId: string;
+        callsign: string;
+        aircraftType: string;
+        difficulty: 'easy' | 'medium' | 'hard';
+        start?:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
+        presetCommands?:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
+        flightPlan?:
+          | {
+              [k: string]: unknown;
+            }
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null;
+        removed?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  vnasId: string;
+  /**
+   * vNAS no longer lists it. The sync sets this, and clears it if vNAS restores it.
+   */
+  removed?: boolean | null;
+  raw?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -821,6 +898,44 @@ export interface Position {
    * vNAS no longer lists it. The sync sets this, and clears it if vNAS restores it.
    */
   retired?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airports".
+ */
+export interface Airport {
+  id: string;
+  code?: string | null;
+  /**
+   * Upper-case. An airport needs an ICAO or an FAA identifier.
+   */
+  icao?: string | null;
+  /**
+   * Upper-case.
+   */
+  faa?: string | null;
+  /**
+   * Upper-case. Optional.
+   */
+  iata?: string | null;
+  name?: string | null;
+  /**
+   * Two letters, for US airports.
+   */
+  state?: string | null;
+  /**
+   * Decimal degrees.
+   */
+  latitude?: number | null;
+  /**
+   * Decimal degrees.
+   */
+  longitude?: number | null;
+  artcc?: string | null;
+  logo?: (string | null) | Media;
+  editedSinceUpload?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -924,44 +1039,6 @@ export interface Partner {
         id?: string | null;
       }[]
     | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "airports".
- */
-export interface Airport {
-  id: string;
-  code?: string | null;
-  /**
-   * Upper-case. An airport needs an ICAO or an FAA identifier.
-   */
-  icao?: string | null;
-  /**
-   * Upper-case.
-   */
-  faa?: string | null;
-  /**
-   * Upper-case. Optional.
-   */
-  iata?: string | null;
-  name?: string | null;
-  /**
-   * Two letters, for US airports.
-   */
-  state?: string | null;
-  /**
-   * Decimal degrees.
-   */
-  latitude?: number | null;
-  /**
-   * Decimal degrees.
-   */
-  longitude?: number | null;
-  artcc?: string | null;
-  logo?: (string | null) | Media;
-  editedSinceUpload?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1435,7 +1512,7 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'syncPositions';
+        taskSlug: 'inline' | 'syncPositions' | 'syncAtctrainerScenarios';
         taskID: string;
         input?:
           | {
@@ -1468,7 +1545,7 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'syncPositions') | null;
+  taskSlug?: ('inline' | 'syncPositions' | 'syncAtctrainerScenarios') | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -1546,6 +1623,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'positions';
         value: string | Position;
+      } | null)
+    | ({
+        relationTo: 'atctrainer-scenarios';
+        value: string | AtctrainerScenario;
       } | null)
     | ({
         relationTo: 'optional-courses';
@@ -1983,6 +2064,7 @@ export interface LessonPlansSelect<T extends boolean = true> {
  */
 export interface ScenariosSelect<T extends boolean = true> {
   course?: T;
+  atctrainerScenario?: T;
   name?: T;
   airport?: T;
   studentPosition?: T;
@@ -1991,13 +2073,22 @@ export interface ScenariosSelect<T extends boolean = true> {
   events?:
     | T
     | {
+        aircraft?: T;
         difficulty?: T;
         callsign?: T;
         aircraftType?: T;
         description?: T;
+        flightPlan?:
+          | T
+          | {
+              rules?: T;
+              destination?: T;
+              altitude?: T;
+              route?: T;
+              remarks?: T;
+            };
         id?: T;
       };
-  atctrainer?: T;
   retired?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2043,6 +2134,36 @@ export interface PositionsSelect<T extends boolean = true> {
   vnasId?: T;
   starred?: T;
   retired?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "atctrainer-scenarios_select".
+ */
+export interface AtctrainerScenariosSelect<T extends boolean = true> {
+  name?: T;
+  airportCode?: T;
+  studentPosition?: T;
+  minimumRating?: T;
+  airport?: T;
+  studentPositionVnasId?: T;
+  aircraft?:
+    | T
+    | {
+        vnasId?: T;
+        callsign?: T;
+        aircraftType?: T;
+        difficulty?: T;
+        start?: T;
+        presetCommands?: T;
+        flightPlan?: T;
+        removed?: T;
+        id?: T;
+      };
+  vnasId?: T;
+  removed?: T;
+  raw?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2788,6 +2909,18 @@ export interface TaskSyncPositions {
     added: number;
     changed: number;
     retired: number;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSyncAtctrainerScenarios".
+ */
+export interface TaskSyncAtctrainerScenarios {
+  input?: unknown;
+  output: {
+    added: number;
+    changed: number;
+    removed: number;
   };
 }
 /**

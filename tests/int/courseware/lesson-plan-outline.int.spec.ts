@@ -4,7 +4,7 @@ import { loadEditions, loadOutline } from '@/components/admin/courses/editions'
 import { mayChangeOutline } from '@/courseware/outline'
 import type { CourseVersion, LessonPlan, User } from '@/payload-types'
 import { idOf } from '@/courseware/ids'
-import { callEndpoint, resetDatabase, scenarioPositions, testPayload } from './helpers'
+import { callEndpoint, resetDatabase, scenarioSetup, testPayload } from './helpers'
 
 /**
  * Lesson plans edited from their module on the course page (courseware 0023 and 0055):
@@ -440,9 +440,7 @@ describe('the outline the Content tab lists', () => {
           depth: 0,
           data: {
             course: course.id,
-            name,
-            airport: 'KXYZ',
-            ...(await scenarioPositions(payload)),
+            ...(await scenarioSetup(payload, name)),
             retired,
           },
         })

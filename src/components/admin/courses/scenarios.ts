@@ -12,6 +12,8 @@ export type ScenarioRow = {
   studentPosition: string | null
   description: string | null
   retired: boolean
+  /** What is wrong with its pick (decision 0081): it has none, or vNAS has removed it. */
+  mark: 'Not linked' | 'Removed from ATCTrainer' | null
 }
 
 /** A lesson plan of the edition read, with the scenarios it offers. */
@@ -32,6 +34,11 @@ export type ScenarioTab = {
   retired: ScenarioRow[]
 }
 
+const markOf = ({ atctrainerScenario: pick }: Scenario): ScenarioRow['mark'] => {
+  if (!pick) return 'Not linked'
+  return typeof pick === 'object' && pick.removed ? 'Removed from ATCTrainer' : null
+}
+
 const row = (scenario: Scenario): ScenarioRow => {
   const student = scenario.studentPosition as Position | string | null | undefined
   return {
@@ -41,6 +48,7 @@ const row = (scenario: Scenario): ScenarioRow => {
       typeof student === 'object' && student ? (shownShortName(student) ?? student.callsign) : null,
     description: scenario.description ?? null,
     retired: scenario.retired === true,
+    mark: markOf(scenario),
   }
 }
 
@@ -90,6 +98,8 @@ export async function loadScenarioTab(req: PayloadRequest, course: Course): Prom
     where: { course: { equals: course.id } },
     sort: 'name',
     depth: 1,
+    // Without a pick's aircraft, and vNAS's whole answer.
+    populate: { 'atctrainer-scenarios': { removed: true } },
     pagination: false,
     req,
     user: req.user,

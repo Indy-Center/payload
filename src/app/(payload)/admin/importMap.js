@@ -45,12 +45,20 @@ import { InlineToolbarFeatureClient as InlineToolbarFeatureClient_e70f5e05f09f93
 import { LessonPlanTaskLinks as LessonPlanTaskLinks_d607c6cc4bc21a165cd9aaa492aed509 } from '../../../components/admin/LessonPlanTaskLinks'
 import { OutlineResourcePicker as OutlineResourcePicker_0ac5c59e5bdf406669ff445502cceccf } from '../../../components/admin/OutlineResourcePicker'
 import { LessonPlanGridView as LessonPlanGridView_f2272469e4dea8ab3fa8c5a4ab390f53 } from '../../../components/admin/LessonPlanGridView'
+import { RemovedPickNote as RemovedPickNote_8d0cd06bb494621fa31153b2aff8b837 } from '../../../components/admin/courses/ScenarioPick'
 import { ScenarioCourse as ScenarioCourse_cb99cd16826cac07995095453f2ec3c3 } from '../../../components/admin/courses/ScenarioCourse'
+import { ScenarioPick as ScenarioPick_8d0cd06bb494621fa31153b2aff8b837 } from '../../../components/admin/courses/ScenarioPick'
 import { PositionPicker as PositionPicker_bc532691c8bae6f7b7e39eff86f88f13 } from '../../../components/admin/positions/PositionPicker'
+import { EventAircraft as EventAircraft_00046b31bd786c1f17cab731ef850f11 } from '../../../components/admin/courses/EventAircraft'
+import { EventDifficulty as EventDifficulty_00046b31bd786c1f17cab731ef850f11 } from '../../../components/admin/courses/EventAircraft'
+import { EventText as EventText_00046b31bd786c1f17cab731ef850f11 } from '../../../components/admin/courses/EventAircraft'
+import { EventFlightPlan as EventFlightPlan_cfedeac2b7c0709c511623aaa1cc9087 } from '../../../components/admin/courses/EventFlightPlan'
 import { ScenarioOfferedBy as ScenarioOfferedBy_a83931f45d1aa647407b3993858daa2d } from '../../../components/admin/courses/ScenarioOfferedBy'
 import { FrequencyCell as FrequencyCell_f3122caea05cacf86ae3a5350c5931cc } from '../../../components/admin/positions/Frequency'
 import { FrequencyField as FrequencyField_f3122caea05cacf86ae3a5350c5931cc } from '../../../components/admin/positions/Frequency'
 import { SyncPositionsButton as SyncPositionsButton_d6aabdefc1aed5d29734081fbdbd74d7 } from '../../../components/admin/positions/SyncPositionsButton'
+import { ScenarioAircraft as ScenarioAircraft_2d563eabe5438e8aa46af811a43aef40 } from '../../../components/admin/atctrainer/ScenarioAircraft'
+import { SyncScenariosButton as SyncScenariosButton_aa8271ee2f1c547da59c15f138ed150c } from '../../../components/admin/atctrainer/SyncScenariosButton'
 import { AdarNote as AdarNote_383a763bfc1f4334e24eb7c014ce049f } from '../../../components/admin/routing/AdarNote'
 import { KeepRefusedFields as KeepRefusedFields_729de7a11e264e14017ff4a7c285ae32 } from '../../../components/admin/routing/KeepRefusedFields'
 import { TeacherResourceRowLabel as TeacherResourceRowLabel_1e7969632505395c0c43b915ff727c07 } from '../../../components/admin/TeacherResourceRowLabel'
@@ -113,12 +121,20 @@ export const importMap = {
   "/components/admin/LessonPlanTaskLinks#LessonPlanTaskLinks": LessonPlanTaskLinks_d607c6cc4bc21a165cd9aaa492aed509,
   "/components/admin/OutlineResourcePicker#OutlineResourcePicker": OutlineResourcePicker_0ac5c59e5bdf406669ff445502cceccf,
   "/components/admin/LessonPlanGridView#LessonPlanGridView": LessonPlanGridView_f2272469e4dea8ab3fa8c5a4ab390f53,
+  "/components/admin/courses/ScenarioPick#RemovedPickNote": RemovedPickNote_8d0cd06bb494621fa31153b2aff8b837,
   "/components/admin/courses/ScenarioCourse#ScenarioCourse": ScenarioCourse_cb99cd16826cac07995095453f2ec3c3,
+  "/components/admin/courses/ScenarioPick#ScenarioPick": ScenarioPick_8d0cd06bb494621fa31153b2aff8b837,
   "/components/admin/positions/PositionPicker#PositionPicker": PositionPicker_bc532691c8bae6f7b7e39eff86f88f13,
+  "/components/admin/courses/EventAircraft#EventAircraft": EventAircraft_00046b31bd786c1f17cab731ef850f11,
+  "/components/admin/courses/EventAircraft#EventDifficulty": EventDifficulty_00046b31bd786c1f17cab731ef850f11,
+  "/components/admin/courses/EventAircraft#EventText": EventText_00046b31bd786c1f17cab731ef850f11,
+  "/components/admin/courses/EventFlightPlan#EventFlightPlan": EventFlightPlan_cfedeac2b7c0709c511623aaa1cc9087,
   "/components/admin/courses/ScenarioOfferedBy#ScenarioOfferedBy": ScenarioOfferedBy_a83931f45d1aa647407b3993858daa2d,
   "/components/admin/positions/Frequency#FrequencyCell": FrequencyCell_f3122caea05cacf86ae3a5350c5931cc,
   "/components/admin/positions/Frequency#FrequencyField": FrequencyField_f3122caea05cacf86ae3a5350c5931cc,
   "/components/admin/positions/SyncPositionsButton#SyncPositionsButton": SyncPositionsButton_d6aabdefc1aed5d29734081fbdbd74d7,
+  "/components/admin/atctrainer/ScenarioAircraft#ScenarioAircraft": ScenarioAircraft_2d563eabe5438e8aa46af811a43aef40,
+  "/components/admin/atctrainer/SyncScenariosButton#SyncScenariosButton": SyncScenariosButton_aa8271ee2f1c547da59c15f138ed150c,
   "/components/admin/routing/AdarNote#AdarNote": AdarNote_383a763bfc1f4334e24eb7c014ce049f,
   "/components/admin/routing/KeepRefusedFields#KeepRefusedFields": KeepRefusedFields_729de7a11e264e14017ff4a7c285ae32,
   "/components/admin/TeacherResourceRowLabel#TeacherResourceRowLabel": TeacherResourceRowLabel_1e7969632505395c0c43b915ff727c07,

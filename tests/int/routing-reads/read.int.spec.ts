@@ -10,9 +10,16 @@ import { ICT_TOKEN, ROUTING_READS, readRouting } from './helpers'
 
 let payload: Payload
 
+/** A path with `:id` naming the one record there is to read. */
+const filled = (path: string) => path.replace(':id', 'made-up')
+
 beforeAll(async () => {
   payload = await testPayload()
   await resetDatabase(payload)
+  await payload.create({
+    collection: 'atctrainer-scenarios',
+    data: { vnasId: 'made-up', name: 'Invented', studentPositionVnasId: 'vnas-XYZ_GND' },
+  })
 })
 
 // Some tests unset the token.
@@ -89,14 +96,15 @@ describe('routingRead', () => {
 })
 
 describe('the guarded routing reads', () => {
-  it('are the ten ICT reads, each a GET under /routing/v1/', () => {
+  it('are the twelve ICT reads, each a GET under /routing/v1/', () => {
     expect(routingEndpoints.map(({ path, method }) => ({ path, method }))).toEqual(
       ROUTING_READS.map((name) => ({ path: `/routing/v1/${name}`, method: 'get' })),
     )
   })
 
   describe.each(ROUTING_READS)('%s', (name) => {
-    const read = (token: string | null) => readRouting(payload, `/routing/v1/${name}`, { token })
+    const read = (token: string | null) =>
+      readRouting(payload, filled(`/routing/v1/${name}`), { token })
 
     it('answers 401 with no header', async () => {
       const { status, body } = await read(null)
@@ -136,10 +144,10 @@ describe('the guarded routing reads', () => {
 
   it('answer a GET carrying the token through the router, and 401 one without it', async () => {
     for (const { path } of routingEndpoints) {
-      expect((await request(path)).status).toBe(200)
+      expect((await request(filled(path))).status).toBe(200)
       const anonymous = await handleEndpoints({
         config,
-        request: new Request(`http://localhost:3000/api${path}`),
+        request: new Request(`http://localhost:3000/api${filled(path)}`),
       })
       expect(anonymous.status).toBe(401)
     }
@@ -149,9 +157,9 @@ describe('the guarded routing reads', () => {
     "give %s Payload's 404, even with the token",
     async (method) => {
       for (const { path } of routingEndpoints) {
-        const response = await request(path, { method })
+        const response = await request(filled(path), { method })
         expect(response.status).toBe(404)
-        expect(await response.json()).toEqual({ message: `Route not found "/api${path}"` })
+        expect(await response.json()).toEqual({ message: `Route not found "/api${filled(path)}"` })
       }
     },
   )

@@ -12,7 +12,9 @@ import type { PositionOption, PositionOptions } from '@/courseware/position-pick
  * it in this same slot. The field stays a relationship, so its own check still decides what a save accepts.
  */
 export const PositionPicker: RelationshipFieldClientComponent = (props) => {
-  const { field, path: pathFromProps, readOnly } = props
+  const { field, path: pathFromProps } = props
+  // Payload passes a custom field `readOnly` for its access only, not for its config.
+  const readOnly = props.readOnly || field.admin?.readOnly
   const { config } = useConfig()
   const { id: documentId } = useDocumentInfo()
   const { value, setValue, path, showError, disabled } = useField<string | null>({

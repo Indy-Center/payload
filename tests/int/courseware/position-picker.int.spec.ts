@@ -1,7 +1,7 @@
 import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Position, User } from '@/payload-types'
-import { callEndpoint, position, resetDatabase, testPayload } from './helpers'
+import { atctrainerScenario, callEndpoint, position, resetDatabase, testPayload } from './helpers'
 
 /**
  * A scenario's student and teacher position pickers (decision 0060), driven through the endpoint
@@ -67,13 +67,13 @@ describe('the scenario position picker', () => {
       collection: 'courses',
       data: { code: 'X-TWR', title: 'Example Tower', authors: [author.cid!] },
     })
+    const setup = { name: 'Busy afternoon', studentPosition: tower.id }
     const scenario = await payload.create({
       collection: 'scenarios',
       data: {
         course: course.id,
-        name: 'Busy afternoon',
-        airport: 'KXYZ',
-        studentPosition: tower.id,
+        atctrainerScenario: (await atctrainerScenario(payload, setup)).id,
+        ...setup,
         teacherPosition: falmouth.id,
       },
     })

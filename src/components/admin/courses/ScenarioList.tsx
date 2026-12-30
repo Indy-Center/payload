@@ -71,7 +71,10 @@ export function ScenarioList({ courseId, tab, mayAdd }: Props) {
 const planName = (plan: ScenarioTab['offered'][number]) =>
   [plan.code, plan.title].filter(Boolean).join(' ') || 'A lesson plan'
 
-/** Name, student position and description; a phone drops the description. */
+/**
+ * Name, with a mark where its ATCTrainer scenario needs an author (`ScenarioRow.mark`), student
+ * position and description; a phone drops the description.
+ */
 function ScenarioTable({ scenarios, onSaved }: { scenarios: ScenarioRow[]; onSaved: () => void }) {
   return (
     <table className="edition-outline__plans scenario-list__table">
@@ -87,6 +90,12 @@ function ScenarioTable({ scenarios, onSaved }: { scenarios: ScenarioRow[]; onSav
           <tr key={scenario.id} className={scenario.retired ? 'scenario-list__retired' : undefined}>
             <td>
               <ScenarioLink scenario={scenario} onSaved={onSaved} />
+              {scenario.mark && (
+                <>
+                  {' '}
+                  <span className="edition-tag">{scenario.mark}</span>
+                </>
+              )}
             </td>
             <td className="edition-outline__code">{scenario.studentPosition ?? '—'}</td>
             <td className="edition-outline__wide-only scenario-list__description">
