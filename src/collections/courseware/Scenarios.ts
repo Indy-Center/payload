@@ -106,10 +106,22 @@ export const Scenarios: CollectionConfig = {
       },
       fields: [
         {
+          // The vNAS id of one of the pick's aircraft, whose callsign, type and difficulty the event
+          // then takes; empty when the event is made by hand. An id the pick lacks is kept.
+          name: 'aircraft',
+          type: 'text',
+          admin: {
+            components: { Field: '/components/admin/courses/EventAircraft#EventAircraft' },
+          },
+        },
+        {
           name: 'difficulty',
           type: 'select',
           required: true,
           defaultValue: 'easy',
+          admin: {
+            components: { Field: '/components/admin/courses/EventAircraft#EventDifficulty' },
+          },
           options: [
             { label: 'Easy', value: 'easy' },
             { label: 'Medium', value: 'medium' },
@@ -119,13 +131,19 @@ export const Scenarios: CollectionConfig = {
         {
           name: 'callsign',
           type: 'text',
-          admin: { description: 'Such as AAL1423.' },
+          admin: {
+            description: 'Such as AAL1423.',
+            components: { Field: '/components/admin/courses/EventAircraft#EventText' },
+          },
         },
         {
           name: 'aircraftType',
           label: 'Aircraft type',
           type: 'text',
-          admin: { description: 'Such as A321.' },
+          admin: {
+            description: 'Such as A321.',
+            components: { Field: '/components/admin/courses/EventAircraft#EventText' },
+          },
         },
         {
           name: 'description',

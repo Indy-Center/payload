@@ -711,6 +711,7 @@ export interface Scenario {
    */
   events?:
     | {
+        aircraft?: string | null;
         difficulty: 'easy' | 'medium' | 'hard';
         /**
          * Such as AAL1423.
@@ -2033,6 +2034,7 @@ export interface ScenariosSelect<T extends boolean = true> {
   events?:
     | T
     | {
+        aircraft?: T;
         difficulty?: T;
         callsign?: T;
         aircraftType?: T;

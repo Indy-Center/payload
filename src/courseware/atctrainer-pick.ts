@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import {
   validations,
   type CollectionBeforeChangeHook,
@@ -6,14 +7,17 @@ import {
   type RelationshipFieldSingleValidation,
   type TextFieldSingleValidation,
 } from 'payload'
+import { aircraftOf } from '@/atctrainer/aircraft'
 import type { AtctrainerScenario, Scenario } from '@/payload-types'
+import { isUnchangedSince } from '@/stale-save'
+import { takenFromAircraft } from './event-aircraft'
 import { idOf } from './ids'
 import { pickedPosition } from './position-picker'
 
 /**
- * The ATCTrainer scenario a course's scenario picks, and the name, airport and student position it
- * takes from it (decision 0081). The three stay stored on the scenario, so whatever reads them
- * goes on working.
+ * The ATCTrainer scenario a course's scenario picks, the name, airport and student position it
+ * takes from it, and what its events take from the aircraft they are tied to (decision 0081). All
+ * of it stays stored on the scenario, so whatever reads it goes on working.
  */
 
 export const NO_PICK = 'Pick the ATCTrainer scenario.'
@@ -46,17 +50,39 @@ export const takenFrom = (pick: AtctrainerScenario) => ({
   studentPosition: idOf(pick.studentPosition),
 })
 
+type Events = Scenario['events']
+
 /**
- * Sets the three from the pick on every save, whatever was sent. With no pick they keep what they
- * hold. Runs before the fields' own checks, which then see what will be stored.
+ * The events with each one tied to an aircraft of the pick given its callsign, type and difficulty
+ * (a removed aircraft's are its last). One tied to an aircraft the pick lacks keeps what the event
+ * holds in `stored`, or what it came with when it isn't there. The rest, made by hand, are as given.
+ */
+function withAircraft(events: Events, pick: AtctrainerScenario | null, stored: Events): Events {
+  const aircraft = new Map(pick ? aircraftOf(pick).map((one) => [one.vnasId, one]) : [])
+  return events?.map((event) => {
+    if (!event.aircraft) return event
+    const tiedTo = aircraft.get(event.aircraft)
+    if (tiedTo) return { ...event, ...takenFromAircraft(tiedTo) }
+    const held = stored?.find(({ id }) => id && id === event.id)
+    if (!held) return event
+    const { callsign, aircraftType, difficulty } = held
+    return { ...event, callsign, aircraftType, difficulty }
+  })
+}
+
+/**
+ * Sets the three, and what its tied events take from their aircraft, from the pick on every save,
+ * whatever was sent. With no pick they keep what they hold. Runs before the fields' own checks,
+ * which then see what will be stored.
  */
 export const takeFromPick: CollectionBeforeChangeHook<Scenario> = async ({
-  data,
+  data: sent,
   operation,
   originalDoc,
   req,
 }) => {
-  const pick = await findPick(req, data.atctrainerScenario)
+  const pick = await findPick(req, sent.atctrainerScenario)
+  const data = { ...sent, events: withAircraft(sent.events, pick, originalDoc?.events) }
   if (pick) return { ...data, ...takenFrom(pick) }
   if (operation === 'create') return data
   return {
@@ -64,6 +90,61 @@ export const takeFromPick: CollectionBeforeChangeHook<Scenario> = async ({
     name: originalDoc?.name,
     airport: originalDoc?.airport,
     studentPosition: idOf(originalDoc?.studentPosition),
+  }
+}
+
+/**
+ * What has to be written to a stored scenario for it to match its pick, or null when it does. A
+ * pick whose student position Positions lacks leaves the scenario the one it has.
+ */
+function outOfStep(scenario: Scenario, pick: AtctrainerScenario) {
+  const { name, airport, studentPosition } = takenFrom(pick)
+  const held = {
+    name: scenario.name,
+    airport: scenario.airport ?? '',
+    studentPosition: idOf(scenario.studentPosition),
+    events: scenario.events ?? [],
+  }
+  const wanted = {
+    name,
+    airport,
+    studentPosition: studentPosition ?? held.studentPosition,
+    events: withAircraft(held.events, pick, held.events),
+  }
+  return isDeepStrictEqual(held, wanted) ? null : wanted
+}
+
+/**
+ * Brings every scenario with a pick in step with it, tied events included, after the ATCTrainer
+ * scenarios were synced; one already in step isn't written. A removed pick, or aircraft, still
+ * supplies its last values. Must run in the sync's transaction, so that both change or neither does.
+ *
+ * Written straight to the database: a scenario that a save would now refuse, for its pick's missing
+ * student position or anything else on it, must not stop the sync.
+ */
+export async function bringInStep(req: PayloadRequest): Promise<void> {
+  const below = { collection: 'scenarios', depth: 0, overrideAccess: true, req } as const
+  const { docs } = await req.payload.find({
+    ...below,
+    where: { atctrainerScenario: { exists: true } },
+    pagination: false,
+  })
+  for (const found of docs) {
+    const { id } = found
+    let scenario: Scenario = found
+    for (;;) {
+      const pick = await findPick(req, scenario.atctrainerScenario)
+      const changes = pick && outOfStep(scenario, pick)
+      if (!changes) break
+      // Its events are written whole, so one saved since it was read is read again first.
+      if (await isUnchangedSince(req, { collection: 'scenarios', id }, scenario.updatedAt)) {
+        // The whole record: the adapter writes a row with an array as an upsert.
+        const data = { ...scenario, ...changes, updatedAt: new Date().toISOString() }
+        await req.payload.db.updateOne({ collection: 'scenarios', id, data, req })
+        break
+      }
+      scenario = await req.payload.findByID({ ...below, id })
+    }
   }
 }
 

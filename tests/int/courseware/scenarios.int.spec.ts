@@ -1,8 +1,10 @@
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { ValidationError, type Payload, type PayloadRequest } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { aircraftOptions } from '@/courseware/event-aircraft'
 import * as scenarioMigration from '@/migrations/20261026_021707_scenario_positions_and_difficulty'
 import * as pickMigration from '@/migrations/20261230_034427_scenarios_pick_atctrainer'
+import * as eventAircraftMigration from '@/migrations/20261230_041557_scenario_event_aircraft'
 import type { Position, Scenario, User } from '@/payload-types'
 import { atctrainerScenario, callEndpoint, position, resetDatabase, testPayload } from './helpers'
 
@@ -357,6 +359,125 @@ describe('a scenario saved by its course’s author', () => {
     )
   })
 
+  describe('with events tied to its pick’s aircraft', () => {
+    const plane = (vnasId: string, callsign: string, removed = false) => ({
+      vnasId,
+      callsign,
+      aircraftType: 'E170',
+      difficulty: 'hard' as const,
+      removed,
+    })
+    const typed = { callsign: 'TYPED1', aircraftType: 'A321', difficulty: 'easy' as const }
+    const taken = { callsign: 'QQQ101', aircraftType: 'E170', difficulty: 'hard' }
+
+    async function pickWith(...aircraft: ReturnType<typeof plane>[]) {
+      const pick = await atctrainerScenario(payload, {
+        name: 'Made-up push',
+        studentPosition: tower.id,
+        aircraft,
+      })
+      return pick.id
+    }
+
+    it('sets their callsign, type and difficulty from it whatever was sent, and keeps what is typed by hand', async () => {
+      const pick = await pickWith(plane('made-up-1', 'QQQ101'), plane('made-up-2', 'QQQ202', true))
+      const saved = await save({
+        atctrainerScenario: pick,
+        events: [
+          { ...typed, aircraft: 'made-up-1', description: 'Asks to taxi.' },
+          { ...typed, description: 'Asks for 5000.' },
+          // The same aircraft again, with nothing sent for the three.
+          { aircraft: 'made-up-1', description: 'Asks to return.' } as never,
+          { ...typed, aircraft: 'made-up-2', description: 'Has gone from vNAS.' },
+        ],
+      })
+
+      const expected = [
+        { ...taken, aircraft: 'made-up-1', description: 'Asks to taxi.' },
+        { ...typed, aircraft: null, description: 'Asks for 5000.' },
+        { ...taken, aircraft: 'made-up-1', description: 'Asks to return.' },
+        { ...taken, callsign: 'QQQ202', aircraft: 'made-up-2', description: 'Has gone from vNAS.' },
+      ]
+      expect(saved.events).toMatchObject(expected)
+
+      const changed = await change(saved.id, {
+        events: saved.events!.map((event) => ({ ...event, callsign: 'TYPED2' })),
+      })
+      expect(changed.events).toMatchObject([
+        expected[0],
+        { ...expected[1], callsign: 'TYPED2' },
+        expected[2],
+        expected[3],
+      ])
+    })
+
+    it('keeps an aircraft the pick lacks, with the event’s last values', async () => {
+      const saved = await save({
+        atctrainerScenario: await pickWith(plane('made-up-1', 'QQQ101')),
+        events: [{ ...typed, aircraft: 'made-up-1', description: 'Asks to taxi.' }],
+      })
+      const other = await pickWith(plane('made-up-3', 'QQQ303'))
+
+      const changed = await change(saved.id, {
+        atctrainerScenario: other,
+        events: [
+          { ...saved.events![0], ...typed },
+          // New, so what is sent is all there is to keep.
+          { ...typed, aircraft: 'nowhere', description: 'From elsewhere.' },
+        ],
+      })
+      expect(changed.events).toMatchObject([
+        { ...taken, id: saved.events![0].id, aircraft: 'made-up-1' },
+        { ...typed, aircraft: 'nowhere' },
+      ])
+    })
+
+    it('keeps their values when it is retired without a pick', async () => {
+      const saved = await save({
+        atctrainerScenario: await pickWith(plane('made-up-1', 'QQQ101')),
+        events: [{ ...typed, aircraft: 'made-up-1', description: 'Asks to taxi.' }],
+      })
+      const retired = await payload.update({
+        collection: 'scenarios',
+        id: saved.id,
+        data: { atctrainerScenario: null, retired: true },
+      })
+      expect(retired.events).toMatchObject([{ ...taken, aircraft: 'made-up-1' }])
+    })
+
+    it('offers them by callsign, type and difficulty, a removed one only where it is already named', () => {
+      const aircraft = [
+        { ...plane('made-up-1', 'QQQ101'), start: null, presetCommands: [], flightPlan: null },
+        {
+          ...plane('made-up-2', 'QQQ202', true),
+          start: null,
+          presetCommands: [],
+          flightPlan: null,
+        },
+      ]
+      const byHand = { label: 'By hand', value: 'by-hand' }
+      const first = { label: 'QQQ101 · E170 · Hard', value: 'made-up-1' }
+
+      expect(aircraftOptions(aircraft, {})).toEqual([byHand, first])
+      expect(aircraftOptions(aircraft, { aircraft: 'made-up-2' })).toEqual([
+        byHand,
+        first,
+        { label: 'QQQ202 · E170 · Hard (removed)', value: 'made-up-2' },
+      ])
+      // Not in the pick: by the values the event last had.
+      expect(aircraftOptions(aircraft, { ...typed, aircraft: 'nowhere' })).toEqual([
+        byHand,
+        first,
+        { label: 'TYPED1 · A321 · Easy (removed)', value: 'nowhere' },
+      ])
+      // The pick isn't read yet.
+      expect(aircraftOptions(null, { ...typed, aircraft: 'made-up-1' })).toEqual([
+        byHand,
+        { label: 'TYPED1 · A321 · Easy', value: 'made-up-1' },
+      ])
+    })
+  })
+
   it('refuses an event with no description, naming its path', async () => {
     const refused = await refusal(
       save({
@@ -416,6 +537,8 @@ describe('the migration to scenario events', () => {
       }
     } finally {
       await up(args)
+      // It makes the events' table as it was then; this brings the table to its present shape.
+      await eventAircraftMigration.up(args)
     }
 
     const { rows } = await pool.query(`select "name", "airport" from "scenarios" order by "name"`)
@@ -479,6 +602,30 @@ describe('the migration to ATCTrainer scenarios picked', () => {
        where table_name = 'scenarios' and column_name = 'atctrainer'`,
     )
     expect(rows).toEqual([])
+  })
+})
+
+describe('the migration to events tied to an aircraft', () => {
+  it('leaves existing events as they were, tied to none', async () => {
+    const { drizzle } = payload.db as unknown as PostgresAdapter
+    const { course: owner } = await course('X-TWR')
+    const events = [
+      { difficulty: 'hard' as const, callsign: 'QQQ101', description: 'Calls.' },
+      { difficulty: 'easy' as const, description: 'Calls again.' },
+    ]
+    const made = await payload.create({
+      collection: 'scenarios',
+      depth: 0,
+      data: { course: owner.id, ...(await setup()), events },
+    })
+    const args = { db: drizzle, payload, req: {} as PayloadRequest }
+
+    await eventAircraftMigration.down(args)
+    await eventAircraftMigration.up(args)
+
+    const read = await payload.findByID({ collection: 'scenarios', id: made.id, depth: 0 })
+    expect(read).toEqual(made)
+    expect(read.events!.map(({ aircraft }) => aircraft)).toEqual([null, null])
   })
 })
 

@@ -161,6 +161,22 @@ describe('the browser-check seed', () => {
       ['Example Quiet Sector', records['atctrainer-scenarios'].quiet.id, '', IND_83_CTR.id, false],
     ])
 
+    // One event is tied to an aircraft of the pick, one vNAS gives no flight plan; the rest are by hand.
+    const push = scenarios.find((one) => one.id === records.scenarios['ground-push'].id)
+    expect(
+      push?.events?.map((event) => [
+        event.aircraft,
+        event.callsign,
+        event.aircraftType,
+        event.difficulty,
+      ]),
+    ).toEqual([
+      [null, 'EXA101', 'B738', 'easy'],
+      ['example-aircraft-10', 'N902XX', 'C172', 'easy'],
+      [null, 'EXA202', 'A321', 'medium'],
+      [null, null, null, 'hard'],
+    ])
+
     // A scenario names a position vNAS has since dropped.
     const release = await payload.findByID({
       collection: 'scenarios',

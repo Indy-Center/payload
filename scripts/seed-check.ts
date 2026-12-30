@@ -372,6 +372,11 @@ async function seedCourses({
         description: 'Asks for taxi to runway 5L.',
       },
       {
+        // N902XX of the pick, which gives it its callsign, type and difficulty.
+        aircraft: 'example-aircraft-10',
+        description: 'Asks to taxi for a flight to the north.',
+      },
+      {
         difficulty: 'medium',
         callsign: 'EXA202',
         aircraftType: 'A321',

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
+import { bringInStep } from '@/courseware/atctrainer-pick'
 import { inTransaction } from '@/courseware/edition-actions'
 import { idOf } from '@/courseware/ids'
 import type { AtctrainerScenario } from '@/payload-types'
@@ -13,15 +14,20 @@ export type ScenariosSyncReport = { added: number; changed: number; removed: num
  * Brings the ATCTrainer scenarios in line with vNAS (courseware decision 0081), matched on vNAS
  * id: a new scenario is added and a changed one rewritten; a scenario gone from vNAS, or an
  * aircraft gone from its scenario, is marked removed with its last values, never deleted, and
- * unmarked if it comes back. All of it in one transaction, after the whole answer is checked, so a
- * failure leaves every record as it was. A failure is logged and thrown.
+ * unmarked if it comes back. The courses' scenarios that pick one are then brought in step with it
+ * (`bringInStep`). All of it in one transaction, after the whole answer is checked, so a failure
+ * leaves every record as it was. A failure is logged and thrown.
  *
  * Runs below access: the scenarios can't be written by hand, only by this.
  */
 export async function syncAtctrainerScenarios(req: PayloadRequest): Promise<ScenariosSyncReport> {
   try {
     const fromVnas = await fetchZidScenarios()
-    const report = await inTransaction(req, () => apply(req, fromVnas))
+    const report = await inTransaction(req, async () => {
+      const applied = await apply(req, fromVnas)
+      await bringInStep(req)
+      return applied
+    })
     req.payload.logger.info(
       `ATCTrainer scenarios synced from vNAS: ${report.added} added, ${report.changed} changed, ${report.removed} removed.`,
     )

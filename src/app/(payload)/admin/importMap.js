@@ -47,6 +47,9 @@ import { OutlineResourcePicker as OutlineResourcePicker_0ac5c59e5bdf406669ff4455
 import { LessonPlanGridView as LessonPlanGridView_f2272469e4dea8ab3fa8c5a4ab390f53 } from '../../../components/admin/LessonPlanGridView'
 import { ScenarioCourse as ScenarioCourse_cb99cd16826cac07995095453f2ec3c3 } from '../../../components/admin/courses/ScenarioCourse'
 import { PositionPicker as PositionPicker_bc532691c8bae6f7b7e39eff86f88f13 } from '../../../components/admin/positions/PositionPicker'
+import { EventAircraft as EventAircraft_00046b31bd786c1f17cab731ef850f11 } from '../../../components/admin/courses/EventAircraft'
+import { EventDifficulty as EventDifficulty_00046b31bd786c1f17cab731ef850f11 } from '../../../components/admin/courses/EventAircraft'
+import { EventText as EventText_00046b31bd786c1f17cab731ef850f11 } from '../../../components/admin/courses/EventAircraft'
 import { ScenarioOfferedBy as ScenarioOfferedBy_a83931f45d1aa647407b3993858daa2d } from '../../../components/admin/courses/ScenarioOfferedBy'
 import { FrequencyCell as FrequencyCell_f3122caea05cacf86ae3a5350c5931cc } from '../../../components/admin/positions/Frequency'
 import { FrequencyField as FrequencyField_f3122caea05cacf86ae3a5350c5931cc } from '../../../components/admin/positions/Frequency'
@@ -117,6 +120,9 @@ export const importMap = {
   "/components/admin/LessonPlanGridView#LessonPlanGridView": LessonPlanGridView_f2272469e4dea8ab3fa8c5a4ab390f53,
   "/components/admin/courses/ScenarioCourse#ScenarioCourse": ScenarioCourse_cb99cd16826cac07995095453f2ec3c3,
   "/components/admin/positions/PositionPicker#PositionPicker": PositionPicker_bc532691c8bae6f7b7e39eff86f88f13,
+  "/components/admin/courses/EventAircraft#EventAircraft": EventAircraft_00046b31bd786c1f17cab731ef850f11,
+  "/components/admin/courses/EventAircraft#EventDifficulty": EventDifficulty_00046b31bd786c1f17cab731ef850f11,
+  "/components/admin/courses/EventAircraft#EventText": EventText_00046b31bd786c1f17cab731ef850f11,
   "/components/admin/courses/ScenarioOfferedBy#ScenarioOfferedBy": ScenarioOfferedBy_a83931f45d1aa647407b3993858daa2d,
   "/components/admin/positions/Frequency#FrequencyCell": FrequencyCell_f3122caea05cacf86ae3a5350c5931cc,
   "/components/admin/positions/Frequency#FrequencyField": FrequencyField_f3122caea05cacf86ae3a5350c5931cc,
