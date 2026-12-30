@@ -113,6 +113,18 @@ describe('the aircraft table', () => {
     ])
   })
 
+  it('puts an action first on each aircraft that isn’t removed, where one is given', () => {
+    const rows = [aircraft('QQQ101'), aircraft('QQQ202', { removed: true })]
+    const action = ({ callsign }: AtctrainerAircraft) => createElement('button', null, callsign)
+    const shown = page(createElement(AircraftTable, { aircraft: rows, action }))
+
+    const buttons = [...shown.querySelectorAll('tbody tr')].map(
+      (row) => row.firstElementChild!.querySelector('button')?.textContent,
+    )
+    expect(buttons).toEqual(['QQQ101', undefined])
+    expect(shown.querySelectorAll('thead th, thead td')).toHaveLength(9)
+  })
+
   it('says when a scenario has no aircraft', () => {
     const shown = table([])
     expect(shown.querySelector('table')).toBeNull()

@@ -15,9 +15,16 @@ const DIFFICULTY: Record<AtctrainerDifficulty, string> = {
 /**
  * An ATCTrainer scenario's aircraft, read-only, in the order given: `aircraftOf` puts the removed
  * ones last. Too wide for a phone, it scrolls inside its own box. Imports no server code, so a
- * client component can use it too.
+ * client component can use it too. `action` puts a control on each aircraft that isn't removed, in
+ * the first column, so a phone shows it without scrolling.
  */
-export function AircraftTable({ aircraft }: { aircraft: AtctrainerAircraft[] }) {
+export function AircraftTable({
+  aircraft,
+  action,
+}: {
+  aircraft: AtctrainerAircraft[]
+  action?: (aircraft: AtctrainerAircraft) => React.ReactNode
+}) {
   if (aircraft.length === 0) return <p className="atctrainer-aircraft__none">No aircraft.</p>
   return (
     // Focusable, so the keyboard can scroll it.
@@ -25,6 +32,7 @@ export function AircraftTable({ aircraft }: { aircraft: AtctrainerAircraft[] }) 
       <table>
         <thead>
           <tr>
+            {action && <td />}
             <th scope="col">Callsign</th>
             <th scope="col">Type</th>
             <th scope="col">Difficulty</th>
@@ -41,6 +49,7 @@ export function AircraftTable({ aircraft }: { aircraft: AtctrainerAircraft[] }) 
               key={one.vnasId}
               className={one.removed ? 'atctrainer-aircraft__removed' : undefined}
             >
+              {action && <td>{!one.removed && action(one)}</td>}
               <th scope="row">
                 {one.callsign}
                 {one.removed && (

@@ -45,7 +45,9 @@ import { InlineToolbarFeatureClient as InlineToolbarFeatureClient_e70f5e05f09f93
 import { LessonPlanTaskLinks as LessonPlanTaskLinks_d607c6cc4bc21a165cd9aaa492aed509 } from '../../../components/admin/LessonPlanTaskLinks'
 import { OutlineResourcePicker as OutlineResourcePicker_0ac5c59e5bdf406669ff445502cceccf } from '../../../components/admin/OutlineResourcePicker'
 import { LessonPlanGridView as LessonPlanGridView_f2272469e4dea8ab3fa8c5a4ab390f53 } from '../../../components/admin/LessonPlanGridView'
+import { RemovedPickNote as RemovedPickNote_8d0cd06bb494621fa31153b2aff8b837 } from '../../../components/admin/courses/ScenarioPick'
 import { ScenarioCourse as ScenarioCourse_cb99cd16826cac07995095453f2ec3c3 } from '../../../components/admin/courses/ScenarioCourse'
+import { ScenarioPick as ScenarioPick_8d0cd06bb494621fa31153b2aff8b837 } from '../../../components/admin/courses/ScenarioPick'
 import { PositionPicker as PositionPicker_bc532691c8bae6f7b7e39eff86f88f13 } from '../../../components/admin/positions/PositionPicker'
 import { EventAircraft as EventAircraft_00046b31bd786c1f17cab731ef850f11 } from '../../../components/admin/courses/EventAircraft'
 import { EventDifficulty as EventDifficulty_00046b31bd786c1f17cab731ef850f11 } from '../../../components/admin/courses/EventAircraft'
@@ -119,7 +121,9 @@ export const importMap = {
   "/components/admin/LessonPlanTaskLinks#LessonPlanTaskLinks": LessonPlanTaskLinks_d607c6cc4bc21a165cd9aaa492aed509,
   "/components/admin/OutlineResourcePicker#OutlineResourcePicker": OutlineResourcePicker_0ac5c59e5bdf406669ff445502cceccf,
   "/components/admin/LessonPlanGridView#LessonPlanGridView": LessonPlanGridView_f2272469e4dea8ab3fa8c5a4ab390f53,
+  "/components/admin/courses/ScenarioPick#RemovedPickNote": RemovedPickNote_8d0cd06bb494621fa31153b2aff8b837,
   "/components/admin/courses/ScenarioCourse#ScenarioCourse": ScenarioCourse_cb99cd16826cac07995095453f2ec3c3,
+  "/components/admin/courses/ScenarioPick#ScenarioPick": ScenarioPick_8d0cd06bb494621fa31153b2aff8b837,
   "/components/admin/positions/PositionPicker#PositionPicker": PositionPicker_bc532691c8bae6f7b7e39eff86f88f13,
   "/components/admin/courses/EventAircraft#EventAircraft": EventAircraft_00046b31bd786c1f17cab731ef850f11,
   "/components/admin/courses/EventAircraft#EventDifficulty": EventDifficulty_00046b31bd786c1f17cab731ef850f11,

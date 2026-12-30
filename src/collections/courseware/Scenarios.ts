@@ -35,6 +35,14 @@ export const Scenarios: CollectionConfig = {
   hooks: { beforeChange: [takeFromPick] },
   fields: [
     {
+      name: 'removedPickNote',
+      type: 'ui',
+      admin: {
+        disableListColumn: true,
+        components: { Field: '/components/admin/courses/ScenarioPick#RemovedPickNote' },
+      },
+    },
+    {
       name: 'course',
       type: 'relationship',
       relationTo: 'courses',
@@ -55,6 +63,15 @@ export const Scenarios: CollectionConfig = {
       index: true,
       filterOptions: pickableScenarios,
       validate: requiredPick,
+    },
+    {
+      // Read-only: what the pick holds, with "Add event" on its aircraft and a pick suggested by name.
+      name: 'pickPanel',
+      type: 'ui',
+      admin: {
+        disableListColumn: true,
+        components: { Field: '/components/admin/courses/ScenarioPick#ScenarioPick' },
+      },
     },
     // These three are the pick's, set by `takeFromPick` on every save.
     {

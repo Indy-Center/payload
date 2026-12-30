@@ -2,6 +2,7 @@
 import React from 'react'
 import type { SelectFieldClientComponent, TextFieldClientComponent } from 'payload'
 import {
+  Button,
   SelectField,
   SelectInput,
   TextField,
@@ -11,6 +12,7 @@ import {
 } from '@payloadcms/ui'
 import type { AtctrainerDifficulty } from '@/atctrainer/aircraft'
 import { aircraftOptions, BY_HAND, takenFromAircraft } from '@/courseware/event-aircraft'
+import { aircraftIsGone, suggestedAircraft } from '@/courseware/link-suggestions'
 import { usePickedAircraft } from './usePickedAircraft'
 
 /** The path of the event row a field is in: "events.0" of "events.0.callsign". */
@@ -23,7 +25,8 @@ const useInEvent = (path: string, name: string) =>
 /**
  * The aircraft an event is tied to, picked from the ATCTrainer scenario's, or "By hand". Picking one
  * shows its callsign, type and difficulty at once; the save sets them again from the aircraft,
- * whatever the form sends. Going back to "By hand" keeps them, to be typed over.
+ * whatever the form sends. Going back to "By hand" keeps them, to be typed over. An aircraft that is
+ * gone is marked, and the pick's aircraft of the event's callsign is offered where it has none.
  */
 export const EventAircraft: TextFieldClientComponent = (props) => {
   const { field, path: pathFromProps } = props
@@ -47,22 +50,43 @@ export const EventAircraft: TextFieldClientComponent = (props) => {
       dispatchFields({ type: 'UPDATE', path: `${rowOf(path)}.${name}`, value: taken })
   }
 
+  const readOnly = props.readOnly || disabled
+  const gone = aircraftIsGone(value, aircraft)
+  const suggested = readOnly ? null : suggestedAircraft(event, aircraft)
+
   return (
-    <SelectInput
-      path={path}
-      name={field.name}
-      label={field.label}
-      description={field.admin?.description}
-      readOnly={props.readOnly || disabled}
-      showError={showError}
-      isClearable={false}
-      options={aircraftOptions(aircraft, event)}
-      value={value || BY_HAND}
-      onChange={(option) => {
-        const chosen = Array.isArray(option) ? option[0] : option
-        if (chosen) tieTo(String(chosen.value))
-      }}
-    />
+    <>
+      <SelectInput
+        path={path}
+        name={field.name}
+        label={field.label}
+        description={field.admin?.description}
+        readOnly={readOnly}
+        showError={showError}
+        isClearable={false}
+        options={aircraftOptions(aircraft, event)}
+        value={value || BY_HAND}
+        onChange={(option) => {
+          const chosen = Array.isArray(option) ? option[0] : option
+          if (chosen) tieTo(String(chosen.value))
+        }}
+      />
+      {(gone || suggested) && (
+        <div className="event-aircraft-link">
+          {gone && <span className="edition-tag">Aircraft removed from ATCTrainer</span>}
+          {suggested && (
+            <Button
+              buttonStyle="secondary"
+              size="small"
+              margin={false}
+              onClick={() => tieTo(suggested.vnasId)}
+            >
+              Link to aircraft {suggested.callsign}
+            </Button>
+          )}
+        </div>
+      )}
+    </>
   )
 }
 
