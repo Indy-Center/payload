@@ -1,0 +1,38 @@
+// The list of an airport's pages on its form.
+.airport-page-list {
+  margin-bottom: var(--spacing-field);
+
+  &__label {
+    display: block;
+    margin-bottom: calc(var(--base) * 0.25);
+    color: var(--theme-elevation-800);
+  }
+
+  &__pages {
+    margin: 0 0 calc(var(--base) * 0.5);
+    padding: 0;
+    list-style: none;
+
+    li {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0 calc(var(--base) * 0.8);
+      padding: calc(var(--base) * 0.4) 0;
+      border-bottom: 1px solid var(--theme-elevation-100);
+    }
+
+    a {
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__status,
+  &__none {
+    color: var(--theme-elevation-500);
+  }
+
+  &__none {
+    margin: 0 0 calc(var(--base) * 0.5);
+  }
+}

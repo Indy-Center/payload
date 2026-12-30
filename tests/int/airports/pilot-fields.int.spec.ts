@@ -131,6 +131,33 @@ describe('the history', () => {
     ])
     expect((await create({ history })).history).toMatchObject(history)
   })
+
+  const linkedTo = (relationTo: string, value: string) => {
+    const fields = { linkType: 'internal', newTab: false, doc: { relationTo, value } }
+    return state([paragraph([link('made-up-link', fields, 'Made-up words')])])
+  }
+
+  it("links to an airport's page by its record", async () => {
+    const { id } = await create()
+    const page = await payload.create({
+      collection: 'airport-pages',
+      data: { airport: id, title: 'Example page' } as never,
+      draft: true,
+      depth: 0,
+    })
+    const history = linkedTo('airport-pages', page.id)
+    expect((await update(id, { history })).history).toMatchObject(history)
+  })
+
+  it('refuses a link to a record that is no page', async () => {
+    const { id } = await create()
+    // Payload's own message, naming the record.
+    expect(await invalid(update(id, { history: linkedTo('airports', id) }))).toEqual([
+      expect.stringContaining(
+        'This field has the following invalid selections: {"relationTo":"airports"',
+      ),
+    ])
+  })
 })
 
 describe('images', () => {

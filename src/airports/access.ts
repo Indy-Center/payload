@@ -179,12 +179,16 @@ export const airportsEditorFieldAccess = writtenBy(({ req }) =>
   mayActAs(person(req), AIRPORTS_EDITOR),
 )
 
+/** Whether someone keeps what pilots are told of this airport, its pages among it. */
+export const keepsPilotInformation = (
+  someone: Person,
+  airport: Pick<Partial<Airport>, 'editors'> | undefined,
+): boolean =>
+  mayActAs(someone, AIRPORTS_EDITOR) ||
+  Boolean(someone?.cid && airport?.editors?.includes(someone.cid))
+
 /** What pilots are told. `doc` is the stored airport: a CID sent with the save doesn't count. */
-export const pilotFieldAccess = writtenBy(({ req, doc }) => {
-  if (mayActAs(person(req), AIRPORTS_EDITOR)) return true
-  const cid = person(req)?.cid
-  return Boolean(cid && doc?.editors?.includes(cid))
-})
+export const pilotFieldAccess = writtenBy(({ req, doc }) => keepsPilotInformation(person(req), doc))
 
 /** What only an upload writes, past access. */
 export const uploadFieldAccess = writtenBy(() => false)

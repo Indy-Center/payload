@@ -22,6 +22,11 @@ export const PAGE_COLLECTIONS: CollectionSlug[] = ['airport-pages']
 
 const LINK_MESSAGE = 'Links start with https://.'
 
+/** Links to a page or an `https` address, for any editor whose field `linksToPagesOrHttps` checks. */
+export const pageLinks = () =>
+  // A typed email address or http:// address stays text, not a link the save would refuse.
+  LinkFeature({ enabledCollections: PAGE_COLLECTIONS, disableAutoLinks: true })
+
 /** Prose, images from the public media store, tables, and links; no lesson plan blocks. */
 export const pageBodyEditor = lexicalEditor({
   features: [
@@ -31,8 +36,7 @@ export const pageBodyEditor = lexicalEditor({
     ItalicFeature(),
     UnorderedListFeature(),
     OrderedListFeature(),
-    // A typed email address or http:// address stays text, not a link the save would refuse.
-    LinkFeature({ enabledCollections: PAGE_COLLECTIONS, disableAutoLinks: true }),
+    pageLinks(),
     UploadFeature({ enabledCollections: ['media'] }),
     EXPERIMENTAL_TableFeature(),
     InlineToolbarFeature(),

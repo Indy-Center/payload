@@ -17,7 +17,7 @@ import { pilotFieldAccess } from './access'
 
 /** The scenery an airport has for flight simulators (payload decision 0007). */
 
-export const LINK_MESSAGE = 'Links start with https://.'
+const LINK_MESSAGE = 'Links start with https://.'
 const NOT_BOTH = 'Give a developer or a partner, not both.'
 
 type SceneryRow = NonNullable<Airport['scenery']>[number]

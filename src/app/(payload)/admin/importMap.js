@@ -51,6 +51,7 @@ import { ScenarioOfferedBy as ScenarioOfferedBy_a83931f45d1aa647407b3993858daa2d
 import { FrequencyCell as FrequencyCell_f3122caea05cacf86ae3a5350c5931cc } from '../../../components/admin/positions/Frequency'
 import { FrequencyField as FrequencyField_f3122caea05cacf86ae3a5350c5931cc } from '../../../components/admin/positions/Frequency'
 import { SyncPositionsButton as SyncPositionsButton_d6aabdefc1aed5d29734081fbdbd74d7 } from '../../../components/admin/positions/SyncPositionsButton'
+import { AirportPageList as AirportPageList_9bb306c9745871bd3c1534da5c54cc45 } from '../../../components/admin/airports/AirportPageList'
 import { SceneryNaming as SceneryNaming_7530b75e6c8ff451a933a0f1f4e15eae } from '../../../components/admin/airports/SceneryNaming'
 import { AdarNote as AdarNote_383a763bfc1f4334e24eb7c014ce049f } from '../../../components/admin/routing/AdarNote'
 import { KeepRefusedFields as KeepRefusedFields_729de7a11e264e14017ff4a7c285ae32 } from '../../../components/admin/routing/KeepRefusedFields'
@@ -120,6 +121,7 @@ export const importMap = {
   "/components/admin/positions/Frequency#FrequencyCell": FrequencyCell_f3122caea05cacf86ae3a5350c5931cc,
   "/components/admin/positions/Frequency#FrequencyField": FrequencyField_f3122caea05cacf86ae3a5350c5931cc,
   "/components/admin/positions/SyncPositionsButton#SyncPositionsButton": SyncPositionsButton_d6aabdefc1aed5d29734081fbdbd74d7,
+  "/components/admin/airports/AirportPageList#AirportPageList": AirportPageList_9bb306c9745871bd3c1534da5c54cc45,
   "/components/admin/airports/SceneryNaming#SceneryNaming": SceneryNaming_7530b75e6c8ff451a933a0f1f4e15eae,
   "/components/admin/routing/AdarNote#AdarNote": AdarNote_383a763bfc1f4334e24eb7c014ce049f,
   "/components/admin/routing/KeepRefusedFields#KeepRefusedFields": KeepRefusedFields_729de7a11e264e14017ff4a7c285ae32,

@@ -3,26 +3,30 @@ import type {
   CheckboxField,
   CollapsibleField,
   Field,
-  RichTextFieldValidation,
   TextareaFieldValidation,
 } from 'payload'
-import { array, richText } from 'payload/shared'
+import { array } from 'payload/shared'
 import {
   BoldFeature,
   HeadingFeature,
   InlineToolbarFeature,
   ItalicFeature,
   lexicalEditor,
-  LinkFeature,
   OrderedListFeature,
   ParagraphFeature,
   UnorderedListFeature,
 } from '@payloadcms/richtext-lexical'
-import { isHttpsLink } from '@/courseware/https-link'
 import { hasText } from '@/has-text'
+import { linksToPagesOrHttps, pageLinks } from '@/pages/body'
+import type { User } from '@/payload-types'
 import { CARRIER_PATTERN, normaliseTypes } from '@/routing/aircraft-class'
-import { airportsEditorFieldAccess, pilotFieldAccess, uploadFieldAccess } from './access'
-import { LINK_MESSAGE, sceneryField } from './scenery'
+import {
+  airportsEditorFieldAccess,
+  keepsPilotInformation,
+  pilotFieldAccess,
+  uploadFieldAccess,
+} from './access'
+import { sceneryField } from './scenery'
 
 /** What an airport tells pilots (payload decision 0007), apart from what routing keeps on it. */
 
@@ -44,7 +48,7 @@ export const showToPilotsField: CheckboxField = {
   admin: { position: 'sidebar' },
 }
 
-/** Prose only: no uploads, tables, blocks or links to records. */
+/** Prose and links, as a page's body has them: no uploads, tables or blocks. */
 const historyEditor = lexicalEditor({
   features: [
     ParagraphFeature(),
@@ -53,28 +57,10 @@ const historyEditor = lexicalEditor({
     ItalicFeature(),
     UnorderedListFeature(),
     OrderedListFeature(),
-    // A typed email address or http:// address stays text, not a link the save would refuse.
-    LinkFeature({ enabledCollections: [], disableAutoLinks: true }),
+    pageLinks(),
     InlineToolbarFeature(),
   ],
 })
-
-type LexicalNode = { type?: string; fields?: { url?: unknown }; children?: LexicalNode[] }
-
-const linksAreHttps = (nodes: LexicalNode[]): boolean =>
-  nodes.every(({ type, fields, children }) => {
-    if (type === 'link' || type === 'autolink') {
-      const url = fields?.url
-      if (typeof url !== 'string' || !isHttpsLink(url)) return false
-    }
-    return linksAreHttps(children ?? [])
-  })
-
-/** Checked here, not on the link's own field: Lexical reports only which field is wrong. */
-const history: RichTextFieldValidation = (value, options) =>
-  linksAreHttps((value as { root?: LexicalNode } | null | undefined)?.root?.children ?? [])
-    ? richText(value, options)
-    : LINK_MESSAGE
 
 const description: TextareaFieldValidation = (value) =>
   (value?.length ?? 0) <= MOST_DESCRIPTION
@@ -186,7 +172,18 @@ export const forPilots: CollapsibleField = {
       type: 'richText',
       access: pilotFieldAccess,
       editor: historyEditor,
-      validate: history,
+      validate: linksToPagesOrHttps,
+    },
+    {
+      name: 'pages',
+      type: 'ui',
+      admin: {
+        components: { Field: '/components/admin/airports/AirportPageList#AirportPageList' },
+        // A new airport has none to list, and no id to give one.
+        condition: (data, _siblings, { operation, user }) =>
+          operation === 'update' && keepsPilotInformation(user as User | null, data),
+        disableListColumn: true,
+      },
     },
     {
       name: 'images',
