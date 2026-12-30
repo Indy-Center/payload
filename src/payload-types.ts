@@ -93,6 +93,7 @@ export interface Config {
     airways: Airway;
     'departure-procedures': DepartureProcedure;
     'arrival-procedures': ArrivalProcedure;
+    simulators: Simulator;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -131,6 +132,7 @@ export interface Config {
     airways: AirwaysSelect<false> | AirwaysSelect<true>;
     'departure-procedures': DepartureProceduresSelect<false> | DepartureProceduresSelect<true>;
     'arrival-procedures': ArrivalProceduresSelect<false> | ArrivalProceduresSelect<true>;
+    simulators: SimulatorsSelect<false> | SimulatorsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -196,9 +198,11 @@ export interface User {
    */
   cid?: string | null;
   /**
-   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports.
+   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports; airports:editor edits simulators.
    */
-  roles?: ('cms:admin' | 'training:admin' | 'training:lead' | 'partners:editor' | 'routing:editor')[] | null;
+  roles?:
+    | ('cms:admin' | 'training:admin' | 'training:lead' | 'partners:editor' | 'routing:editor' | 'airports:editor')[]
+    | null;
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -1349,6 +1353,29 @@ export interface ArrivalProcedure {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "simulators".
+ */
+export interface Simulator {
+  id: string;
+  name: string;
+  shortName: string;
+  /**
+   * Lower-case letters, digits and hyphens. It can’t change once saved.
+   */
+  slug: string;
+  /**
+   * Lower comes first.
+   */
+  order: number;
+  /**
+   * Retired simulators stay where they are named but aren’t offered for new picks.
+   */
+  retired?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1575,6 +1602,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'arrival-procedures';
         value: string | ArrivalProcedure;
+      } | null)
+    | ({
+        relationTo: 'simulators';
+        value: string | Simulator;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -2355,6 +2386,19 @@ export interface ArrivalProceduresSelect<T extends boolean = true> {
             };
         id?: T;
       };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "simulators_select".
+ */
+export interface SimulatorsSelect<T extends boolean = true> {
+  name?: T;
+  shortName?: T;
+  slug?: T;
+  order?: T;
+  retired?: T;
   updatedAt?: T;
   createdAt?: T;
 }

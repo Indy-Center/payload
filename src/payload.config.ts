@@ -31,6 +31,7 @@ import { Cdrs } from './collections/routing/Cdrs'
 import { DepartureProcedures } from './collections/routing/DepartureProcedures'
 import { Fixes } from './collections/routing/Fixes'
 import { NavCriteria } from './collections/routing/NavCriteria'
+import { Simulators } from './collections/airports/Simulators'
 import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
 import { ADAPTATION_UPLOAD_PATH } from './routing/adaptation/form'
@@ -103,6 +104,7 @@ export default buildConfig({
     Airways,
     DepartureProcedures,
     ArrivalProcedures,
+    Simulators,
   ],
   globals: [TeacherResources, AdaptationData],
   endpoints: [
