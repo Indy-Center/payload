@@ -394,9 +394,12 @@ describe('two at the same moment', () => {
     await page('One')
     await publish(editor)
     const [{ id: _id, ...first }] = await revisions()
+    // What the database's own refusal becomes: the path is the index's columns.
     await expect(
       payload.create({ collection: 'book-revisions', data: first as never }),
-    ).rejects.toThrow()
+    ).rejects.toMatchObject({
+      data: { errors: [{ message: 'Value must be unique', path: 'book_id, number' }] },
+    })
     expect(await revisions()).toHaveLength(1)
   })
 })
