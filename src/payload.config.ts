@@ -19,6 +19,7 @@ import { Tasks } from './collections/courseware/Tasks'
 import { GradingScales } from './collections/courseware/GradingScales'
 import { Scenarios } from './collections/courseware/Scenarios'
 import { Positions } from './collections/courseware/Positions'
+import { OptionalCourses } from './collections/training/OptionalCourses'
 import { PartnerCategories } from './collections/partners/PartnerCategories'
 import { Partners } from './collections/partners/Partners'
 import { Adars } from './collections/routing/Adars'
@@ -91,6 +92,7 @@ export default buildConfig({
     LessonPlans,
     Scenarios,
     Positions,
+    OptionalCourses,
     PartnerCategories,
     Partners,
     Airports,

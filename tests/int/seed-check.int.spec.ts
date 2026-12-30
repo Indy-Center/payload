@@ -125,6 +125,24 @@ describe('the browser-check seed', () => {
     expect(classes.docs.map((one) => one.code).sort()).toEqual(['XJET', 'XPIS'])
     expect(Math.max(...classes.docs.map((one) => one.types?.length ?? 0))).toBeGreaterThan(100)
 
+    // Optional courses: the Training Admin's, one for anyone and two for a certification.
+    const { user: trainingAdmin } = await payload.login({
+      collection: 'users',
+      data: { email: 'admin@example.test', password: PASSWORD },
+    })
+    const optional = await payload.find({
+      collection: 'optional-courses',
+      depth: 1,
+      sort: 'title',
+      user: trainingAdmin,
+      overrideAccess: false,
+    })
+    expect(
+      optional.docs.map((one) =>
+        typeof one.minimum === 'object' ? (one.minimum?.code ?? null) : one.minimum,
+      ),
+    ).toEqual(['A-GC', 'E-RC', null])
+
     // A satellite tower carries its TRACON as its parent facility.
     expect(
       await payload.findByID({

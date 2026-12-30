@@ -81,6 +81,7 @@ export interface Config {
     'lesson-plans': LessonPlan;
     scenarios: Scenario;
     positions: Position;
+    'optional-courses': OptionalCourse;
     'partner-categories': PartnerCategory;
     partners: Partner;
     airports: Airport;
@@ -119,6 +120,7 @@ export interface Config {
     'lesson-plans': LessonPlansSelect<false> | LessonPlansSelect<true>;
     scenarios: ScenariosSelect<false> | ScenariosSelect<true>;
     positions: PositionsSelect<false> | PositionsSelect<true>;
+    'optional-courses': OptionalCoursesSelect<false> | OptionalCoursesSelect<true>;
     'partner-categories': PartnerCategoriesSelect<false> | PartnerCategoriesSelect<true>;
     partners: PartnersSelect<false> | PartnersSelect<true>;
     airports: AirportsSelect<false> | AirportsSelect<true>;
@@ -819,6 +821,23 @@ export interface Position {
    * vNAS no longer lists it. The sync sets this, and clears it if vNAS restores it.
    */
   retired?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "optional-courses".
+ */
+export interface OptionalCourse {
+  id: string;
+  title: string;
+  description?: string | null;
+  url: string;
+  /**
+   * Empty means anyone on the roster.
+   */
+  minimum?: (string | null) | Credential;
+  minimumSet?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1529,6 +1548,10 @@ export interface PayloadLockedDocument {
         value: string | Position;
       } | null)
     | ({
+        relationTo: 'optional-courses';
+        value: string | OptionalCourse;
+      } | null)
+    | ({
         relationTo: 'partner-categories';
         value: string | PartnerCategory;
       } | null)
@@ -2020,6 +2043,19 @@ export interface PositionsSelect<T extends boolean = true> {
   vnasId?: T;
   starred?: T;
   retired?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "optional-courses_select".
+ */
+export interface OptionalCoursesSelect<T extends boolean = true> {
+  title?: T;
+  description?: T;
+  url?: T;
+  minimum?: T;
+  minimumSet?: T;
   updatedAt?: T;
   createdAt?: T;
 }
