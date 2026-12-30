@@ -161,6 +161,7 @@ export interface Config {
   jobs: {
     tasks: {
       syncPositions: TaskSyncPositions;
+      syncAtctrainerScenarios: TaskSyncAtctrainerScenarios;
       inline: {
         input: unknown;
         output: unknown;
@@ -1484,7 +1485,7 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'syncPositions';
+        taskSlug: 'inline' | 'syncPositions' | 'syncAtctrainerScenarios';
         taskID: string;
         input?:
           | {
@@ -1517,7 +1518,7 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'syncPositions') | null;
+  taskSlug?: ('inline' | 'syncPositions' | 'syncAtctrainerScenarios') | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -2854,6 +2855,18 @@ export interface TaskSyncPositions {
     added: number;
     changed: number;
     retired: number;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskSyncAtctrainerScenarios".
+ */
+export interface TaskSyncAtctrainerScenarios {
+  input?: unknown;
+  output: {
+    added: number;
+    changed: number;
+    removed: number;
   };
 }
 /**

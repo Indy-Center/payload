@@ -51,6 +51,7 @@ import * as migration_20261226_185218_nasr_parts from './20261226_185218_nasr_pa
 import * as migration_20261227_013500_adars from './20261227_013500_adars';
 import * as migration_20261227_060146_arrival_routes from './20261227_060146_arrival_routes';
 import * as migration_20261230_010238_atctrainer_scenarios from './20261230_010238_atctrainer_scenarios';
+import * as migration_20261230_012529_atctrainer_scenarios_job from './20261230_012529_atctrainer_scenarios_job';
 
 export const migrations = [
   {
@@ -316,6 +317,11 @@ export const migrations = [
   {
     up: migration_20261230_010238_atctrainer_scenarios.up,
     down: migration_20261230_010238_atctrainer_scenarios.down,
-    name: '20261230_010238_atctrainer_scenarios'
+    name: '20261230_010238_atctrainer_scenarios',
+  },
+  {
+    up: migration_20261230_012529_atctrainer_scenarios_job.up,
+    down: migration_20261230_012529_atctrainer_scenarios_job.down,
+    name: '20261230_012529_atctrainer_scenarios_job'
   },
 ];

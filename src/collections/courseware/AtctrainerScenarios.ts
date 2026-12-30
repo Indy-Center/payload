@@ -21,6 +21,9 @@ export const AtctrainerScenarios: CollectionConfig = {
     useAsTitle: 'name',
     defaultColumns: ['name', 'airportCode', 'studentPosition', 'removed'],
     group: 'Training',
+    components: {
+      beforeListTable: ['/components/admin/atctrainer/SyncScenariosButton#SyncScenariosButton'],
+    },
   },
   access: {
     read: ({ req }) => Boolean(req.user),
