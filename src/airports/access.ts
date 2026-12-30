@@ -28,12 +28,8 @@ export const simulatorAccess: CollectionConfig['access'] = {
   delete: () => false,
 }
 
-/**
- * Both kinds of editor on every airport; anyone else on the airports that list their CID, and
- * refused when none does, so that the admin offers them no empty list.
- */
-const editorsOrNamed: Access = async ({ req }) => {
-  if (mayActAs(person(req), ROUTING_EDITOR, AIRPORTS_EDITOR)) return true
+/** The airports that list this account's CID, as a `Where`; false when none does. */
+export async function airportsNaming(req: PayloadRequest): Promise<Where | false> {
   const cid = person(req)?.cid
   if (!cid) return false
   const theirs: Where = { editors: { equals: cid } }
@@ -45,6 +41,13 @@ const editorsOrNamed: Access = async ({ req }) => {
   })
   return totalDocs > 0 ? theirs : false
 }
+
+/**
+ * Both kinds of editor on every airport; anyone else on the airports that list their CID, and
+ * refused when none does, so that the admin offers them no empty list.
+ */
+const editorsOrNamed: Access = ({ req }) =>
+  mayActAs(person(req), ROUTING_EDITOR, AIRPORTS_EDITOR) || airportsNaming(req)
 
 export const airportAccess: CollectionConfig['access'] = {
   read: editorsOrNamed,

@@ -1,6 +1,6 @@
 import { ValidationError, type CollectionConfig } from 'payload'
 import { array, text, textarea } from 'payload/shared'
-import { partnersAccess } from '@/partners/access'
+import { hiddenFromReaders, partnerAccess } from '@/partners/access'
 import { bannerRule, galleryRule, imageFilter, logoFilter, logoRule } from '@/partners/images'
 import { SOCIAL_PLATFORMS, urlField } from '@/partners/links'
 import { withPublishingRule } from '@/partners/publishing'
@@ -26,8 +26,9 @@ export const Partners: CollectionConfig = {
     useAsTitle: 'name',
     defaultColumns: ['name', 'category', 'status', 'order'],
     group: 'Partners',
+    hidden: hiddenFromReaders,
   },
-  access: partnersAccess,
+  access: partnerAccess,
   fields: [
     { name: 'name', type: 'text', required: true },
     {
