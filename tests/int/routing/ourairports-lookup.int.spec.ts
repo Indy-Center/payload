@@ -178,6 +178,78 @@ describe('the lookup after an upload', () => {
     expect((await airportNamed('KXCC')).city).toBeNull()
   })
 
+  describe('a city saved while the fill runs', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    const list = listOf([
+      { ident: 'KXAA', icao: 'KXAA', name: 'Listed Field', city: 'Listed City' },
+      { ident: 'KXBB', icao: 'KXBB', city: 'Listed Town' },
+    ])
+    const lacking = (code: string, data: { city?: string; name?: string } = {}) =>
+      payload.create({
+        collection: 'airports',
+        data: { name: 'Example Field', state: 'ZZ', icao: `K${code}`, faa: code, ...data },
+      })
+    const typeCity = (id: string) =>
+      payload.update({ collection: 'airports', id, data: { city: 'Typed by Hand' } })
+
+    /** Answers the list only after `meanwhile`: the fill has read the airports by then. */
+    const stubListAfter = (meanwhile: () => Promise<unknown>) =>
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          await meanwhile()
+          return new Response(list)
+        }),
+      )
+
+    it('stays when saved as the list is fetched, and the airport is not counted', async () => {
+      const typed = await lacking('XAA')
+      await lacking('XBB', { city: '' })
+      stubListAfter(() => typeCity(typed.id))
+
+      expect((await fill()).body).toEqual({ fetched: true, filled: 1, missingName: 0, skipped: [] })
+      expect((await airportNamed('KXAA')).city).toBe('Typed by Hand')
+      expect((await airportNamed('KXBB')).city).toBe('Listed Town')
+    })
+
+    it('stays while the rest of that airport is still filled', async () => {
+      const typed = await lacking('XAA', { name: '' })
+      stubListAfter(() => typeCity(typed.id))
+
+      expect((await fill()).body).toMatchObject({ filled: 1, missingName: 0 })
+      expect(await airportNamed('KXAA')).toMatchObject({
+        name: 'Listed Field',
+        city: 'Typed by Hand',
+      })
+    })
+
+    it('stays when saved as the airport is being written', async () => {
+      const typed = await lacking('XAA')
+      stubList(list)
+      const update = payload.update.bind(payload)
+      let saved: Promise<unknown> | undefined
+      vi.spyOn(payload, 'update').mockImplementationOnce((async (args: never) => {
+        saved = update({
+          collection: 'airports',
+          id: typed.id,
+          data: { city: 'Typed by Hand' },
+        })
+        // The save gets every chance to land first; it has to wait for the fill.
+        await Promise.race([saved, new Promise((resolve) => setTimeout(resolve, 1000))])
+        return update(args)
+      }) as never)
+
+      await fill()
+      await saved
+
+      expect(saved).toBeDefined()
+      expect((await airportNamed('KXAA')).city).toBe('Typed by Hand')
+    })
+  })
+
   it('writes nothing in a check and does not fetch', async () => {
     stubList()
 

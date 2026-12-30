@@ -1,13 +1,14 @@
 import { createLocalReq, restoreVersionOperation, type CollectionSlug, type Payload } from 'payload'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Airport, AirportPage, Book, BookPage, User } from '@/payload-types'
 import { resetDatabase, testPayload } from '../courseware/helpers'
 import { link, paragraph, state, text } from '../courseware/lexical'
-import { invalid } from '../partners/helpers'
+import { image, invalid, removeUploads, upload } from '../partners/helpers'
+import { uploadNode } from '../pilots/helpers'
 
 /**
  * Links to and from book pages (payload decision 0008): each stores the page's record, never its
- * path. The rules every link has are in the airport pages' tests.
+ * path. The rules every link has are in the airport pages' tests. Pictures are held to the same.
  */
 
 let payload: Payload
@@ -21,6 +22,8 @@ const EDITOR_CID = '9000001'
 beforeAll(async () => {
   payload = await testPayload()
 })
+
+afterAll(() => removeUploads(payload))
 
 beforeEach(async () => {
   await resetDatabase(payload)
@@ -50,6 +53,7 @@ beforeEach(async () => {
 })
 
 const NO_PAGE = "A link points to a page that doesn't exist."
+const NO_PICTURE = "The text has a picture that doesn't exist."
 /** An id as every record's is, that no record has. */
 const NO_RECORD = '00000000-0000-7000-8000-000000000000'
 
@@ -297,6 +301,60 @@ describe.each(places)('a link in %s', (_name, place) => {
       })
     expect(await check(value)).toBe(true)
     expect(await check(linkedTo(unread, NO_RECORD))).toBe(NO_PAGE)
+  })
+})
+
+describe.each(places)('a picture in %s', (_name, place) => {
+  const { collection, field, draft = false } = place
+  let id: string
+  let user: User
+
+  beforeEach(async () => {
+    id = (await place.make()).id
+    user = await payload.create({
+      collection: 'users',
+      data: { email: 'saver@example.com', password: 'example-password', ...place.saver },
+    })
+  })
+
+  const save = (value: unknown) =>
+    payload.update({
+      collection,
+      id,
+      data: { [field]: value } as never,
+      draft,
+      depth: 0,
+      user,
+      overrideAccess: false,
+    })
+  const stored = async () => {
+    const record = await payload.findByID({ collection, id, depth: 0, draft })
+    return (record as unknown as Record<string, unknown>)[field] ?? null
+  }
+
+  it.each([
+    ['whose value is no id', () => 'nonsense'],
+    ['whose value is an id that no picture has', () => NO_RECORD],
+    ['whose value is the id of another kind of record', () => airport.id],
+  ])('is refused %s', async (_case, value) => {
+    expect(await invalid(save(state([uploadNode(value())])))).toEqual([NO_PICTURE])
+    expect(await stored()).toBeNull()
+  })
+
+  it('is saved, and saved again once it is deleted, but no other is then added', async () => {
+    const media = await upload(payload, await image(20, 10))
+    const value = state([uploadNode(media.id)])
+    await save(value)
+    expect(await stored()).toEqual(value)
+
+    await payload.delete({ collection: 'media', id: media.id })
+    const words = state([...value.root.children, paragraph([text('More made-up words')])])
+    await save(words)
+    expect(await stored()).toEqual(words)
+
+    const added = state([...value.root.children, uploadNode(NO_RECORD)])
+    expect(await invalid(save(added))).toEqual([NO_PICTURE])
+    expect(await stored()).toEqual(words)
   })
 })
 

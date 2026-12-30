@@ -2,13 +2,16 @@ import {
   createLocalReq,
   Forbidden,
   getAccessResults,
+  handleEndpoints,
   isEntityHidden,
   NotFound,
+  restoreVersionOperation,
   type Payload,
   type PayloadRequest,
   type Where,
 } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import config from '@/payload.config'
 import type { AirportPage, Book, User } from '@/payload-types'
 import { resetDatabase, testPayload } from '../courseware/helpers'
 import { link, paragraph, state } from '../courseware/lexical'
@@ -39,6 +42,7 @@ const accounts = {
   booksEditorWithCid: { roles: ['books:editor'], cid: '9000004' },
   namedOnAirport: { cid: AIRPORT_CID },
   namedOnBoth: { cid: BOTH_CID },
+  booksEditorOnAirport: { roles: ['books:editor'], cid: AIRPORT_CID },
   airportsEditor: { roles: ['airports:editor'] },
   airportsAndBooks: { roles: ['airports:editor', 'books:editor'] },
   admin: { roles: ['cms:admin'] },
@@ -545,6 +549,149 @@ describe('someone named on a book and on an airport', () => {
     ).rejects.toThrow(Forbidden)
   })
 })
+
+/** A right to books adds a read of airport pages, and nothing to what a naming lets someone write. */
+describe.each(['namedOnAirport', 'namedOnBoth', 'booksEditorOnAirport'] as const)(
+  '%s writes the pages of their airport alone',
+  (who) => {
+    let user: User
+    beforeEach(async () => {
+      user = await account(who)
+    })
+
+    const all = async () =>
+      (
+        await payload.find({
+          collection: 'airport-pages',
+          draft: true,
+          depth: 0,
+          pagination: false,
+          sort: 'id',
+        })
+      ).docs
+    /** Refused, with every page left as it was. */
+    const refused = async (write: () => Promise<unknown>) => {
+      const before = await all()
+      await expect(write()).rejects.toThrow(Forbidden)
+      expect(await all()).toEqual(before)
+    }
+    const duplicate = (id: string, data: Partial<AirportPage>, draft?: boolean) =>
+      payload.duplicate({
+        collection: 'airport-pages',
+        id,
+        data: data as never,
+        draft,
+        depth: 0,
+        ...as(user),
+      })
+    const create = (airport: string, draft?: boolean) =>
+      payload.create({
+        collection: 'airport-pages',
+        data: { airport, title: 'New' } as never,
+        draft,
+        depth: 0,
+        ...as(user),
+      })
+    const update = (id: string, data: Partial<AirportPage>, draft?: boolean) =>
+      payload.update({ collection: 'airport-pages', id, data, draft, depth: 0, ...as(user) })
+
+    it.each([undefined, true])(
+      "makes none on another airport by duplicating that airport's, with draft %s",
+      async (draft) => {
+        await refused(() => duplicate(elsewhere, { slug: 'copy' }, draft))
+        await refused(() => duplicate(elsewhere, { slug: 'copy', airport: other }, draft))
+        await refused(() => duplicate(published, { slug: 'copy', airport: other }, draft))
+      },
+    )
+
+    it.each([undefined, true])('makes none that names another airport, with draft %s', (draft) =>
+      refused(() => create(other, draft)),
+    )
+
+    it("changes, unpublishes and deletes no other airport's", async () => {
+      await refused(() => update(elsewhere, { title: 'Renamed' }))
+      await refused(() => update(elsewhere, { title: 'Renamed' }, true))
+      await refused(() => update(elsewhere, { _status: 'draft' }))
+      await refused(() =>
+        payload.delete({ collection: 'airport-pages', id: elsewhere, ...as(user) }),
+      )
+    })
+
+    it("restores no version of another airport's", async () => {
+      const { docs } = await payload.findVersions({
+        collection: 'airport-pages',
+        where: { parent: { equals: elsewhere } },
+      })
+      const req = await createLocalReq({ user }, payload)
+      for (const { id } of docs)
+        await refused(() =>
+          restoreVersionOperation({
+            collection: payload.collections['airport-pages'],
+            id,
+            draft: true,
+            req,
+          }),
+        )
+    })
+
+    it('discards their airport\'s newer draft by "Revert to published", and no other\'s', async () => {
+      const { token } = await payload.login({
+        collection: 'users',
+        data: { email: user.email, password: 'example-password' },
+      })
+      const revert = async (id: string) => {
+        const published = await payload.findByID({ collection: 'airport-pages', id, depth: 0 })
+        const { status } = await handleEndpoints({
+          config,
+          request: new Request(`http://localhost:3000/api/airport-pages/${id}`, {
+            method: 'PATCH',
+            headers: { Authorization: `JWT ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(published),
+          }),
+        })
+        const newest = await payload.findByID({ collection: 'airport-pages', id, draft: true })
+        return { status, title: newest.title }
+      }
+      expect(await revert(redrafted)).toEqual({ status: 200, title: 'Live with a draft' })
+      const refusal = await revert(elsewhere)
+      expect(refusal.title).toBe('Unpublished words elsewhere')
+      expect(refusal.status).toBeGreaterThanOrEqual(400)
+    })
+
+    it("reaches their own drafts alone with a save of many, whatever others' it matches", async () => {
+      const { docs, errors } = await payload.update({
+        collection: 'airport-pages',
+        where: { id: { in: [draft, elsewhere] } },
+        data: { _status: 'draft', summary: 'Changed' },
+        depth: 0,
+        ...as(user),
+      })
+      expect(errors).toEqual([])
+      expect(docs.map(({ id }) => id)).toEqual([draft])
+      const { summary, _status } = await payload.findByID({
+        collection: 'airport-pages',
+        id: elsewhere,
+      })
+      expect([summary ?? null, _status]).toEqual([null, 'published'])
+    })
+
+    it("makes, duplicates and changes their airport's, as drafts, and deletes none", async () => {
+      for (const asked of [
+        create(field),
+        duplicate(published, { slug: 'copy' }),
+        duplicate(redrafted, { slug: 'second-copy', airport: field }),
+        update(published, { title: 'Renamed' }),
+      ])
+        expect(await asked).toMatchObject({ airport: field, _status: 'draft' })
+      await expect(update(published, { _status: 'draft' })).rejects.toThrow(
+        'An airport editor publishes pages. Save it as a draft.',
+      )
+      await refused(() =>
+        payload.delete({ collection: 'airport-pages', id: published, ...as(user) }),
+      )
+    })
+  },
+)
 
 describe('those who read more already', () => {
   it.each(['airportsEditor', 'airportsAndBooks', 'admin'] as const)(

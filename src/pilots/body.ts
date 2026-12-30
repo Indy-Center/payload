@@ -2,7 +2,8 @@ import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical
 import { hasText } from '@payloadcms/richtext-lexical/shared'
 import type { CollectionSlug, PayloadRequest } from 'payload'
 import { publishedBookPages } from '@/books/newest-revisions'
-import { idOf } from '@/courseware/ids'
+import { isHttpsLink } from '@/courseware/https-link'
+import { recordIdOf } from '@/courseware/ids'
 import type { LinkedPage } from './document'
 import { loadImages } from './images'
 
@@ -38,38 +39,54 @@ const LINKED: Partial<Record<CollectionSlug, FindPages>> = {
   'book-pages': publishedBookPages,
 }
 
-type RecordId = string | { id: string } | null
-type Node = {
-  type?: string
-  children?: Node[]
-  /** An upload's file. */
-  value?: RecordId
-  fields?: {
-    linkType?: string
-    doc?: { relationTo: CollectionSlug; value: RecordId } | null
-  } | null
+/**
+ * What is stored is whatever a save through the API sent, which the editor's own checks don't all
+ * see, so nothing in a node is taken to have the type it should: a read must answer all the same.
+ */
+type Stored = Record<string, unknown>
+const isRecord = (value: unknown): value is Stored =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** Whether something among a node's children can be served as a node. */
+const isNode = (value: unknown): value is Stored =>
+  isRecord(value) &&
+  typeof value.type === 'string' &&
+  (value.type !== 'text' || typeof value.text === 'string')
+
+const childrenOf = ({ children }: Stored): Stored[] =>
+  Array.isArray(children) ? children.filter(isNode) : []
+
+const everyNode = (nodes: Stored[]): Stored[] =>
+  nodes.flatMap((node) => [node, ...everyNode(childrenOf(node))])
+
+/** An `autolink` too: the editor makes none, but a save through the API may. */
+const isLink = ({ type }: Stored) => type === 'link' || type === 'autolink'
+
+const fieldsOf = ({ fields }: Stored): Stored => (isRecord(fields) ? fields : {})
+
+/** The page a link's fields name, if they are a page link's and could name one. */
+function pageNamed({ linkType, doc }: Stored): { relationTo: string; id: string } | null {
+  if (linkType !== 'internal' || !isRecord(doc)) return null
+  const { relationTo, value } = doc
+  const id = recordIdOf(value)
+  return typeof relationTo === 'string' && id !== null ? { relationTo, id } : null
 }
 
-/** An `autolink` too: the editor makes none to a page, but a save through the API may. */
-const isPageLink = ({ type, fields }: Node) =>
-  (type === 'link' || type === 'autolink') && fields?.linkType === 'internal'
+type ServedPage = { relationTo: string; value: LinkedPage }
 
-const everyNode = (nodes: Node[]): Node[] =>
-  nodes.flatMap((node) => [node, ...everyNode(node.children ?? [])])
-
-/** The pages these nodes link to, as a lookup that gives null for one readers don't have. */
-async function loadLinkedPages(req: PayloadRequest, nodes: Node[]) {
-  const docs = nodes.filter(isPageLink).flatMap(({ fields }) => fields?.doc ?? [])
-  const found = new Map<string, Map<string, LinkedPage>>()
-  for (const [collection, findPages] of Object.entries(LINKED)) {
-    const ids = docs
-      .filter(({ relationTo }) => relationTo === collection)
-      .flatMap(({ value }) => idOf(value) ?? [])
-    if (ids.length > 0) found.set(collection, await findPages(req, [...new Set(ids)]))
+/** The pages these nodes link to, by their fields: null for one readers don't have. */
+async function loadLinkedPages(req: PayloadRequest, nodes: Stored[]) {
+  const named = nodes.filter(isLink).flatMap((node) => pageNamed(fieldsOf(node)) ?? [])
+  const found = new Map<string, ServedPage>()
+  for (const [relationTo, findPages] of Object.entries(LINKED)) {
+    const ids = named.filter((page) => page.relationTo === relationTo).map(({ id }) => id)
+    if (ids.length === 0) continue
+    for (const [id, value] of await findPages(req, [...new Set(ids)]))
+      found.set(`${relationTo} ${id}`, { relationTo, value })
   }
-  return ({ fields }: Node): LinkedPage | null => {
-    const doc = fields?.doc
-    return (doc && found.get(doc.relationTo)?.get(idOf(doc.value) ?? '')) || null
+  return (fields: Stored): ServedPage | null => {
+    const page = pageNamed(fields)
+    return (page && found.get(`${page.relationTo} ${page.id}`)) ?? null
   }
 }
 
@@ -77,32 +94,44 @@ export async function fillBody(
   req: PayloadRequest,
   stored: object | null | undefined,
 ): Promise<SerializedEditorState | null> {
-  const root = (stored as { root?: Node } | null | undefined)?.root
-  if (!root) return null
-  const nodes = everyNode([root])
+  const root = (stored as { root?: unknown } | null | undefined)?.root
+  if (!isRecord(root)) return null
+  const nodes = everyNode(childrenOf(root))
   const imageOf = await loadImages(
     req,
     nodes.filter(({ type }) => type === 'upload').map(({ value }) => value),
   )
   const pageOf = await loadLinkedPages(req, nodes)
 
-  /** The node filled in; none when its file is gone, and its words when its page isn't served. */
-  const fill = (node: Node): object[] => {
+  /**
+   * A link's fields as served, or null when it leads nowhere readers can go. A link to an address
+   * may have a page stored as well, which is never served: it would tell of a page they don't have.
+   */
+  const fillLink = (stored: Stored): object | null => {
+    const { doc: _, ...fields } = stored
+    if (fields.linkType === 'internal') {
+      const doc = pageOf(stored)
+      return doc && { ...fields, doc }
+    }
+    const { url } = fields
+    return typeof url === 'string' && isHttpsLink(url) ? { ...fields, linkType: 'custom' } : null
+  }
+
+  /** The node filled in; none when its file is gone, and its words when its link isn't served. */
+  const fill = (node: Stored): object[] => {
     if (node.type === 'upload') {
       const value = imageOf(node.value)
       return value ? [{ ...node, value }] : []
     }
-    const children = node.children?.flatMap(fill)
-    if (isPageLink(node)) {
-      const value = pageOf(node)
-      if (!value) return children ?? []
-      const doc = { relationTo: node.fields!.doc!.relationTo, value }
-      return [{ ...node, fields: { ...node.fields, doc }, children }]
+    const children = childrenOf(node).flatMap(fill)
+    if (isLink(node)) {
+      const fields = fillLink(fieldsOf(node))
+      return fields ? [{ ...node, fields, children }] : children
     }
-    return [children ? { ...node, children } : node]
+    return ['children' in node ? { ...node, children } : node]
   }
 
-  const [filled] = fill(root)
+  const filled = { ...root, children: childrenOf(root).flatMap(fill) }
   const state = { root: filled } as unknown as SerializedEditorState
   return hasText(state) ? state : null
 }
