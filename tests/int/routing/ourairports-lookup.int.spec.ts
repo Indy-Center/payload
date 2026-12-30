@@ -151,6 +151,33 @@ describe('the lookup after an upload', () => {
     })
   })
 
+  it('fills an empty city, which a routing editor may not write by hand, and keeps a filled one', async () => {
+    const full = { name: 'Example Field', state: 'ZZ' }
+    for (const data of [
+      { ...full, icao: 'KXAA', faa: 'XAA', iata: 'XAA' },
+      { ...full, icao: 'KXBB', faa: 'XBB', iata: 'XBB', city: 'Typed by Hand' },
+      { ...full, icao: 'KXCC', faa: 'XCC', iata: 'XCC' },
+    ]) {
+      await payload.create({ collection: 'airports', data })
+    }
+    stubList(
+      listOf([
+        { ident: 'KXAA', icao: 'KXAA', city: ' Made-Up City, East ' },
+        { ident: 'KXBB', icao: 'KXBB', city: 'Another City' },
+        { ident: 'KXCC', icao: 'KXCC' },
+      ]),
+    )
+
+    // KXAA lacks only its city, KXBB nothing, and the list has none for KXCC.
+    expect((await fill()).body).toEqual({ fetched: true, filled: 1, missingName: 0, skipped: [] })
+    expect(await airportNamed('KXAA')).toMatchObject({
+      city: 'Made-Up City, East',
+      editedSinceUpload: false,
+    })
+    expect((await airportNamed('KXBB')).city).toBe('Typed by Hand')
+    expect((await airportNamed('KXCC')).city).toBeNull()
+  })
+
   it('writes nothing in a check and does not fetch', async () => {
     stubList()
 
