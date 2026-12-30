@@ -94,8 +94,15 @@ describe('syncing ATCTrainer scenarios from vNAS', () => {
   })
 
   it('writes nothing when vNAS is as it was', async () => {
+    const cmh = await payload.create({ collection: 'airports', data: { faa: 'CMH' } })
+    const student = await position(payload, 'XYZ_GND')
     vnasServes(stubScenarios())
     await sync()
+    // Linked, so the second sync compares both links.
+    expect(await named('Made-up Ground')).toMatchObject({
+      airport: cmh.id,
+      studentPosition: student.id,
+    })
     const before = await stored()
 
     expect(await sync()).toEqual(NOTHING)
@@ -411,7 +418,10 @@ describe('a sync that fails', () => {
     vnasServes([ground, ...rest, twin, twin])
     vi.spyOn(payload.logger, 'error').mockImplementation(() => {})
 
-    await expect(sync()).rejects.toThrow()
+    await expect(sync()).rejects.toMatchObject({
+      name: 'ValidationError',
+      data: { errors: [{ path: 'vnasId', message: 'Value must be unique' }] },
+    })
 
     expect(await stored()).toEqual(before)
   })

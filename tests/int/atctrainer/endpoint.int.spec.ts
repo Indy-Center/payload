@@ -81,17 +81,20 @@ describe('the button above the ATCTrainer scenarios', () => {
     const before = await stored()
     const renamed = stubScenarios()
     renamed[0].name = 'Made-up Ground, Renamed'
-    vi.spyOn(payload.logger, 'error').mockImplementation(() => {})
+    // `vnasServes` restores every mock, so the logger is quietened after each.
+    const quietErrors = () => vi.spyOn(payload.logger, 'error').mockImplementation(() => {})
 
     vnasServes(renamed, {
       [scenarioUrl('made-up-center')]: () => new Response('Unavailable', { status: 503 }),
     })
+    quietErrors()
     expect(await pressSync(cmsAdmin)).toEqual({
       status: 502,
       body: { errors: [{ message: 'vNAS answered 503. Nothing was changed.' }] },
     })
 
     vnasServes([])
+    quietErrors()
     expect(await pressSync(cmsAdmin)).toEqual({
       status: 502,
       body: {
