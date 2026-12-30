@@ -21,6 +21,7 @@ import {
 import { isHttpsLink } from '@/courseware/https-link'
 import { hasText } from '@/has-text'
 import { CARRIER_PATTERN, normaliseTypes } from '@/routing/aircraft-class'
+import { airportsEditorFieldAccess, pilotFieldAccess, uploadFieldAccess } from './access'
 import { LINK_MESSAGE, sceneryField } from './scenery'
 
 /** What an airport tells pilots (payload decision 0007), apart from what routing keeps on it. */
@@ -34,6 +35,7 @@ export const showToPilotsField: CheckboxField = {
   label: 'Show to pilots',
   type: 'checkbox',
   defaultValue: false,
+  access: airportsEditorFieldAccess,
   // Its page's address is built from the FAA identifier.
   validate: (value, { data }) =>
     !value || hasText((data as { faa?: unknown }).faa)
@@ -138,6 +140,7 @@ export const forPilots: CollapsibleField = {
       label: 'Editors (VATSIM CIDs)',
       type: 'text',
       hasMany: true,
+      access: airportsEditorFieldAccess,
       validate: (value: unknown) =>
         ((value ?? []) as string[]).every((cid) => /^\d+$/.test(cid))
           ? true
@@ -159,6 +162,7 @@ export const forPilots: CollapsibleField = {
         { label: 'Gliderport', value: 'gliderport' },
         { label: 'Ultralight', value: 'ultralight' },
       ],
+      access: uploadFieldAccess,
       admin: { readOnly: true, description: 'From the FAA.' },
     },
     {
@@ -166,19 +170,28 @@ export const forPilots: CollapsibleField = {
       name: 'publicUse',
       label: 'Public use',
       type: 'checkbox',
+      access: uploadFieldAccess,
       admin: { readOnly: true, description: 'From the FAA.' },
     },
-    { name: 'city', type: 'text' },
+    { name: 'city', type: 'text', access: pilotFieldAccess },
     {
       name: 'description',
       type: 'textarea',
+      access: pilotFieldAccess,
       validate: description,
       admin: { description: `At most ${MOST_DESCRIPTION} characters.` },
     },
-    { name: 'history', type: 'richText', editor: historyEditor, validate: history },
+    {
+      name: 'history',
+      type: 'richText',
+      access: pilotFieldAccess,
+      editor: historyEditor,
+      validate: history,
+    },
     {
       name: 'images',
       type: 'array',
+      access: pilotFieldAccess,
       maxRows: MOST_IMAGES,
       validate: images,
       admin: { description: `The first is the main photo. At most ${MOST_IMAGES}.` },
@@ -193,6 +206,7 @@ export const forPilots: CollapsibleField = {
       label: 'Parking areas',
       labels: { singular: 'Parking area', plural: 'Parking areas' },
       type: 'array',
+      access: pilotFieldAccess,
       maxRows: 10,
       fields: parkingFields,
     },

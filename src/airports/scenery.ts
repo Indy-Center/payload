@@ -12,6 +12,7 @@ import { hasText } from '@/has-text'
 import { isHttpsLink } from '@/courseware/https-link'
 import { idOf } from '@/courseware/ids'
 import type { Airport } from '@/payload-types'
+import { pilotFieldAccess } from './access'
 
 /** The scenery an airport has for flight simulators (payload decision 0007). */
 
@@ -151,6 +152,7 @@ export const sceneryField: ArrayField = {
   labels: { singular: 'Scenery', plural: 'Scenery' },
   type: 'array',
   maxRows: 20,
+  access: pilotFieldAccess,
   hooks: {
     beforeValidate: [({ value, previousValue }) => keepOneName(value, previousValue)],
   },

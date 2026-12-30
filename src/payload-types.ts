@@ -194,11 +194,11 @@ export interface UserAuthOperations {
 export interface User {
   id: string;
   /**
-   * Matches course authors named on a course.
+   * Matches course authors named on a course, and editors named on an airport.
    */
   cid?: string | null;
   /**
-   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports; airports:editor edits simulators.
+   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports; airports:editor edits simulators and what airports tell pilots.
    */
   roles?:
     | ('cms:admin' | 'training:admin' | 'training:lead' | 'partners:editor' | 'routing:editor' | 'airports:editor')[]
