@@ -18,6 +18,8 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createLocalReq, getPayload, type CollectionSlug, type Payload } from 'payload'
 import type { AtctrainerAircraft, AtctrainerFlightPlan } from '../src/atctrainer/aircraft'
+import { publishBook } from '../src/books/publishing'
+import { inTransaction } from '../src/courseware/edition-actions'
 import { publishingFaults } from '../src/courseware/publishing'
 import { resetDatabase } from '../src/dev/reset-database'
 import { CREDENTIALS } from '../src/migrations/20261026_030346_credentials'
@@ -1571,17 +1573,21 @@ const bookPageLink = (id: string, page: Made, text: string) =>
   })
 
 /**
- * Two books. The manual, for everyone, names an editor; its pages go three levels deep, the deepest
+ * Five books. The manual, for everyone, names an editor; its pages go three levels deep, the deepest
  * linking to an airport's page and one at the top level linking to the deepest. Two of its pages
- * have one slug under different parents, so moving the nested one to the top level is refused. The
- * rules, for staff only, are a second address for the first to collide with, and have one page.
+ * have one slug under different parents, so moving the nested one to the top level is refused. It
+ * was published once and has changed since. The guide was published twice, and hasn't. The rules, a
+ * policy for staff only, are a second address for the manual to collide with, and have one page;
+ * they and the empty book, which has none, were never published. The last was, then withdrawn.
  */
 async function seedBooks(
   payload: Payload,
   airportPages: MadeIn,
-): Promise<{ books: MadeIn; 'book-pages': MadeIn }> {
+  publisher: Made,
+): Promise<{ books: MadeIn; 'book-pages': MadeIn; 'book-revisions': MadeIn }> {
   const books: MadeIn = {}
   const pages: MadeIn = {}
+  const revisions: MadeIn = {}
   const manual = await make(payload, books, 'books', 'manual', {
     title: 'Example Field Manual',
     category: 'handbook',
@@ -1596,6 +1602,24 @@ async function seedBooks(
     path: '/rules/quiet-hours',
     audience: 'staff',
     summary: 'When the example field keeps quiet.',
+  })
+  const guide = await make(payload, books, 'books', 'guide', {
+    title: 'Example Headset Guide',
+    category: 'guide',
+    path: '/guides/example-headset',
+    audience: 'everyone',
+  })
+  await make(payload, books, 'books', 'empty', {
+    title: 'Made-up Visitor Desk',
+    category: 'staff-handbook',
+    path: '/staff/visitor-desk',
+    audience: 'staff',
+  })
+  const withdrawn = await make(payload, books, 'books', 'withdrawn', {
+    title: 'Old Example Manual',
+    category: 'handbook',
+    path: '/reference/old-example-manual',
+    audience: 'everyone',
   })
 
   const page = (key: string, data: object) => make(payload, pages, 'book-pages', key, data)
@@ -1648,7 +1672,36 @@ async function seedBooks(
     },
   })
   await page('in the rules', { book: rules, title: 'When it is quiet', order: 1 })
-  return { books, 'book-pages': pages }
+  const inGuide = await page('in the guide', { book: guide, title: 'Plugging it in', order: 1 })
+  await page('in the withdrawn', { book: withdrawn, title: 'How it was done', order: 1 })
+
+  /** Publishes a book as the form does, as the books editor. */
+  const publish = async (key: string, sent: { approvedBy?: string; note?: string }) => {
+    const user = await payload.findByID({ collection: 'users', id: publisher.id, depth: 0 })
+    const req = await createLocalReq({ user: { ...user, collection: 'users' } }, payload)
+    const { number } = await inTransaction(req, () => publishBook(req, books[key].id, sent))
+    const { docs } = await payload.find({
+      collection: 'book-revisions',
+      where: { book: { equals: books[key].id }, number: { equals: number } },
+      select: {},
+      depth: 0,
+      overrideAccess: true,
+    })
+    revisions[`${key} ${number}`] = made('book-revisions', docs[0].id)
+  }
+  const change = (collection: 'books' | 'book-pages', id: string, data: object) =>
+    payload.update({ collection, id, data, depth: 0, overrideAccess: true })
+
+  await publish('manual', { approvedBy: 'The made-up tower chief', note: 'The first edition.' })
+  await change('book-pages', middle, { summary: 'Added after the manual was published.' })
+  await publish('guide', { approvedBy: 'The example equipment desk' })
+  await change('book-pages', inGuide, { summary: 'Which end goes where.' })
+  await publish('guide', {
+    note: 'Says which end goes where.\nThe rest reads as it did: this note is only long enough to run over several lines of the list, at any width.',
+  })
+  await publish('withdrawn', { note: 'The only edition.' })
+  await change('books', withdrawn, { withdrawn: true })
+  return { books, 'book-pages': pages, 'book-revisions': revisions }
 }
 
 /** Ends KXAA's history with a link to a book's page, which its named editor can't read. */
@@ -1746,7 +1799,7 @@ export async function seedCheck(
     records.simulators,
     records['airport-pages'],
   )
-  Object.assign(records, await seedBooks(payload, records['airport-pages']))
+  Object.assign(records, await seedBooks(payload, records['airport-pages'], records.users.books))
   await linkHistoryToBook(payload, records.airports.KXAA, records['book-pages']['level 1'])
   return { records, accounts: ACCOUNTS }
 }
