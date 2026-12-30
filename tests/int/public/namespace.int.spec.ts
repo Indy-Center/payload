@@ -6,12 +6,13 @@ import config from '@/payload.config'
  * Payload hands `/api/<slug>/*` to a collection before it looks at root endpoints
  * (`handleEndpoints.js` in payload 3.90.2), so a collection slugged `public` would silently take
  * every route under `/api/public/v1/`, and one slugged `routing` every route under
- * `/api/routing/`: the guarded reads and the adaptation upload. Globals live under
- * `/api/globals/`, so a global may take either name.
+ * `/api/routing/`: the guarded reads and the adaptation upload. `pilots` has the library's reads of
+ * airports. Globals live under `/api/globals/`, so a global may take any of these names.
  */
 const RESERVED = {
   public: 'every public read (decision 0005)',
   routing: 'every guarded routing read (decision 0006) and the adaptation upload',
+  pilots: 'every pilots read the library makes (decision 0007)',
 }
 
 function assertNamespacesFree(config: { collections: { slug: string }[] }) {
@@ -34,7 +35,7 @@ const withCollection = (slug: string) => ({
   collections: [...built.collections, { ...built.collections[0], slug }],
 })
 
-describe('the /api/public and /api/routing namespaces', () => {
+describe('the /api/public, /api/routing and /api/pilots namespaces', () => {
   it('are not taken by any collection', () => {
     expect(() => assertNamespacesFree(built)).not.toThrow()
   })
@@ -51,6 +52,14 @@ describe('the /api/public and /api/routing namespaces', () => {
       "A collection's slug is `routing`. Payload routes /api/routing/* to that collection before " +
         'root endpoints, so it would take every guarded routing read (decision 0006) and the ' +
         'adaptation upload. Give it another slug.',
+    )
+  })
+
+  it('refuses a collection slugged pilots, saying why', () => {
+    expect(() => assertNamespacesFree(withCollection('pilots'))).toThrow(
+      "A collection's slug is `pilots`. Payload routes /api/pilots/* to that collection before " +
+        'root endpoints, so it would take every pilots read the library makes (decision 0007). ' +
+        'Give it another slug.',
     )
   })
 
