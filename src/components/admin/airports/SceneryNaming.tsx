@@ -33,9 +33,13 @@ export const SceneryNaming = ({ path }: UIFieldClientProps) => {
   useEffect(() => {
     if (!id) return
     let current = true
-    void ask.current(`/partners/${id}?depth=0&select[status]=true`, 'get').then((answer) => {
-      // An account that may not read partners isn't told either way.
-      if (current) setUnpublished(answer.ok && answer.body.status !== 'published' ? id : null)
+    // A list, since some accounts read published partners alone: to them this one is left out.
+    const query = `where[id][equals]=${id}&depth=0&select[status]=true`
+    void ask.current(`/partners?${query}`, 'get').then((answer) => {
+      if (!current) return
+      // An account that may not read partners is refused, and isn't told either way.
+      const found = answer.ok ? (answer.body.docs as { status?: string }[]) : null
+      setUnpublished(found && found[0]?.status !== 'published' ? id : null)
     })
     return () => {
       current = false

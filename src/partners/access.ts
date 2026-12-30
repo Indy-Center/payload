@@ -8,15 +8,22 @@
 import type { Access, CollectionConfig } from 'payload'
 import { AIRPORTS_EDITOR, airportsNaming } from '@/airports/access'
 import { mayActAs, type RoleHolder } from '@/cms-admin'
+import { PUBLISHED } from './publishing'
 
 export const PARTNERS_EDITOR = 'partners:editor'
 
 const editorsOnly: Access = ({ req }) => mayActAs(req.user as RoleHolder, PARTNERS_EDITOR)
 
-/** Airports editors, and the people an airport names, read every partner, drafts included. */
-const readsPartners: Access = async ({ req }) =>
-  mayActAs(req.user as RoleHolder, PARTNERS_EDITOR, AIRPORTS_EDITOR) ||
-  Boolean(await airportsNaming(req))
+/**
+ * Partners editors read every partner. Airports editors, and the people an airport names, read the
+ * published ones.
+ */
+const readsPartners: Access = async ({ req }) => {
+  const user = req.user as RoleHolder
+  if (mayActAs(user, PARTNERS_EDITOR)) return true
+  const picksScenery = mayActAs(user, AIRPORTS_EDITOR) || Boolean(await airportsNaming(req))
+  return picksScenery ? PUBLISHED : false
+}
 
 export const partnersAccess: CollectionConfig['access'] = {
   read: editorsOnly,

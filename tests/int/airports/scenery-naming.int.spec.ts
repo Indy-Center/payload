@@ -36,21 +36,24 @@ const router = {
 
 const NOTE = "This partner isn't published, so the library names nobody for this scenery."
 
-/** What the CMS answers when asked for a partner, by its id. */
+/** What the CMS answers when asked to list the partner of an id. */
 let partners: Record<string, () => Response>
 let root: Root | null = null
 
 beforeEach(() => {
+  const listed = (status: string) => () => Response.json({ docs: [{ status }] })
   partners = {
-    'draft-partner': () => Response.json({ id: 'draft-partner', status: 'draft' }),
-    'live-partner': () => Response.json({ id: 'live-partner', status: 'published' }),
+    'draft-partner': listed('draft'),
+    'live-partner': listed('published'),
+    // To an account that reads published partners alone.
+    'left-out-partner': () => Response.json({ docs: [] }),
     'unreadable-partner': () =>
       Response.json({ errors: [{ message: 'Not allowed.' }] }, { status: 403 }),
   }
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
-      const id = /^\/api\/partners\/([^?]+)/.exec(url)?.[1]
+      const id = /^\/api\/partners\?where\[id\]\[equals\]=([^&]+)/.exec(url)?.[1]
       return id ? partners[id]() : Response.json({})
     }),
   )
@@ -144,6 +147,7 @@ describe("the note about a scenery row's partner", () => {
   it.each([
     ['shows for one that is not published', 'draft-partner', true],
     ['does not show for a published one', 'live-partner', false],
+    ['shows for one the account is not given', 'left-out-partner', true],
     ['does not show when the account may not read it', 'unreadable-partner', false],
   ])('%s', async (_name, partner, shown) => {
     await show({ by: 'partner', partner })

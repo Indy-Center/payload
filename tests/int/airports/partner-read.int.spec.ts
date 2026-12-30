@@ -1,7 +1,8 @@
-import { Forbidden, isEntityHidden, type Payload } from 'payload'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { Forbidden, isEntityHidden, NotFound, type Payload } from 'payload'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { User } from '@/payload-types'
 import { resetDatabase, testPayload } from '../courseware/helpers'
+import { image, removeUploads, upload } from '../partners/helpers'
 
 /**
  * Airports editors and the people an airport names read partners, to pick one for a scenery row.
@@ -16,6 +17,7 @@ let partnersEditor: User
 let noRole: User
 let noCid: User
 let partner: string
+let draft: string
 let airport: string
 
 const account = (email: string, data: Partial<User> = {}): Promise<User> =>
@@ -41,11 +43,24 @@ beforeEach(async () => {
     collection: 'partner-categories',
     data: { name: 'Example category', blurb: 'Made-up blurb' },
   })
-  // A draft, which the form must still name, to say it isn't published.
   partner = (
     await payload.create({
       collection: 'partners',
-      data: { name: 'Example Scenery Shop', category: category.id } as never,
+      data: {
+        name: 'Example Scenery Shop',
+        category: category.id,
+        status: 'published',
+        logo: (await upload(payload, await image(256, 256))).id,
+        tagline: 'Made-up tagline',
+        description: 'A made-up shop.',
+        callsToAction: [{ label: 'Visit', url: 'https://example.com/' }],
+      } as never,
+    })
+  ).id
+  draft = (
+    await payload.create({
+      collection: 'partners',
+      data: { name: 'Example Draft Shop', category: category.id } as never,
     })
   ).id
   const simulator = await payload.create({
@@ -73,6 +88,8 @@ beforeEach(async () => {
   ).id
 })
 
+afterEach(() => removeUploads(payload))
+
 const as = (user: User) => ({ user, overrideAccess: false })
 
 const readers: [string, () => User][] = [
@@ -81,11 +98,34 @@ const readers: [string, () => User][] = [
 ]
 
 describe.each(readers)('%s', (_, who) => {
-  it('lists and reads partners, drafts included', async () => {
-    const { docs } = await payload.find({ collection: 'partners', ...as(who()) })
-    expect(docs.map(({ name }) => name)).toEqual(['Example Scenery Shop'])
+  it('lists and reads published partners only, a draft asked for or not', async () => {
+    for (const asked of [{}, { draft: true }]) {
+      const { docs } = await payload.find({ collection: 'partners', ...asked, ...as(who()) })
+      expect(docs.map(({ name }) => name)).toEqual(['Example Scenery Shop'])
+      await expect(
+        payload.findByID({ collection: 'partners', id: draft, ...asked, ...as(who()) }),
+      ).rejects.toThrow(NotFound)
+    }
     const read = await payload.findByID({ collection: 'partners', id: partner, ...as(who()) })
     expect(read.name).toBe('Example Scenery Shop')
+  })
+
+  it("is given a partner's id alone once it is unpublished, and can still save", async () => {
+    await payload.update({ collection: 'partners', id: partner, data: { status: 'draft' } })
+
+    const read = () =>
+      payload.findByID({ collection: 'airports', id: airport, depth: 1, ...as(who()) })
+    const { scenery } = await read()
+    expect(scenery?.[0].partner).toBe(partner)
+
+    // As the form sends the row back.
+    await payload.update({
+      collection: 'airports',
+      id: airport,
+      data: { city: 'Exampleton', scenery },
+      ...as(who()),
+    })
+    expect(await read()).toMatchObject({ city: 'Exampleton', scenery: [{ partner }] })
   })
 
   it('creates, changes and deletes none', async () => {
@@ -109,6 +149,18 @@ describe.each(readers)('%s', (_, who) => {
       ...as(who()),
     })
     expect(read.scenery?.[0].partner).toMatchObject({ name: 'Example Scenery Shop' })
+  })
+})
+
+describe('a partners editor who is also an airports editor', () => {
+  it('reads drafts too', async () => {
+    const both = await account('both@example.com', {
+      roles: ['airports:editor', 'partners:editor'],
+    })
+    for (const who of [both, partnersEditor, admin]) {
+      const { totalDocs } = await payload.find({ collection: 'partners', ...as(who) })
+      expect(totalDocs).toBe(2)
+    }
   })
 })
 
