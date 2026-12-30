@@ -8,6 +8,7 @@ import {
   useForm,
   useFormFields,
 } from '@payloadcms/ui'
+import type { UIFieldClientComponent } from 'payload'
 import type { AtctrainerAircraft } from '@/atctrainer/aircraft'
 import { takenFromAircraft } from '@/courseware/event-aircraft'
 import { suggestedScenario } from '@/courseware/link-suggestions'
@@ -31,7 +32,8 @@ export function RemovedPickNote() {
  * removed one, and what the pick holds, with "Add event" on each aircraft. The buttons fill the
  * form; nothing is stored until the author saves.
  */
-export function ScenarioPick() {
+export const ScenarioPick: UIFieldClientComponent = ({ path }) => {
+  useNewEventsAskedFor(path)
   const pick = usePickedScenario()
   const { hasSavePermission } = useDocumentInfo()
   const { disabled } = useForm()
@@ -49,6 +51,29 @@ export function ScenarioPick() {
       {typeof pick === 'object' && <Picked pick={pick} mayEdit={mayEdit} />}
     </div>
   )
+}
+
+/**
+ * Has the form ask the server for every new event's fields. Payload's form counts whatever it holds
+ * when an answer arrives as asked about, so an event added just before an answer to an earlier
+ * request was never asked for, and stayed a grey row until the next edit.
+ *
+ * While an event waits, the panel's own field is without its `valid`, which nothing else reads and
+ * every answer sets. Set while an event still waits, it was an earlier request's answer: taking it
+ * away again is a change, which the form asks about.
+ */
+function useNewEventsAskedFor(panelPath: string) {
+  const { dispatchFields } = useForm()
+  const waiting = useFormFields(([fields]) =>
+    Boolean(fields.events?.rows?.some(({ isLoading }) => isLoading)),
+  )
+  // The whole field: `valid` alone can be taken away and set again between two renders.
+  const panel = useFormFields(([fields]) => fields[panelPath])
+
+  useEffect(() => {
+    if (waiting && panel?.valid !== undefined)
+      dispatchFields({ type: 'UPDATE', path: panelPath, valid: undefined })
+  }, [waiting, panel, panelPath, dispatchFields])
 }
 
 type Listed = { id: string; name: string; removed?: boolean | null }
