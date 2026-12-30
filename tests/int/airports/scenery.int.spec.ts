@@ -160,6 +160,72 @@ describe('whom a scenery row names', () => {
   })
 })
 
+describe('a scenery row whose partner was deleted', () => {
+  /** An airport with one row by the partner, which is then deleted. */
+  async function orphaned() {
+    const saved = await create(row({ by: 'partner', partner }))
+    await payload.delete({ collection: 'partners', id: partner })
+    expect(await named(saved.id)).toEqual({ by: 'partner', developer: null, partner: null })
+    return { id: saved.id, rowId: saved.scenery![0].id! }
+  }
+
+  it("does not block a routing editor's save, and is kept as it was", async () => {
+    const { id } = await orphaned()
+    const before = (await payload.findByID({ collection: 'airports', id, depth: 0 })).scenery
+    const user = await payload.create({
+      collection: 'users',
+      data: {
+        email: 'routing@example.com',
+        password: 'example-password',
+        roles: ['routing:editor'],
+      },
+    })
+
+    const saved = await payload.update({
+      collection: 'airports',
+      id,
+      data: { name: 'Renamed Field' },
+      depth: 0,
+      user,
+      overrideAccess: false,
+    })
+
+    expect(saved.name).toBe('Renamed Field')
+    expect((await payload.findByID({ collection: 'airports', id, depth: 0 })).scenery).toEqual(
+      before,
+    )
+  })
+
+  it('can be sent back as it is, and repaired', async () => {
+    const { id, rowId } = await orphaned()
+    await update(id, row({ id: rowId, by: 'partner', partner: null, title: 'Renamed scenery' }))
+    expect(await named(id)).toEqual({ by: 'partner', developer: null, partner: null })
+    await update(id, row({ id: rowId, by: 'developer', developer: 'Example Dev' }))
+    expect(await named(id)).toEqual({ by: 'developer', developer: 'Example Dev', partner: null })
+  })
+
+  it('lets no other row be by a partner with none', async () => {
+    const { id, rowId } = await orphaned()
+    expect(
+      await invalid(update(id, row({ id: rowId, by: 'partner' }), row({ by: 'partner' }))),
+    ).toEqual([REQUIRED])
+  })
+})
+
+describe('a saved scenery row', () => {
+  it.each<[string, Record<string, string>]>([
+    ['nobody', {}],
+    ['a developer', { by: 'developer', developer: 'Example Dev' }],
+    ['a partner', { by: 'partner' }],
+  ])('by %s is not changed to a partner with none', async (_, was) => {
+    const saved = await create(row({ ...was, ...(was.by === 'partner' && { partner }) }))
+    const [{ id }] = saved.scenery ?? []
+    expect(await invalid(update(saved.id, row({ id, by: 'partner', partner: null })))).toEqual([
+      REQUIRED,
+    ])
+  })
+})
+
 describe("a scenery row's simulators", () => {
   it('leave a retired one out of new picks, and keep it where it was picked', async () => {
     const retired = await makeSimulator('example-old-sim')

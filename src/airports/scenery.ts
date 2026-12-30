@@ -4,10 +4,11 @@ import type {
   FilterOptions,
   PayloadRequest,
   RadioFieldValidation,
+  RelationshipFieldSingleValidation,
   TextFieldSingleValidation,
   Where,
 } from 'payload'
-import { radio, text } from 'payload/shared'
+import { radio, relationship, text } from 'payload/shared'
 import { hasText } from '@/has-text'
 import { isHttpsLink } from '@/courseware/https-link'
 import { idOf } from '@/courseware/ids'
@@ -75,6 +76,21 @@ const storedScenery = async (req: PayloadRequest, id: number | string) =>
     })
   )?.scenery
 
+/**
+ * Deleting a partner empties the rows that name it, and leaves them by a partner. Such a row is
+ * accepted as it is, since refusing it would stop every save of its airport, by people who may not
+ * change scenery among them. No other row may be by a partner and have none.
+ */
+const partner: RelationshipFieldSingleValidation = async (value, options) => {
+  const { id, req, siblingData } = options
+  const rowId = (siblingData as SentRow).id
+  if (!value && id && rowId) {
+    const before = sameRow(await storedScenery(req, id), rowId)
+    if (before.by === 'partner' && !idOf(before.partner)) return true
+  }
+  return relationship(value, options)
+}
+
 /** Simulators in use, and the retired ones this row already picks. */
 const pickableSimulator: FilterOptions = async ({ id, req, siblingData }) => {
   const live: Where = { retired: { not_equals: true } }
@@ -133,6 +149,7 @@ const fields: Field[] = [
     type: 'relationship',
     relationTo: 'partners',
     required: true,
+    validate: partner,
     admin: { condition: names('partner') },
   },
   {

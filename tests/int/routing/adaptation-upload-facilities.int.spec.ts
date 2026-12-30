@@ -196,6 +196,42 @@ describe('the first switch-on', () => {
     expect((await airports()).every(({ editedSinceUpload }) => !editedSinceUpload)).toBe(true)
   })
 
+  it('is not stopped by scenery whose partner was deleted', async () => {
+    const simulator = await payload.create({
+      collection: 'simulators',
+      data: { name: 'Example Sim', shortName: 'Example', slug: 'example-sim', order: 0 },
+    })
+    const category = await payload.create({
+      collection: 'partner-categories',
+      data: { name: 'Example category', blurb: 'Made-up blurb' },
+    })
+    const partner = await payload.create({
+      collection: 'partners',
+      data: { name: 'Example Scenery Shop', category: category.id } as never,
+    })
+    await airport({
+      ...ZID,
+      faa: 'XAA',
+      scenery: [
+        {
+          simulators: [simulator.id],
+          title: 'Example Field scenery',
+          url: 'https://example.com/scenery',
+          type: 'freeware',
+          by: 'partner',
+          partner: partner.id,
+        },
+      ],
+    })
+    await payload.delete({ collection: 'partners', id: partner.id })
+
+    expect((await upload([['XAA', '', 'A', 'PU']])).switchedOn).toBe(1)
+
+    expect(await facilities()).toEqual({ XAA: ['airport', true] })
+    expect(await shown()).toEqual(['XAA'])
+    expect(await switchedOnAt()).toEqual(expect.any(String))
+  })
+
   it('happens once: a later upload shows nothing more and lists those that now qualify', async () => {
     const off = await airport({ ...ZID, faa: 'XAA' })
     await airport({ ...ZID, faa: 'XBB', icao: 'KXBB' })
