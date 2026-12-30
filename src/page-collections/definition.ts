@@ -3,7 +3,9 @@ import type {
   CollectionSlug,
   Field,
   NumberField,
+  TextareaField,
   TextareaFieldValidation,
+  TextField,
   TextFieldSingleValidation,
   Where,
 } from 'payload'
@@ -98,8 +100,30 @@ const slugRule =
     return among && (await isTaken(saved, among, drafts, options)) ? slug.taken : true
   }
 
+/** A slug made from the title when left empty, also for a collection that isn't of pages. */
+export const slugField = (options: PageOptions, description: string) =>
+  ({
+    name: 'slug',
+    type: 'text',
+    // Never empty, but not `required`: the admin checks required fields before this hook fills
+    // the slug in, and would refuse a new page whose slug was left blank.
+    validate: slugRule(options),
+    hooks: {
+      beforeValidate: [({ value, data, operation }) => slugToSave(value, data?.title, operation)],
+    },
+    admin: { description },
+  }) satisfies TextField
+
 const summary: TextareaFieldValidation = (value) =>
   (value?.length ?? 0) <= MOST_SUMMARY ? true : `Keep the summary to ${MOST_SUMMARY} characters.`
+
+/** The summary, also for a collection that isn't of pages. */
+export const summaryField = (description?: string): TextareaField => ({
+  name: 'summary',
+  type: 'textarea',
+  validate: summary,
+  admin: { description },
+})
 
 /**
  * The fields and the settings of a collection of pages. A collection with hooks or endpoints of its
@@ -115,30 +139,11 @@ export function pageDefinition(options: PageOptions): {
   return {
     fields: [
       { name: 'title', type: 'text', required: true },
-      {
-        name: 'slug',
-        type: 'text',
-        // Never empty, but not `required`: the admin checks required fields before this hook fills
-        // the slug in, and would refuse a new page whose slug was left blank.
-        validate: slugRule(options),
-        hooks: {
-          beforeValidate: [
-            ({ value, data, operation }) => slugToSave(value, data?.title, operation),
-          ],
-        },
-        admin: {
-          description:
-            'The last part of the page’s address: lower-case letters, digits and hyphens. Left empty on a new page, it is made from the title.',
-        },
-      },
-      {
-        name: 'summary',
-        type: 'textarea',
-        validate: summary,
-        admin: {
-          description: `Shown where the page is listed. At most ${MOST_SUMMARY} characters.`,
-        },
-      },
+      slugField(
+        options,
+        'The last part of the page’s address: lower-case letters, digits and hyphens. Left empty on a new page, it is made from the title.',
+      ),
+      summaryField(`Shown where the page is listed. At most ${MOST_SUMMARY} characters.`),
       { name: 'body', type: 'richText', editor: pageBodyEditor, validate: linksToPagesOrHttps },
     ],
     settings: {

@@ -25,6 +25,7 @@ import {
 } from 'payload'
 import { mayActAs } from '@/cms-admin'
 import { idOf } from '@/courseware/ids'
+import { idsNaming, recordsNaming } from '@/named-editors'
 import type { Airport, AirportPage, User } from '@/payload-types'
 import { editorsOnly, ROUTING_EDITOR } from '@/routing/access'
 
@@ -41,18 +42,7 @@ export const simulatorAccess: CollectionConfig['access'] = {
 }
 
 /** The airports that list this account's CID, as a `Where`; false when none does. */
-export async function airportsNaming(req: PayloadRequest): Promise<Where | false> {
-  const cid = person(req)?.cid
-  if (!cid) return false
-  const theirs: Where = { editors: { equals: cid } }
-  const { totalDocs } = await req.payload.count({
-    collection: 'airports',
-    where: theirs,
-    overrideAccess: true,
-    req,
-  })
-  return totalDocs > 0 ? theirs : false
-}
+export const airportsNaming = (req: PayloadRequest) => recordsNaming(req, 'airports')
 
 /**
  * Both kinds of editor on every airport; anyone else on the airports that list their CID, and
@@ -68,22 +58,6 @@ export const airportAccess: CollectionConfig['access'] = {
   delete: editorsOnly,
 }
 
-/** Ids of the airports that list this account's CID. */
-async function airportIdsNaming(req: PayloadRequest): Promise<string[]> {
-  const theirs = await airportsNaming(req)
-  if (!theirs) return []
-  const { docs } = await req.payload.find({
-    collection: 'airports',
-    where: theirs,
-    select: {},
-    depth: 0,
-    pagination: false,
-    overrideAccess: true,
-    req,
-  })
-  return docs.map(({ id }) => id)
-}
-
 const airportsEditorsOnly: Access = ({ req }) => mayActAs(person(req), AIRPORTS_EDITOR)
 
 /**
@@ -94,7 +68,7 @@ const editorsOrNamedOnPages =
   (airportPath: string): Access =>
   async ({ req }) => {
     if (mayActAs(person(req), AIRPORTS_EDITOR)) return true
-    const ids = await airportIdsNaming(req)
+    const ids = await idsNaming(req, 'airports')
     if (ids.length === 0) return false
     const theirs: Where = { [airportPath]: { in: ids } }
     return theirs
@@ -107,7 +81,7 @@ export const airportPageAccess: CollectionConfig['access'] = {
   readVersions: editorsOrNamedOnPages('version.airport'),
   create: async ({ req, data }) => {
     if (mayActAs(person(req), AIRPORTS_EDITOR)) return true
-    const ids = await airportIdsNaming(req)
+    const ids = await idsNaming(req, 'airports')
     // With no airport yet, whether they may make any page: the admin asks, to offer "Create new". A
     // save without one is refused by the field.
     const airport = idOf((data as Partial<AirportPage> | undefined)?.airport)
