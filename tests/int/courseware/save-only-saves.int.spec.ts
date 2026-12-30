@@ -198,6 +198,7 @@ const scenario = (id: string, name: string): ScenarioRow => ({
   studentPosition: 'XYZ_GND',
   description: null,
   retired: false,
+  mark: null,
 })
 
 const scenariosTab = (scenarios: ScenarioRow[]) => {

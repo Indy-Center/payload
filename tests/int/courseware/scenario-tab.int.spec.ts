@@ -122,7 +122,37 @@ describe('the Scenarios tab', () => {
       studentPosition: 'XYZ_GND',
       description: 'About Twice offered',
       retired: false,
+      mark: null,
     })
+  })
+
+  it('marks a scenario with no pick, and one whose pick vNAS has removed', async () => {
+    const { id } = await course()
+    const linked = await scenario(id, 'Linked')
+    const dropped = await scenario(id, 'Pick removed')
+    const unlinked = await scenario(id, 'No pick', true)
+    await payload.update({
+      collection: 'atctrainer-scenarios',
+      id: dropped.atctrainerScenario as string,
+      data: { removed: true },
+    })
+    await payload.update({
+      collection: 'scenarios',
+      id: unlinked.id,
+      data: { atctrainerScenario: null },
+    })
+    await edition(id, 1, 'draft', { twice: linked.id })
+
+    const tab = await loadScenarioTab(
+      await asAuthor(),
+      await payload.findByID({ collection: 'courses', id }),
+    )
+
+    expect(tab.offered[0].scenarios[0]).toMatchObject({ name: 'Linked', mark: null })
+    expect(tab.offeredByNone).toEqual([
+      expect.objectContaining({ name: 'Pick removed', mark: 'Removed from ATCTrainer' }),
+    ])
+    expect(tab.retired).toEqual([expect.objectContaining({ name: 'No pick', mark: 'Not linked' })])
   })
 
   it('shows the student position by short name, and by callsign where it has none', async () => {
