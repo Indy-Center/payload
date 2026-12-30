@@ -109,7 +109,7 @@ describe("a book page's fields", () => {
 
   it('take whole numbers alone as the order', async () => {
     expect((await create({ order: 3 })).order).toBe(3)
-    expect(await invalid(create({ title: 'Another', order: 1.5 }))).toHaveLength(1)
+    expect(await invalid(create({ title: 'Another', order: 1.5 }))).toEqual(['Use a whole number.'])
   })
 
   it('refuse another book once saved', async () => {
