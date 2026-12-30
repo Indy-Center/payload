@@ -1,10 +1,11 @@
 import type {
   CollectionSlug,
+  PayloadRequest,
   RelationshipField,
   RelationshipFieldSingleValidation,
   RichTextFieldValidation,
 } from 'payload'
-import { relationship, richText } from 'payload/shared'
+import { richText } from 'payload/shared'
 import {
   BoldFeature,
   EXPERIMENTAL_TableFeature,
@@ -27,16 +28,16 @@ export const PAGE_COLLECTIONS: CollectionSlug[] = ['airport-pages', 'book-pages'
 
 const LINK_MESSAGE = 'Links start with https://.'
 
+const NO_PAGE_MESSAGE = "A link points to a page that doesn't exist."
+
 /**
- * What a link points at: a record of a collection that holds pages. Payload also wants the person
- * saving to be able to read it, which would stop everyone else from saving text that has the link:
- * an airport's editors where it is to a book's page, and anyone once the page is deleted.
+ * Whether a link to a page has one; `linksToPagesOrHttps` checks which. Payload's own check wants
+ * the person saving to be able to read it, which would stop everyone else from saving text that
+ * has the link: an airport's editors where it is to a book's page, and anyone once the page is
+ * deleted.
  */
-const linkedPage: RelationshipFieldSingleValidation = (value, options) => {
-  const to = (value as { relationTo?: CollectionSlug } | null | undefined)?.relationTo
-  const holdsPages = to !== undefined && PAGE_COLLECTIONS.includes(to)
-  return relationship(value, holdsPages ? { ...options, filterOptions: undefined } : options)
-}
+const linkedPage: RelationshipFieldSingleValidation = (value, { req }) =>
+  value ? true : req.t('validation:required')
 
 /** Links to a page or an `https` address, for any editor whose field `linksToPagesOrHttps` checks. */
 export const pageLinks = () =>
@@ -68,25 +69,113 @@ export const pageBodyEditor = lexicalEditor({
   ],
 })
 
-type LinkFields = { linkType?: unknown; url?: unknown }
+type LinkFields = { linkType?: unknown; url?: unknown; doc?: unknown }
 type LexicalNode = { type?: string; fields?: LinkFields; children?: LexicalNode[] }
 
-/**
- * An `https` address, or a record, so that the link follows a page when its path changes. That the
- * record is one of the editor's collections is Payload's own check.
- */
+const linksAmong = (nodes: LexicalNode[]): (LinkFields | undefined)[] =>
+  nodes.flatMap(({ type, fields, children }) => [
+    ...(type === 'link' || type === 'autolink' ? [fields] : []),
+    ...linksAmong(children ?? []),
+  ])
+
+const linksIn = (text: unknown) =>
+  linksAmong((text as { root?: LexicalNode } | null | undefined)?.root?.children ?? [])
+
+/** An `https` address, or a record, so that the link follows a page when its path changes. */
 const linkIsAllowed = (link: LinkFields | undefined): boolean =>
   link?.linkType === 'internal' || (typeof link?.url === 'string' && isHttpsLink(link.url))
 
-const linksAreAllowed = (nodes: LexicalNode[]): boolean =>
-  nodes.every(
-    ({ type, fields, children }) =>
-      ((type !== 'link' && type !== 'autolink') || linkIsAllowed(fields)) &&
-      linksAreAllowed(children ?? []),
+type PageLink = { relationTo: CollectionSlug; value: string }
+
+/** The records a text's links have, a link to an address among them: Payload reads that one too. */
+const recordsLinked = (text: unknown): unknown[] =>
+  linksIn(text).flatMap((link) => (link?.doc == null ? [] : [link.doc]))
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/** The database refuses to look up a value that is no id, and with it every read of the text. */
+const mayBePage = (doc: unknown): doc is PageLink => {
+  const { relationTo, value } = doc as Partial<PageLink>
+  return (
+    PAGE_COLLECTIONS.includes(relationTo as CollectionSlug) &&
+    typeof value === 'string' &&
+    UUID.test(value)
   )
+}
+
+const keyOf = ({ relationTo, value }: PageLink) => `${relationTo} ${value}`
+
+/** Those of the links whose page is gone or never was, whoever may read the others. */
+async function withoutPage(links: PageLink[], req: PayloadRequest): Promise<PageLink[]> {
+  const found = new Set<string>()
+  for (const collection of PAGE_COLLECTIONS) {
+    const ids = links.filter((link) => link.relationTo === collection).map(({ value }) => value)
+    if (ids.length === 0) continue
+    const { docs } = await req.payload.find({
+      collection,
+      where: { id: { in: ids } },
+      select: {},
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+      req,
+    })
+    for (const { id } of docs) found.add(keyOf({ relationTo: collection, value: String(id) }))
+  }
+  return links.filter((link) => !found.has(keyOf(link)))
+}
+
+/**
+ * The links a record's text already has, in the record or a version kept of it, so that restoring
+ * one counts. Read here, because the form's own check isn't told what was stored.
+ */
+async function linksStored({
+  collectionSlug,
+  id,
+  name,
+  req,
+}: Parameters<RichTextFieldValidation>[1]): Promise<Set<string>> {
+  if (id === undefined || !collectionSlug) return new Set()
+  const collection = collectionSlug as CollectionSlug
+  const { db } = req.payload
+  const record = await db.findOne<Record<string, unknown> & { id: string }>({
+    collection,
+    where: { id: { equals: id } },
+    req,
+  })
+  const { docs: versions } = req.payload.collections[collection].config.versions
+    ? await db.findVersions<Record<string, unknown>>({
+        collection,
+        where: { parent: { equals: id } },
+        limit: 0,
+        pagination: false,
+        req,
+      })
+    : { docs: [] }
+  const texts = [record?.[name], ...versions.map(({ version }) => version[name])]
+  return new Set(texts.flatMap(recordsLinked).filter(mayBePage).map(keyOf))
+}
+
+/**
+ * Every link to a page has one, but for a link already stored: its page may have been deleted
+ * since, and the text around it can still be saved.
+ */
+async function pagesExist(
+  value: unknown,
+  options: Parameters<RichTextFieldValidation>[1],
+): Promise<boolean> {
+  const records = recordsLinked(value)
+  if (!records.every(mayBePage)) return false
+  const missing = await withoutPage(records, options.req)
+  if (missing.length === 0) return true
+  const stored = await linksStored(options)
+  return missing.every((link) => stored.has(keyOf(link)))
+}
 
 /** Checked here, not on the link's own field: Lexical reports only which field is wrong. */
-export const linksToPagesOrHttps: RichTextFieldValidation = (value, options) =>
-  linksAreAllowed((value as { root?: LexicalNode } | null | undefined)?.root?.children ?? [])
-    ? richText(value, options)
-    : LINK_MESSAGE
+export const linksToPagesOrHttps: RichTextFieldValidation = async (value, options) => {
+  if (!linksIn(value).every(linkIsAllowed)) return LINK_MESSAGE
+  const valid = await richText(value, options)
+  if (valid !== true) return valid
+  return (await pagesExist(value, options)) ? true : NO_PAGE_MESSAGE
+}
