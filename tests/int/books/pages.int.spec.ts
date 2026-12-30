@@ -13,6 +13,8 @@ let other: Book
 const ADDRESS = '/reference/example-manual'
 const STAYS = 'A page stays in its book. Make a new page in the other book.'
 const TAKEN = ['Another page here already has that slug.']
+/** Payload's own message, for a path another page has. */
+const PATH_TAKEN = 'The following field is invalid: path'
 const SAME_BOOK = ["A page's parent is in the same book."]
 const UNDER_ITSELF = ["A page can't sit under itself."]
 
@@ -147,14 +149,17 @@ describe("a book page's slug", () => {
 
   it('is never given to two pages by one save of both', async () => {
     const pages = [await create({ title: 'One' }), await create({ title: 'Two' })]
-    await payload
-      .update({
-        collection: 'book-pages',
-        where: { id: { in: pages.map(({ id }) => id) } },
-        data: { slug: 'shared' },
-      })
-      .catch(() => undefined)
-    expect(new Set(await pathsOf(...pages)).size).toBe(2)
+    const ids = pages.map(({ id }) => id)
+    const { docs, errors } = await payload.update({
+      collection: 'book-pages',
+      where: { id: { in: ids } },
+      data: { slug: 'shared' },
+    })
+    expect(docs).toEqual([])
+    // One is refused for its path, and that undoes the other. Either may be the one.
+    expect(errors.map(({ id }) => id).sort()).toEqual(ids.sort())
+    expect(errors.filter(({ message }) => message === PATH_TAKEN)).toHaveLength(1)
+    expect(await pathsOf(...pages)).toEqual([`${ADDRESS}/one`, `${ADDRESS}/two`])
   })
 })
 
