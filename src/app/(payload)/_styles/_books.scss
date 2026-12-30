@@ -35,3 +35,88 @@
     color: var(--theme-elevation-500);
   }
 }
+
+// A book's status, Publish button and revisions on its form.
+.book-publishing {
+  margin-block: var(--spacing-field);
+
+  &__label {
+    display: block;
+    margin-bottom: calc(var(--base) * 0.25);
+    color: var(--theme-elevation-800);
+  }
+
+  &__status {
+    margin: 0 0 calc(var(--base) * 0.5);
+    font-weight: 600;
+  }
+
+  .btn + &__label {
+    margin-top: var(--base);
+  }
+
+  &__none {
+    margin: 0;
+    color: var(--theme-elevation-500);
+  }
+
+  // On a phone the table scrolls in its own box.
+  &__revisions {
+    margin-bottom: 0;
+
+    // Narrower than Payload's columns, so more of them fit; a long word breaks, a date doesn't.
+    th,
+    td {
+      min-width: 9rem;
+      overflow-wrap: anywhere;
+    }
+
+    th:nth-child(-n + 2),
+    td:nth-child(-n + 2) {
+      min-width: 0;
+      white-space: nowrap;
+    }
+  }
+
+  // A note keeps its lines.
+  &__revisions &__note {
+    min-width: 14rem;
+    white-space: pre-line;
+  }
+}
+
+// The Publish drawer.
+.book-publish {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--base) * 0.8);
+  max-width: 40rem;
+  padding-bottom: var(--base);
+
+  p,
+  .field-type {
+    margin: 0;
+  }
+
+  &__input {
+    display: block;
+    width: 100%;
+    padding: calc(var(--base) * 0.4) calc(var(--base) * 0.5);
+    border: 1px solid var(--theme-elevation-150);
+    border-radius: var(--style-radius-s);
+    background: var(--theme-input-bg);
+    color: var(--theme-text);
+    font: inherit;
+  }
+
+  &__refused {
+    color: var(--theme-error-600);
+    overflow-wrap: anywhere;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--base) * 0.4);
+  }
+}

@@ -95,6 +95,17 @@ export const Books: CollectionConfig = {
       },
     },
     {
+      // Its status and revisions, for everyone with the form; the button is a books editor's.
+      name: 'publishing',
+      type: 'ui',
+      admin: {
+        components: { Field: '/components/admin/books/BookPublishing#BookPublishing' },
+        // Only a saved book can be published.
+        condition: (_data, _siblings, { operation }) => operation === 'update',
+        disableListColumn: true,
+      },
+    },
+    {
       name: 'withdrawn',
       type: 'checkbox',
       defaultValue: false,
