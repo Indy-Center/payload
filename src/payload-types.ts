@@ -84,6 +84,7 @@ export interface Config {
     'partner-categories': PartnerCategory;
     partners: Partner;
     airports: Airport;
+    'airport-pages': AirportPage;
     'aircraft-classes': AircraftClass;
     adars: Adar;
     cdrs: Cdr;
@@ -123,6 +124,7 @@ export interface Config {
     'partner-categories': PartnerCategoriesSelect<false> | PartnerCategoriesSelect<true>;
     partners: PartnersSelect<false> | PartnersSelect<true>;
     airports: AirportsSelect<false> | AirportsSelect<true>;
+    'airport-pages': AirportPagesSelect<false> | AirportPagesSelect<true>;
     'aircraft-classes': AircraftClassesSelect<false> | AircraftClassesSelect<true>;
     adars: AdarsSelect<false> | AdarsSelect<true>;
     cdrs: CdrsSelect<false> | CdrsSelect<true>;
@@ -1056,6 +1058,52 @@ export interface Simulator {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airport-pages".
+ */
+export interface AirportPage {
+  id: string;
+  /**
+   * It can’t change once saved.
+   */
+  airport: string | Airport;
+  title: string;
+  /**
+   * The last part of the page’s address: lower-case letters, digits and hyphens. Left empty on a new page, it is made from the title.
+   */
+  slug?: string | null;
+  /**
+   * Shown where the page is listed. At most 300 characters.
+   */
+  summary?: string | null;
+  body?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Where the page sits in its airport’s list, lower first, then by title.
+   */
+  order: number;
+  /**
+   * Where the library shows the page, from its airport and slug.
+   */
+  path?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "aircraft-classes".
  */
 export interface AircraftClass {
@@ -1647,6 +1695,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'airports';
         value: string | Airport;
+      } | null)
+    | ({
+        relationTo: 'airport-pages';
+        value: string | AirportPage;
       } | null)
     | ({
         relationTo: 'aircraft-classes';
@@ -2244,6 +2296,22 @@ export interface AirportsSelect<T extends boolean = true> {
       };
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "airport-pages_select".
+ */
+export interface AirportPagesSelect<T extends boolean = true> {
+  airport?: T;
+  title?: T;
+  slug?: T;
+  summary?: T;
+  body?: T;
+  order?: T;
+  path?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

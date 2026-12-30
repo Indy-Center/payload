@@ -31,6 +31,7 @@ import { Cdrs } from './collections/routing/Cdrs'
 import { DepartureProcedures } from './collections/routing/DepartureProcedures'
 import { Fixes } from './collections/routing/Fixes'
 import { NavCriteria } from './collections/routing/NavCriteria'
+import { AirportPages } from './collections/airports/AirportPages'
 import { Simulators } from './collections/airports/Simulators'
 import { AdaptationData } from './globals/AdaptationData'
 import { TeacherResources } from './globals/TeacherResources'
@@ -95,6 +96,7 @@ export default buildConfig({
     PartnerCategories,
     Partners,
     Airports,
+    AirportPages,
     AircraftClasses,
     Adars,
     Cdrs,

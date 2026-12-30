@@ -6,6 +6,8 @@
  *   airports pilots are shown; an account whose CID an airport lists in `editors` reads that
  *   airport alone and keeps its pilot information. The CMS admin does all of it. Nobody else reads
  *   one.
+ * - Airport pages: people with `airports:editor` and the CMS admin do everything; an account an
+ *   airport lists in `editors` reads, makes and changes that airport's pages. Nobody else reads one.
  * - Simulators: every signed-in CMS account reads them, people with `airports:editor` and the CMS
  *   admin write them, and nobody deletes one: a simulator leaves use by being retired.
  *
@@ -13,7 +15,8 @@
  */
 import type { Access, CollectionConfig, FieldAccess, PayloadRequest, Where } from 'payload'
 import { mayActAs } from '@/cms-admin'
-import type { Airport, User } from '@/payload-types'
+import { idOf } from '@/courseware/ids'
+import type { Airport, AirportPage, User } from '@/payload-types'
 import { editorsOnly, ROUTING_EDITOR } from '@/routing/access'
 
 export const AIRPORTS_EDITOR = 'airports:editor'
@@ -54,6 +57,55 @@ export const airportAccess: CollectionConfig['access'] = {
   create: editorsOnly,
   update: editorsOrNamed,
   delete: editorsOnly,
+}
+
+/** Ids of the airports that list this account's CID. */
+async function airportIdsNaming(req: PayloadRequest): Promise<string[]> {
+  const theirs = await airportsNaming(req)
+  if (!theirs) return []
+  const { docs } = await req.payload.find({
+    collection: 'airports',
+    where: theirs,
+    select: {},
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    req,
+  })
+  return docs.map(({ id }) => id)
+}
+
+const airportsEditorsOnly: Access = ({ req }) => mayActAs(person(req), AIRPORTS_EDITOR)
+
+/**
+ * Airports editors on every page; anyone else on the pages of the airports that list their CID.
+ * `airportPath` is the way from what is read to its airport.
+ */
+const editorsOrNamedOnPages =
+  (airportPath: string): Access =>
+  async ({ req }) => {
+    if (mayActAs(person(req), AIRPORTS_EDITOR)) return true
+    const ids = await airportIdsNaming(req)
+    if (ids.length === 0) return false
+    const theirs: Where = { [airportPath]: { in: ids } }
+    return theirs
+  }
+
+/** A page's airport can't change (its own check), so an update needs no look at where it goes. */
+export const airportPageAccess: CollectionConfig['access'] = {
+  read: editorsOrNamedOnPages('airport'),
+  // Payload lets every account read versions unless told otherwise.
+  readVersions: editorsOrNamedOnPages('version.airport'),
+  create: async ({ req, data }) => {
+    if (mayActAs(person(req), AIRPORTS_EDITOR)) return true
+    const ids = await airportIdsNaming(req)
+    // With no airport yet, whether they may make any page: the admin asks, to offer "Create new". A
+    // save without one is refused by the field.
+    const airport = idOf((data as Partial<AirportPage> | undefined)?.airport)
+    return airport ? ids.includes(airport) : ids.length > 0
+  },
+  update: editorsOrNamedOnPages('airport'),
+  delete: airportsEditorsOnly,
 }
 
 /** On a field, one rule for creating and updating. Reading is the collection's to say. */
