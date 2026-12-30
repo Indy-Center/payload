@@ -12,6 +12,7 @@ import { hasText } from '@/has-text'
 import { isWhole, WHOLE_NUMBER_MESSAGE } from '@/routing/route'
 import { slugify } from '@/slugify'
 import { linksToPagesOrHttps, pageBodyEditor } from './body'
+import { pageVersions } from './versions'
 
 /**
  * What every collection of pages shares (payload decision 0007). A collection adds its own fields,
@@ -94,10 +95,16 @@ const slugRule =
 const summary: TextareaFieldValidation = (value) =>
   (value?.length ?? 0) <= MOST_SUMMARY ? true : `Keep the summary to ${MOST_SUMMARY} characters.`
 
-/** The fields and the settings of a collection of pages. */
+/**
+ * The fields and the settings of a collection of pages. A collection with hooks or endpoints of its
+ * own adds them to the settings', which keep the versions of a page with drafts.
+ */
 export function pageDefinition(options: PageOptions): {
   fields: Field[]
-  settings: { admin: { useAsTitle: string }; versions: CollectionConfig['versions'] }
+  settings: { admin: { useAsTitle: string } } & Pick<
+    CollectionConfig,
+    'versions' | 'hooks' | 'endpoints'
+  >
 } {
   return {
     fields: [
@@ -133,8 +140,7 @@ export function pageDefinition(options: PageOptions): {
     ],
     settings: {
       admin: { useAsTitle: 'title' },
-      // Payload checks nothing on a draft unless told to, and a page's rules hold for its drafts.
-      versions: options.drafts ? { drafts: { validate: true } } : false,
+      ...(options.drafts ? pageVersions() : { versions: false }),
     },
   }
 }

@@ -299,7 +299,8 @@ describe('who has pages', () => {
     await create({ airport: other.id }, { user })
     expect((await save(page.id, { title: 'Renamed' }, { user })).title).toBe('Renamed')
     expect((await list(user)).totalDocs).toBe(2)
-    expect((await versions(user)).totalDocs).toBe(3)
+    // The newest draft of each: the first page's earlier one went when it was saved again.
+    expect((await versions(user)).totalDocs).toBe(2)
     await remove(page.id, user)
     expect((await list(user)).totalDocs).toBe(1)
   })
@@ -311,7 +312,7 @@ describe('who has pages', () => {
     await save(mine.id, { title: 'Renamed' }, { user })
 
     expect((await list(user)).docs.map(({ id }) => id)).toEqual([mine.id])
-    expect((await versions(user)).docs.map(({ parent }) => parent)).toEqual([mine.id, mine.id])
+    expect((await versions(user)).docs.map(({ parent }) => parent)).toEqual([mine.id])
     await expect(
       payload.findByID({
         collection: 'airport-pages',

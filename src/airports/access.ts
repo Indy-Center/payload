@@ -7,13 +7,22 @@
  *   airport alone and keeps its pilot information. The CMS admin does all of it. Nobody else reads
  *   one.
  * - Airport pages: people with `airports:editor` and the CMS admin do everything; an account an
- *   airport lists in `editors` reads, makes and changes that airport's pages. Nobody else reads one.
+ *   airport lists in `editors` reads, makes and changes that airport's pages, always as drafts: it
+ *   neither publishes nor unpublishes. Nobody else reads one.
  * - Simulators: every signed-in CMS account reads them, people with `airports:editor` and the CMS
  *   admin write them, and nobody deletes one: a simulator leaves use by being retired.
  *
  * Payload ignores a field the person saving may not write, and keeps what it held.
  */
-import type { Access, CollectionConfig, FieldAccess, PayloadRequest, Where } from 'payload'
+import {
+  APIError,
+  type Access,
+  type CollectionBeforeOperationHook,
+  type CollectionConfig,
+  type FieldAccess,
+  type PayloadRequest,
+  type Where,
+} from 'payload'
 import { mayActAs } from '@/cms-admin'
 import { idOf } from '@/courseware/ids'
 import type { Airport, AirportPage, User } from '@/payload-types'
@@ -104,8 +113,59 @@ export const airportPageAccess: CollectionConfig['access'] = {
     const airport = idOf((data as Partial<AirportPage> | undefined)?.airport)
     return airport ? ids.includes(airport) : ids.length > 0
   },
-  update: editorsOrNamedOnPages('airport'),
+  // The admin asks with `published` to offer Publish and Unpublish. A named editor who sends one
+  // anyway is refused by `namedEditorsSaveDrafts`, which says why.
+  update: (args) =>
+    (args.data as Partial<AirportPage> | undefined)?._status === 'published'
+      ? airportsEditorsOnly(args)
+      : editorsOrNamedOnPages('airport')(args),
   delete: airportsEditorsOnly,
+}
+
+/** The arguments of a save, of one page by `id` or of those that match `where`. */
+type PageSave = {
+  id?: string
+  where?: Where
+  data?: Partial<AirportPage>
+  draft?: boolean
+  unpublishAllLocales?: boolean
+}
+
+/**
+ * Every save by an airport's named editor is a draft, whether or not it says so: Payload writes any
+ * other over the page readers have. One that says it publishes or unpublishes is refused.
+ */
+export const namedEditorsSaveDrafts: CollectionBeforeOperationHook = async ({
+  args,
+  operation,
+  overrideAccess,
+  req,
+}) => {
+  if (overrideAccess || (operation !== 'create' && operation !== 'update')) return args
+  // An account no airport lists is refused by the collection's access.
+  if (mayActAs(person(req), AIRPORTS_EDITOR) || !(await airportsNaming(req))) return args
+
+  const { id, where, data, draft, unpublishAllLocales } = args as PageSave
+  // Payload's Unpublish is a save with the status `draft` that isn't itself a draft.
+  const unpublishes = unpublishAllLocales || (data?._status === 'draft' && !draft)
+  const refused =
+    data?._status === 'published' ||
+    (operation === 'update' && unpublishes && (await anyPublished(req, { id, where })))
+  if (refused)
+    throw new APIError('An airport editor publishes pages. Save it as a draft.', 403, null, true)
+  return { ...args, draft: true, unpublishAllLocales: false }
+}
+
+/** Whether readers have any of the pages a save is to, among those the person may read. */
+async function anyPublished(req: PayloadRequest, { id, where }: Pick<PageSave, 'id' | 'where'>) {
+  const { totalDocs } = await req.payload.count({
+    collection: 'airport-pages',
+    where: { and: [{ _status: { equals: 'published' } }, id ? { id: { equals: id } } : where!] },
+    user: req.user,
+    overrideAccess: false,
+    req,
+  })
+  return totalDocs > 0
 }
 
 /** On a field, one rule for creating and updating. Reading is the collection's to say. */

@@ -5,7 +5,7 @@ import type {
   RelationshipFieldSingleValidation,
 } from 'payload'
 import { relationship } from 'payload/shared'
-import { airportPageAccess } from '@/airports/access'
+import { airportPageAccess, namedEditorsSaveDrafts } from '@/airports/access'
 import { airportPagePath } from '@/airports/pages'
 import { idOf } from '@/courseware/ids'
 import { hasText } from '@/has-text'
@@ -72,6 +72,10 @@ export const AirportPages: CollectionConfig = {
     group: 'Airports',
   },
   access: airportPageAccess,
+  hooks: {
+    ...page.settings.hooks,
+    beforeOperation: [namedEditorsSaveDrafts, ...(page.settings.hooks?.beforeOperation ?? [])],
+  },
   fields: [
     {
       name: 'airport',
