@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import config from '@/payload.config'
 import type { Airport, AirportPage, User } from '@/payload-types'
 import { resetDatabase, testPayload } from '../courseware/helpers'
+import { link, paragraph, state } from '../courseware/lexical'
 
 /** Who publishes an airport's pages, and which versions are kept (payload decision 0007). */
 
@@ -243,22 +244,113 @@ describe('what is kept of a page', () => {
     expect(await kept(other.id)).toEqual(['Other next: draft', 'Other: published'])
   })
 
-  it('is the draft and five published versions once the page is unpublished', async () => {
-    const { id } = await page('Page 1', 'published')
-    for (const n of [2, 3, 4, 5, 6, 7]) await publish(id, `Page ${n}`)
-    await send(publisher, 'PATCH', `/${id}?unpublishAllLocales=true`, { _status: 'draft' })
-    expect(await kept(id)).toEqual([
-      'Page 7: draft',
-      ...[6, 5, 4, 3, 2].map((n) => `Page ${n}: published`),
-    ])
-    expect(await seen(id)).toBe('Page 7: draft')
+  // The page's Unpublish button, and Unpublish in the list.
+  describe.each([
+    ['the button', (id: string) => `/${id}?unpublishAllLocales=true`],
+    ['the list', () => '/?where[slug][equals]=example-page'],
+  ])('unpublished by %s', (_name, path) => {
+    const unpublish = async (id: string) =>
+      expect((await send(publisher, 'PATCH', path(id), { _status: 'draft' })).status).toBe(200)
+
+    it('is the draft and the five versions published last, the one just live among them', async () => {
+      const { id } = await page('Page 1', 'published')
+      for (const n of [2, 3, 4, 5, 6, 7]) await publish(id, `Page ${n}`)
+      await unpublish(id)
+      const published = [7, 6, 5, 4, 3].map((n) => `Page ${n}: published`)
+      expect(await kept(id)).toEqual(['Page 7: draft', ...published])
+      expect(await seen(id)).toBe('Page 7: draft')
+      expect(await seen(id, true)).toBe('Page 7: draft')
+
+      await saveDraft(id, 'Next')
+      expect(await kept(id)).toEqual(['Next: draft', ...published])
+      await publish(id, 'Page 8')
+      expect(await kept(id)).toEqual(['Page 8: published', ...published])
+    })
+
+    it('keeps the text that was live when the page is changed and published again', async () => {
+      const { id } = await page('Page 1', 'published')
+      await publish(id, 'Page 2')
+      await unpublish(id)
+      await saveDraft(id, 'Next')
+      await publish(id, 'Page 3')
+      expect(await kept(id)).toEqual([3, 2, 1].map((n) => `Page ${n}: published`))
+      expect(await seen(id)).toBe('Page 3: published')
+    })
+
+    it('keeps the published page under a newer draft', async () => {
+      const { id } = await page('Page 1', 'published')
+      await saveDraft(id, 'Next')
+      await unpublish(id)
+      expect((await kept(id))[0]).toMatch(/: draft$/)
+      expect((await kept(id)).slice(1)).toEqual(['Page 1: published'])
+    })
+
+    it('keeps each version once through two unpublishes in a row, and past a restore', async () => {
+      const { id } = await page('Page 1', 'published')
+      await publish(id, 'Page 2')
+      await unpublish(id)
+      await unpublish(id)
+      const published = ['Page 2: published', 'Page 1: published']
+      expect(await kept(id)).toEqual(['Page 2: draft', ...published])
+
+      const restored = await send(
+        publisher,
+        'POST',
+        `/versions/${await versionNamed(id, 'Page 1')}`,
+      )
+      expect(restored.status).toBe(200)
+      expect(await kept(id)).toEqual(['Page 1: draft', ...published])
+      expect(await seen(id)).toBe('Page 2: draft')
+
+      await update(id, { _status: 'published' }, false, publisher)
+      expect(await kept(id)).toEqual(['Page 1: published', ...published])
+      await unpublish(id)
+      expect(await kept(id)).toEqual(['Page 1: draft', 'Page 1: published', ...published])
+    })
+
+    it('keeps the version that was live whole, as it was', async () => {
+      const { id } = await page('Page 1', 'published')
+      const doc = { relationTo: 'airport-pages', value: id }
+      const fields = { linkType: 'internal', newTab: false, doc }
+      const body = state([paragraph([link('made-up-link', fields, 'Made-up words')])])
+      const data = { body, summary: 'Made up', order: 3, _status: 'published' }
+      await update(id, data, false, publisher)
+      const [{ version: live }] = await versionsOf(id)
+      await unpublish(id)
+      const [draft, published] = await versionsOf(id)
+      expect(published.version).toEqual(live)
+      const { updatedAt } = draft.version
+      expect(draft.version).toEqual({ ...live, _status: 'draft', updatedAt })
+      expect([draft.latest, published.latest]).toEqual([true, false])
+    })
+
+    it('can be saved from the form as it then is', async () => {
+      const { id } = await page('Page 1', 'published')
+      await unpublish(id)
+      const { updatedAt } = await payload.findByID({ collection: 'airport-pages', id, draft: true })
+      const saved = await update(id, { title: 'Next', updatedAt }, true, publisher)
+      expect(saved.title).toBe('Next')
+    })
+
+    it('leaves the versions of other pages', async () => {
+      const other = await payload.create({
+        collection: 'airport-pages',
+        data: { airport: field.id, title: 'Other', _status: 'published' } as never,
+      })
+      await saveDraft(other.id, 'Other next')
+      const before = await versionsOf(other.id)
+      const { id } = await page('Page 1', 'published')
+      await unpublish(id)
+      await saveDraft(id, 'Next')
+      expect(await versionsOf(other.id)).toEqual(before)
+    })
   })
 })
 
-describe('restoring a version', () => {
-  const versionNamed = async (id: string, title: string) =>
-    (await versionsOf(id)).find(({ version }) => version.title === title)!.id
+const versionNamed = async (id: string, title: string) =>
+  (await versionsOf(id)).find(({ version }) => version.title === title)!.id
 
+describe('restoring a version', () => {
   // "Restore this version" sends `draft=false`, "Restore as draft" sends `draft=true`.
   it.each([
     ['airports:editor', 'false'],
