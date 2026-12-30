@@ -82,20 +82,22 @@ describe('GET /api/training/optional-courses', () => {
 
   it('returns every course by title, A to Z, and nothing but what is served', async () => {
     const certification = await credential('X-EX', 'certification')
+    // Created neither A to Z nor its reverse. The lower-case title keeps its place by letter.
     await create({ title: 'Example ramp course', url: 'https://example.com/ramp' })
     await create({
-      title: 'Example flow course',
+      title: 'example flow course',
       description: 'For a made-up desk.\nSecond line.',
       url: 'https://example.com/flow',
       minimum: certification.id,
     })
+    await create({ title: 'Example tower course', url: 'https://example.com/tower' })
 
     expect(await read()).toEqual({
       status: 200,
       body: {
         courses: [
           {
-            title: 'Example flow course',
+            title: 'example flow course',
             description: 'For a made-up desk.\nSecond line.',
             url: 'https://example.com/flow',
             minimum: 'X-EX',
@@ -104,6 +106,12 @@ describe('GET /api/training/optional-courses', () => {
             title: 'Example ramp course',
             description: null,
             url: 'https://example.com/ramp',
+            minimum: null,
+          },
+          {
+            title: 'Example tower course',
+            description: null,
+            url: 'https://example.com/tower',
             minimum: null,
           },
         ],
@@ -175,6 +183,14 @@ describe('GET /api/training/optional-courses', () => {
 })
 
 describe('saving an optional course', () => {
+  it('lists courses by title when no order is asked for', async () => {
+    for (const title of ['Example B', 'Example A', 'Example C']) await create({ title })
+
+    const { docs } = await payload.find({ collection: 'optional-courses', depth: 0 })
+
+    expect(docs.map((course) => course.title)).toEqual(['Example A', 'Example B', 'Example C'])
+  })
+
   it('refuses an endorsement as the minimum', async () => {
     const endorsement = await credential('X-END', 'endorsement')
 
