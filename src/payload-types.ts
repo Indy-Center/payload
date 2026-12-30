@@ -980,7 +980,7 @@ export interface Adar {
   id: string;
   source: 'adar' | 'rmt' | 'manual';
   /**
-   * Empty on a manual route.
+   * The route's id in the ADAR file. A manual route has none.
    */
   adarId?: string | null;
   publicId?: string | null;

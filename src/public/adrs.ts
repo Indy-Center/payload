@@ -73,6 +73,8 @@ export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
 
   const data = await req.payload.findGlobal({
     slug: 'adaptation-data',
+    // Past access, for the public read (payload 0005) and the guarded one (payload 0006).
+    overrideAccess: true,
     depth: 0,
     select: { adr: { releaseVersion: true, releaseDate: true } },
     req,
@@ -87,6 +89,7 @@ export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
 
   const { docs } = await req.payload.find({
     collection: 'adrs',
+    overrideAccess: true,
     where: ids ? { airports: { in: ids } } : {},
     pagination: false,
     sort: ['order', 'adrId'],

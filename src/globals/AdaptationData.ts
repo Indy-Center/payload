@@ -1,9 +1,6 @@
-import type { Access, Field, GlobalConfig } from 'payload'
-import { mayActAs, type RoleHolder } from '@/cms-admin'
-import { ROUTING_EDITOR } from '@/routing/access'
+import type { Field, GlobalConfig } from 'payload'
+import { editorsOnly } from '@/routing/access'
 import { RELEASES } from '@/routing/adaptation/form'
-
-const editorsOnly: Access = ({ req }) => mayActAs(req.user as RoleHolder, ROUTING_EDITOR)
 
 const releaseOf = ({ key, name }: (typeof RELEASES)[number]): Field => ({
   name: key,

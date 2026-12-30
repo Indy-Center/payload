@@ -21,9 +21,9 @@ const XML = '.xml,text/xml,application/xml'
 
 /**
  * The adaptation files the screen takes, each optional, in the order an upload processes them
- * (0004). `name` is what the screen
- * calls the file, and the name of its form field: the file's own name, but for `nasr`, the FAA's
- * NASR CSV bundle, whose zip is named for its cycle (ict 0024). `accept` is the kinds of file its
+ * (routing 0004). `name` is what
+ * the screen calls the file, and the name of its form field: the file's own name, but for `nasr`,
+ * the FAA's NASR CSV bundle, whose zip is named for its cycle (ict 0024). `accept` is the kinds of file its
  * input offers.
  */
 export const ADAPTATION_FILES = [

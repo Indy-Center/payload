@@ -53,6 +53,8 @@ export const upper = (value: unknown): string | null =>
 export async function airportIds(req: PayloadRequest, code: string): Promise<string[]> {
   const { docs } = await req.payload.find({
     collection: 'airports',
+    // Past access, for the public reads (payload 0005) and the guarded ones (payload 0006).
+    overrideAccess: true,
     where: { or: [{ icao: { equals: code } }, { faa: { equals: code } }] },
     pagination: false,
     depth: 0,
@@ -87,6 +89,8 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
 
   const adar = await req.payload.findGlobal({
     slug: 'adaptation-data',
+    // Past access, for the public read (payload 0005) and the guarded one (payload 0006).
+    overrideAccess: true,
     depth: 0,
     select: { adar: { releaseVersion: true, releaseDate: true } },
     req,
@@ -112,6 +116,7 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
 
   const { docs } = await req.payload.find({
     collection: 'adars',
+    overrideAccess: true,
     where: { and },
     pagination: false,
     sort: 'id',

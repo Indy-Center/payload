@@ -3,11 +3,10 @@ import { mayActAs, type RoleHolder } from '@/cms-admin'
 import { inTransaction } from '@/courseware/edition-actions'
 import type { NavCriterion } from '@/payload-types'
 import { ROUTING_EDITOR } from '@/routing/access'
-import { airportCode } from '@/routing/airport'
-import { ADAPTATION_UPLOAD } from '@/routing/edited-since-upload'
+import { airportCode, airportsByIdentifier } from '@/routing/airport'
 import { keptClasses, readAcCriteria, type AcCriteriaFile, type KeptClasses } from './accriteria'
 import { readAdar, type AdarFile } from './adar'
-import { refuseAdarFaults, writeRoutes } from './adar-upload'
+import { context, refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAdr, type AdrFile } from './adr'
 import { refuseAdrFaults, writeAdrs } from './adr-upload'
 import { readAirports, type AirportFile } from './airport'
@@ -59,9 +58,6 @@ type Parsed = {
   nasr?: NasrFile
   cdrs?: CdrFile
 }
-
-/** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
-const context = { [ADAPTATION_UPLOAD]: true }
 
 /** Each chosen file, read; or a refusal naming every file that is not what it was sent as. */
 async function readFiles(form: FormData, progress: Progress): Promise<Parsed> {
@@ -213,11 +209,7 @@ async function writeAirports(
     },
     ...as,
   })
-  const byIdentifier = new Map<string, (typeof stored)[number]>()
-  for (const doc of stored) {
-    if (doc.faa) byIdentifier.set(doc.faa, doc)
-    if (doc.icao) byIdentifier.set(doc.icao, doc)
-  }
+  const byIdentifier = airportsByIdentifier(stored)
 
   const changed: string[] = []
   const report: RecordReport = { added: 0, changed, unchanged: 0, editedByHand: [], skipped: 0 }
@@ -380,7 +372,7 @@ function requireEditor(req: PayloadRequest) {
 /**
  * Checks or runs an upload of the form, as the signed-in person. Only a routing editor (or the CMS
  * admin) may; anyone else is refused before the form is read. Files are processed in the order of
- * `ADAPTATION_FILES` (0004).
+ * `ADAPTATION_FILES` (routing 0004).
  */
 export async function adaptationUpload(
   req: PayloadRequest,

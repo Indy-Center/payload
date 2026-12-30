@@ -6,6 +6,9 @@ import { hasBearerToken, unauthorized } from '@/bearer-token'
  * a bearer token, and anyone else gets 401 (payload decision 0006). With no token configured,
  * nobody gets in. Every route under `/api/routing/v1/` goes through this, so they all answer alike.
  *
+ * The token is the whole check: what a route reads goes past collection access, and says so with
+ * `overrideAccess: true` at each Local API call, in `./documents` and `src/public/`.
+ *
  * What `build` returns is a contract with ICT, so `T` is a type written for the route, never a
  * `payload-types` type: a renamed field in a collection must not change it.
  *

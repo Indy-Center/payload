@@ -93,9 +93,17 @@ function toPublicPosition(
 export async function positionsDocument(req: PayloadRequest): Promise<PublicPosition[]> {
   const { payload } = req
   const [positions, credentials] = await Promise.all([
-    payload.find({ collection: 'positions', pagination: false, depth: 0, req }),
+    // Past access: anyone may read this (payload 0005).
+    payload.find({
+      collection: 'positions',
+      overrideAccess: true,
+      pagination: false,
+      depth: 0,
+      req,
+    }),
     payload.find({
       collection: 'credentials',
+      overrideAccess: true,
       pagination: false,
       depth: 0,
       select: { code: true },

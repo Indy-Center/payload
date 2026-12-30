@@ -317,6 +317,10 @@ describe('uploading ADAR.xml', () => {
       expect(await routes()).toEqual([])
       expect(await airportCodes()).toEqual([])
       expect((await payload.find({ collection: 'aircraft-classes' })).docs).toEqual([])
+      const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
+      for (const release of [global.airport, global.accriteria, global.adar]) {
+        expect(release?.uploadedAt ?? null).toBeNull()
+      }
     })
   })
 
@@ -330,6 +334,7 @@ describe('uploading ADAR.xml', () => {
       await upload(everything)
       const before = (await routes()).map((each) => each.adarId)
       expect(before).toHaveLength(3)
+      const releases = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
 
       for (const empty of ['<ADAR_Records></ADAR_Records>', '<ADAR_Records/>']) {
         const answer = await act({ airport: 'airport-second.xml', adar: { text: empty } })
@@ -339,6 +344,13 @@ describe('uploading ADAR.xml', () => {
       }
       expect((await routes()).map((each) => each.adarId)).toEqual(before)
       expect(await airportCodes()).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD', 'S12'])
+      // The second Airport.xml moves KCMH: it was not written, nor was any release.
+      const { docs } = await payload.find({
+        collection: 'airports',
+        where: { code: { equals: 'KCMH' } },
+      })
+      expect(docs[0]!.latitude).toBe(39.996947)
+      expect(await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })).toEqual(releases)
     })
   })
 

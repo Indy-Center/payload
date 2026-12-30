@@ -22,6 +22,8 @@ export type PublicAircraftClass = {
 export async function aircraftClassesDocument(req: PayloadRequest): Promise<PublicAircraftClass[]> {
   const { docs } = await req.payload.find({
     collection: 'aircraft-classes',
+    // Past access, for the public read (payload 0005) and the guarded one (payload 0006).
+    overrideAccess: true,
     pagination: false,
     sort: 'code',
     depth: 0,
