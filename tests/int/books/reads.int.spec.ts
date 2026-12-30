@@ -430,6 +430,8 @@ describe('GET /api/library/pages', () => {
 
   it('finds both books’ pages when one took the address another was published at', async () => {
     const { book: moved } = await makePublished('Sample')
+    await makePage(moved, 'Only the first')
+    await publish(moved)
     await saveBook(moved.id, { path: '/shelf/elsewhere' })
     const taker = await makeBook('Taker', { path: '/shelf/sample' })
     await makePage(taker, 'Its own')
@@ -439,6 +441,8 @@ describe('GET /api/library/pages', () => {
     // Of two pages at one path, the one published last.
     expect((await readPage('/shelf/sample/opening')).body.book.title).toBe('Taker')
     expect((await readPage('/shelf/sample/its-own')).body.book.title).toBe('Taker')
+    // A page only the other has is still served.
+    expect((await readPage('/shelf/sample/only-the-first')).body.book?.title).toBe('Sample')
   })
 })
 
