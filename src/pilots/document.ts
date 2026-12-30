@@ -111,8 +111,10 @@ export type PilotPage = {
    * with only what a page draws:
    *
    * - an upload's `value` is an `Image`; one whose file was deleted is left out;
-   * - a link to a page has `fields.doc.value` as a `LinkedPage`. When that page isn't published
-   *   there is no link: its words stand in its place, as plain text.
+   * - a link to a page, an airport's or a book's, has `fields.doc.value` as a `LinkedPage`. When
+   *   that page isn't published there is no link: its words stand in its place, as plain text. A
+   *   book's page is published while its book's newest revision has it and the book isn't
+   *   withdrawn.
    */
   body: SerializedEditorState | null
   /** When this version was published; null for a draft. */

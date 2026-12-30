@@ -97,6 +97,9 @@ export interface Config {
     'departure-procedures': DepartureProcedure;
     'arrival-procedures': ArrivalProcedure;
     simulators: Simulator;
+    books: Book;
+    'book-pages': BookPage;
+    'book-revisions': BookRevision;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -139,6 +142,9 @@ export interface Config {
     'departure-procedures': DepartureProceduresSelect<false> | DepartureProceduresSelect<true>;
     'arrival-procedures': ArrivalProceduresSelect<false> | ArrivalProceduresSelect<true>;
     simulators: SimulatorsSelect<false> | SimulatorsSelect<true>;
+    books: BooksSelect<false> | BooksSelect<true>;
+    'book-pages': BookPagesSelect<false> | BookPagesSelect<true>;
+    'book-revisions': BookRevisionsSelect<false> | BookRevisionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -201,14 +207,22 @@ export interface UserAuthOperations {
 export interface User {
   id: string;
   /**
-   * Matches course authors named on a course, and editors named on an airport.
+   * Matches course authors named on a course, and editors named on an airport or a book.
    */
   cid?: string | null;
   /**
-   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports; airports:editor edits simulators and what airports tell pilots.
+   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports; airports:editor edits simulators and what airports tell pilots; books:editor makes books, names their editors and publishes them.
    */
   roles?:
-    | ('cms:admin' | 'training:admin' | 'training:lead' | 'partners:editor' | 'routing:editor' | 'airports:editor')[]
+    | (
+        | 'cms:admin'
+        | 'training:admin'
+        | 'training:lead'
+        | 'partners:editor'
+        | 'routing:editor'
+        | 'airports:editor'
+        | 'books:editor'
+      )[]
     | null;
   updatedAt: string;
   createdAt: string;
@@ -1601,6 +1615,111 @@ export interface ArrivalProcedure {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "books".
+ */
+export interface Book {
+  id: string;
+  title: string;
+  /**
+   * Lower-case letters, digits and hyphens. Left empty on a new book, it is made from the title.
+   */
+  slug?: string | null;
+  category: 'policy' | 'handbook' | 'staff-handbook' | 'guide';
+  /**
+   * Where the library shows this book. To keep a wiki address, type it here.
+   */
+  path: string;
+  /**
+   * The library shows a staff-only book to staff alone.
+   */
+  audience: 'everyone' | 'staff';
+  summary?: string | null;
+  /**
+   * These people may edit this book's pages. A books editor publishes.
+   */
+  editors?: string[] | null;
+  /**
+   * A withdrawn book is no longer served to the library.
+   */
+  withdrawn?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "book-pages".
+ */
+export interface BookPage {
+  id: string;
+  /**
+   * It can’t change once saved.
+   */
+  book: string | Book;
+  /**
+   * The page this one sits under. Left empty, it is at the top level.
+   */
+  parent?: (string | null) | BookPage;
+  title: string;
+  /**
+   * The last part of the page’s address: lower-case letters, digits and hyphens. Left empty on a new page, it is made from the title.
+   */
+  slug?: string | null;
+  /**
+   * Shown where the page is listed. At most 300 characters.
+   */
+  summary?: string | null;
+  body?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Where the page sits among those with the same parent, lower first, then by title.
+   */
+  order: number;
+  /**
+   * Where the library shows the page, from its book, the pages above and its slug.
+   */
+  path?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "book-revisions".
+ */
+export interface BookRevision {
+  id: string;
+  book: string | Book;
+  number: number;
+  publishedAt: string;
+  publishedBy?: (string | null) | User;
+  approvedBy?: string | null;
+  note?: string | null;
+  document:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1843,6 +1962,18 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'simulators';
         value: string | Simulator;
+      } | null)
+    | ({
+        relationTo: 'books';
+        value: string | Book;
+      } | null)
+    | ({
+        relationTo: 'book-pages';
+        value: string | BookPage;
+      } | null)
+    | ({
+        relationTo: 'book-revisions';
+        value: string | BookRevision;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -2751,6 +2882,53 @@ export interface SimulatorsSelect<T extends boolean = true> {
   slug?: T;
   order?: T;
   retired?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "books_select".
+ */
+export interface BooksSelect<T extends boolean = true> {
+  title?: T;
+  slug?: T;
+  category?: T;
+  path?: T;
+  audience?: T;
+  summary?: T;
+  editors?: T;
+  withdrawn?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "book-pages_select".
+ */
+export interface BookPagesSelect<T extends boolean = true> {
+  book?: T;
+  parent?: T;
+  title?: T;
+  slug?: T;
+  summary?: T;
+  body?: T;
+  order?: T;
+  path?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "book-revisions_select".
+ */
+export interface BookRevisionsSelect<T extends boolean = true> {
+  book?: T;
+  number?: T;
+  publishedAt?: T;
+  publishedBy?: T;
+  approvedBy?: T;
+  note?: T;
+  document?: T;
   updatedAt?: T;
   createdAt?: T;
 }

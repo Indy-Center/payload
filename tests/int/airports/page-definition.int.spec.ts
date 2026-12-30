@@ -35,6 +35,7 @@ async function collection(drafts: boolean) {
       { slug: 'users', auth: true, fields: [] },
       { slug: 'media', upload: true, fields: [] },
       { slug: 'airport-pages', fields: [] },
+      { slug: 'book-pages', fields: [] },
       { slug: 'made-up-pages', fields, ...settings },
     ] as never,
   })

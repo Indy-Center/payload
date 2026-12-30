@@ -63,6 +63,8 @@ import { AirportPageList as AirportPageList_9bb306c9745871bd3c1534da5c54cc45 } f
 import { SceneryNaming as SceneryNaming_7530b75e6c8ff451a933a0f1f4e15eae } from '../../../components/admin/airports/SceneryNaming'
 import { AdarNote as AdarNote_383a763bfc1f4334e24eb7c014ce049f } from '../../../components/admin/routing/AdarNote'
 import { KeepRefusedFields as KeepRefusedFields_729de7a11e264e14017ff4a7c285ae32 } from '../../../components/admin/routing/KeepRefusedFields'
+import { BookPageTree as BookPageTree_9fc45beedc46e05dab24e95ffbdc3504 } from '../../../components/admin/books/BookPageTree'
+import { BookPublishing as BookPublishing_46f9bf1f0f22aea9deedf306c56834fc } from '../../../components/admin/books/BookPublishing'
 import { TeacherResourceRowLabel as TeacherResourceRowLabel_1e7969632505395c0c43b915ff727c07 } from '../../../components/admin/TeacherResourceRowLabel'
 import { AdaptationDataRedirect as AdaptationDataRedirect_766522d559799f909cd2f4636ff9ee6d } from '../../../components/admin/routing/AdaptationUploadView'
 import { Icon as Icon_dfe4008080d895d460898c3a6155e9ba } from '../../../components/admin/Icon'
@@ -141,6 +143,8 @@ export const importMap = {
   "/components/admin/airports/SceneryNaming#SceneryNaming": SceneryNaming_7530b75e6c8ff451a933a0f1f4e15eae,
   "/components/admin/routing/AdarNote#AdarNote": AdarNote_383a763bfc1f4334e24eb7c014ce049f,
   "/components/admin/routing/KeepRefusedFields#KeepRefusedFields": KeepRefusedFields_729de7a11e264e14017ff4a7c285ae32,
+  "/components/admin/books/BookPageTree#BookPageTree": BookPageTree_9fc45beedc46e05dab24e95ffbdc3504,
+  "/components/admin/books/BookPublishing#BookPublishing": BookPublishing_46f9bf1f0f22aea9deedf306c56834fc,
   "/components/admin/TeacherResourceRowLabel#TeacherResourceRowLabel": TeacherResourceRowLabel_1e7969632505395c0c43b915ff727c07,
   "/components/admin/routing/AdaptationUploadView#AdaptationDataRedirect": AdaptationDataRedirect_766522d559799f909cd2f4636ff9ee6d,
   "/components/admin/Icon#Icon": Icon_dfe4008080d895d460898c3a6155e9ba,

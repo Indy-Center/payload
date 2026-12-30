@@ -17,6 +17,7 @@ import {
   UnorderedListFeature,
 } from '@payloadcms/richtext-lexical'
 import { hasText } from '@/has-text'
+import { cidsOnly } from '@/named-editors'
 import { linksToPagesOrHttps, pageLinks } from '@/page-collections/body'
 import type { User } from '@/payload-types'
 import { CARRIER_PATTERN, normaliseTypes } from '@/routing/aircraft-class'
@@ -127,10 +128,7 @@ export const forPilots: CollapsibleField = {
       type: 'text',
       hasMany: true,
       access: airportsEditorFieldAccess,
-      validate: (value: unknown) =>
-        ((value ?? []) as string[]).every((cid) => /^\d+$/.test(cid))
-          ? true
-          : 'A CID is digits only.',
+      validate: cidsOnly,
       admin: {
         description:
           "These people may edit this airport's pilot information and write drafts of its pages.",

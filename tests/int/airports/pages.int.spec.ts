@@ -222,12 +222,7 @@ describe("a page's body", () => {
   it('refuses a link to a record that is no page', async () => {
     const doc = { relationTo: 'airports', value: field.id }
     const body = linked({ linkType: 'internal', newTab: false, doc })
-    // Payload's own message, naming the record.
-    expect(await invalid(create({ body }))).toEqual([
-      expect.stringContaining(
-        'This field has the following invalid selections: {"relationTo":"airports"',
-      ),
-    ])
+    expect(await invalid(create({ body }))).toEqual(["A link points to a page that doesn't exist."])
   })
 })
 

@@ -8,7 +8,8 @@
  *   one.
  * - Airport pages: people with `airports:editor` and the CMS admin do everything; an account an
  *   airport lists in `editors` reads, makes and changes that airport's pages, always as drafts: it
- *   neither publishes nor unpublishes. Nobody else reads one.
+ *   neither publishes nor unpublishes. People with `books:editor`, and those a book lists in its
+ *   `editors`, read the published ones, to link to. Nobody else reads one.
  * - Simulators: every signed-in CMS account reads them, people with `airports:editor` and the CMS
  *   admin write them, and nobody deletes one: a simulator leaves use by being retired.
  *
@@ -17,14 +18,17 @@
 import {
   APIError,
   type Access,
+  type CollectionAfterOperationHook,
   type CollectionBeforeOperationHook,
   type CollectionConfig,
   type FieldAccess,
   type PayloadRequest,
   type Where,
 } from 'payload'
+import { isBooksEditor } from '@/books/access'
 import { mayActAs } from '@/cms-admin'
 import { idOf } from '@/courseware/ids'
+import { idsNaming, recordsNaming } from '@/named-editors'
 import type { Airport, AirportPage, User } from '@/payload-types'
 import { editorsOnly, ROUTING_EDITOR } from '@/routing/access'
 
@@ -41,18 +45,7 @@ export const simulatorAccess: CollectionConfig['access'] = {
 }
 
 /** The airports that list this account's CID, as a `Where`; false when none does. */
-export async function airportsNaming(req: PayloadRequest): Promise<Where | false> {
-  const cid = person(req)?.cid
-  if (!cid) return false
-  const theirs: Where = { editors: { equals: cid } }
-  const { totalDocs } = await req.payload.count({
-    collection: 'airports',
-    where: theirs,
-    overrideAccess: true,
-    req,
-  })
-  return totalDocs > 0 ? theirs : false
-}
+export const airportsNaming = (req: PayloadRequest) => recordsNaming(req, 'airports')
 
 /**
  * Both kinds of editor on every airport; anyone else on the airports that list their CID, and
@@ -68,22 +61,6 @@ export const airportAccess: CollectionConfig['access'] = {
   delete: editorsOnly,
 }
 
-/** Ids of the airports that list this account's CID. */
-async function airportIdsNaming(req: PayloadRequest): Promise<string[]> {
-  const theirs = await airportsNaming(req)
-  if (!theirs) return []
-  const { docs } = await req.payload.find({
-    collection: 'airports',
-    where: theirs,
-    select: {},
-    depth: 0,
-    pagination: false,
-    overrideAccess: true,
-    req,
-  })
-  return docs.map(({ id }) => id)
-}
-
 const airportsEditorsOnly: Access = ({ req }) => mayActAs(person(req), AIRPORTS_EDITOR)
 
 /**
@@ -94,20 +71,120 @@ const editorsOrNamedOnPages =
   (airportPath: string): Access =>
   async ({ req }) => {
     if (mayActAs(person(req), AIRPORTS_EDITOR)) return true
-    const ids = await airportIdsNaming(req)
+    const ids = await idsNaming(req, 'airports')
     if (ids.length === 0) return false
     const theirs: Where = { [airportPath]: { in: ids } }
     return theirs
   }
 
+const PUBLISHED: Where = { _status: { equals: 'published' } }
+
+/** Whether they write books' pages, and so may read a published airport page, to link to it. */
+const writesBookPages = async (req: PayloadRequest) =>
+  isBooksEditor(req) || Boolean(await recordsNaming(req, 'books'))
+
+/** The accounts whose read of pages was last found to be for links alone; one object a request. */
+const onlyLinking = new WeakSet<object>()
+
+const readsPages: Access = async (args) => {
+  const { req } = args
+  const keeps = await editorsOrNamedOnPages('airport')(args)
+  if (keeps === true || !(await writesBookPages(req))) return keeps
+  if (typeof keeps === 'object') return { or: [keeps, PUBLISHED] }
+  onlyLinking.add(req.user!)
+  return PUBLISHED
+}
+
+/**
+ * Keeps the admin's Airport pages from those who read pages only to link to them. Payload gives
+ * this the account alone, which doesn't say whether an airport names it, and can't wait for a
+ * lookup, so it goes by what the read rule found: the admin asks that first for every screen.
+ */
+export const hiddenFromLinkers = ({ user }: { user: unknown }) => onlyLinking.has(user as object)
+
+/** On the arguments of a list `listPublishedToLinkers` reads without the drafts it was asked for. */
+const DRAFTS_ASKED = 'draftsAsked'
+
+/**
+ * A list with drafts holds each page's newest version alone, so the published rule would drop a
+ * published page that has a newer draft. For those who read pages by that rule, the list is read
+ * without drafts, so that no search, sort or count is ever made on a draft they may not read. For
+ * an airport's named editor among them, `putBackOwnDrafts` then adds their own.
+ */
+export const listPublishedToLinkers: CollectionBeforeOperationHook = async ({
+  args,
+  operation,
+  overrideAccess,
+  req,
+}) => {
+  const { id, draft } = args as { id?: string; draft?: boolean }
+  if (operation !== 'read' || overrideAccess || !draft || id) return args
+  if (mayActAs(person(req), AIRPORTS_EDITOR) || !(await writesBookPages(req))) return args
+  return { ...args, draft: false, [DRAFTS_ASKED]: true }
+}
+
+/**
+ * Puts the newest draft of each page of an airport that lists their CID in its place in such a
+ * list, by a read of that page as the person. Its place, and whether it is listed at all, stay as
+ * its stored page has them. Pages of other airports are left as they were read.
+ */
+export const putBackOwnDrafts: CollectionAfterOperationHook<'airport-pages'> = async ({
+  args,
+  operation,
+  req,
+  result,
+}) => {
+  if (operation !== 'find' || !(DRAFTS_ASKED in args)) return result
+  const airports = await idsNaming(req, 'airports')
+  if (airports.length === 0 || result.docs.length === 0) return result
+  const { docs: own } = await req.payload.find({
+    collection: 'airport-pages',
+    where: {
+      and: [{ id: { in: result.docs.map(({ id }) => id) } }, { airport: { in: airports } }],
+    },
+    select: {},
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    req,
+  })
+  const ids = new Set(own.map(({ id }) => id))
+  const { currentDepth, depth, populate, select, showHiddenFields } = args
+  const docs = await Promise.all(
+    result.docs.map(async (doc) => {
+      if (!ids.has(doc.id)) return doc
+      const newest = await req.payload.findByID({
+        collection: 'airport-pages',
+        id: doc.id,
+        draft: true,
+        currentDepth,
+        depth,
+        populate,
+        select,
+        showHiddenFields,
+        disableErrors: true,
+        user: req.user,
+        overrideAccess: false,
+        req,
+      })
+      // Deleted since the list was read.
+      if (!newest) return doc
+      // What the admin's list adds about who is editing it.
+      const { _isLocked, _userEditing } = doc as { _isLocked?: boolean; _userEditing?: unknown }
+      return { ...newest, ...('_isLocked' in doc ? { _isLocked, _userEditing } : {}) }
+    }),
+  )
+  return { ...result, docs }
+}
+
 /** A page's airport can't change (its own check), so an update needs no look at where it goes. */
 export const airportPageAccess: CollectionConfig['access'] = {
-  read: editorsOrNamedOnPages('airport'),
+  read: readsPages,
   // Payload lets every account read versions unless told otherwise.
   readVersions: editorsOrNamedOnPages('version.airport'),
   create: async ({ req, data }) => {
     if (mayActAs(person(req), AIRPORTS_EDITOR)) return true
-    const ids = await airportIdsNaming(req)
+    const ids = await idsNaming(req, 'airports')
     // With no airport yet, whether they may make any page: the admin asks, to offer "Create new". A
     // save without one is refused by the field.
     const airport = idOf((data as Partial<AirportPage> | undefined)?.airport)

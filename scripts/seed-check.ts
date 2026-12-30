@@ -18,6 +18,8 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createLocalReq, getPayload, type CollectionSlug, type Payload } from 'payload'
 import type { AtctrainerAircraft, AtctrainerFlightPlan } from '../src/atctrainer/aircraft'
+import { publishBook } from '../src/books/publishing'
+import { inTransaction } from '../src/courseware/edition-actions'
 import { publishingFaults } from '../src/courseware/publishing'
 import { resetDatabase } from '../src/dev/reset-database'
 import { CREDENTIALS } from '../src/migrations/20261026_030346_credentials'
@@ -103,9 +105,13 @@ const ACCOUNTS: SeedAccount[] = [
   },
   // No role: KXAA lists this CID among its editors.
   { email: 'named-editor@example.test', cid: '1000006', roles: [], password: PASSWORD },
+  { email: 'books@example.test', cid: '1000007', roles: ['books:editor'], password: PASSWORD },
+  // No role: the Example Field Manual lists this CID among its editors.
+  { email: 'book-editor@example.test', cid: '1000008', roles: [], password: PASSWORD },
 ]
 const AUTHOR_CID = '1000003'
 const NAMED_EDITOR_CID = '1000006'
+const BOOK_EDITOR_CID = '1000008'
 
 async function seedUsers(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
@@ -1553,6 +1559,179 @@ async function seedPilotAirport(
 }
 
 // ---------------------------------------------------------------------------------------------
+// Books and their pages
+
+const bookPageLink = (id: string, page: Made, text: string) =>
+  richTextNode('link', [words(text)], {
+    id,
+    version: 3,
+    fields: {
+      linkType: 'internal',
+      newTab: false,
+      doc: { relationTo: 'book-pages', value: page.id },
+    },
+  })
+
+/**
+ * Five books. The manual, for everyone, names an editor; its pages go three levels deep, the deepest
+ * linking to an airport's page and one at the top level linking to the deepest. Two of its pages
+ * have one slug under different parents, so moving the nested one to the top level is refused. It
+ * was published once and has changed since. The guide was published twice, and hasn't. The rules, a
+ * policy for staff only, are a second address for the manual to collide with, and have one page;
+ * they and the empty book, which has none, were never published. The last was, then withdrawn.
+ */
+async function seedBooks(
+  payload: Payload,
+  airportPages: MadeIn,
+  publisher: Made,
+): Promise<{ books: MadeIn; 'book-pages': MadeIn; 'book-revisions': MadeIn }> {
+  const books: MadeIn = {}
+  const pages: MadeIn = {}
+  const revisions: MadeIn = {}
+  const manual = await make(payload, books, 'books', 'manual', {
+    title: 'Example Field Manual',
+    category: 'handbook',
+    path: '/reference/example-field-manual',
+    audience: 'everyone',
+    summary: 'A made-up manual for a field that isn’t there.',
+    editors: [BOOK_EDITOR_CID],
+  })
+  const rules = await make(payload, books, 'books', 'rules', {
+    title: 'Made-up Quiet Hours',
+    category: 'policy',
+    path: '/rules/quiet-hours',
+    audience: 'staff',
+    summary: 'When the example field keeps quiet.',
+  })
+  const guide = await make(payload, books, 'books', 'guide', {
+    title: 'Example Headset Guide',
+    category: 'guide',
+    path: '/guides/example-headset',
+    audience: 'everyone',
+  })
+  await make(payload, books, 'books', 'empty', {
+    title: 'Made-up Visitor Desk',
+    category: 'staff-handbook',
+    path: '/staff/visitor-desk',
+    audience: 'staff',
+  })
+  const withdrawn = await make(payload, books, 'books', 'withdrawn', {
+    title: 'Old Example Manual',
+    category: 'handbook',
+    path: '/reference/old-example-manual',
+    audience: 'everyone',
+  })
+
+  const page = (key: string, data: object) => make(payload, pages, 'book-pages', key, data)
+  const top = await page('level 1', {
+    book: manual,
+    title: 'Working the example tower',
+    order: 1,
+    summary: 'What a made-up shift is like.',
+  })
+  const middle = await page('level 2', {
+    book: manual,
+    parent: top,
+    title: 'Handing over',
+    order: 1,
+  })
+  await page('level 3', {
+    book: manual,
+    parent: middle,
+    title: 'The handover list',
+    order: 1,
+    body: {
+      root: richTextNode('root', [
+        richTextNode('paragraph', [
+          words('Say who is '),
+          pageLink('5eed00000000000000000006', airportPages.published, 'coming over the lake'),
+          words('.'),
+        ]),
+      ]),
+    },
+  })
+  await page('same slug, level 2', {
+    book: manual,
+    parent: top,
+    title: 'Who to ask on shift',
+    slug: 'who-to-ask',
+    order: 2,
+  })
+  await page('same slug, level 1', {
+    book: manual,
+    title: 'Who to ask',
+    order: 2,
+    body: {
+      root: richTextNode('root', [
+        richTextNode('paragraph', [
+          words('Before asking, read '),
+          bookPageLink('5eed00000000000000000007', pages['level 3'], 'the handover list'),
+          words('.'),
+        ]),
+      ]),
+    },
+  })
+  await page('in the rules', { book: rules, title: 'When it is quiet', order: 1 })
+  const inGuide = await page('in the guide', { book: guide, title: 'Plugging it in', order: 1 })
+  await page('in the withdrawn', { book: withdrawn, title: 'How it was done', order: 1 })
+
+  /** Publishes a book as the form does, as the books editor. */
+  const publish = async (key: string, sent: { approvedBy?: string; note?: string }) => {
+    const user = await payload.findByID({ collection: 'users', id: publisher.id, depth: 0 })
+    const req = await createLocalReq({ user: { ...user, collection: 'users' } }, payload)
+    const { number } = await inTransaction(req, () => publishBook(req, books[key].id, sent))
+    const { docs } = await payload.find({
+      collection: 'book-revisions',
+      where: { book: { equals: books[key].id }, number: { equals: number } },
+      select: {},
+      depth: 0,
+      overrideAccess: true,
+    })
+    revisions[`${key} ${number}`] = made('book-revisions', docs[0].id)
+  }
+  const change = (collection: 'books' | 'book-pages', id: string, data: object) =>
+    payload.update({ collection, id, data, depth: 0, overrideAccess: true })
+
+  await publish('manual', { approvedBy: 'The made-up tower chief', note: 'The first edition.' })
+  await change('book-pages', middle, { summary: 'Added after the manual was published.' })
+  await publish('guide', { approvedBy: 'The example equipment desk' })
+  await change('book-pages', inGuide, { summary: 'Which end goes where.' })
+  await publish('guide', {
+    note: 'Says which end goes where.\nThe rest reads as it did: this note is only long enough to run over several lines of the list, at any width.',
+  })
+  await publish('withdrawn', { note: 'The only edition.' })
+  await change('books', withdrawn, { withdrawn: true })
+  return { books, 'book-pages': pages, 'book-revisions': revisions }
+}
+
+/** Ends KXAA's history with a link to a book's page, which its named editor can't read. */
+async function linkHistoryToBook(payload: Payload, airport: Made, page: Made): Promise<void> {
+  const { history } = await payload.findByID({
+    collection: 'airports',
+    id: airport.id,
+    depth: 0,
+    overrideAccess: true,
+  })
+  const more = richTextNode('paragraph', [
+    words('How its tower is worked is in '),
+    bookPageLink('5eed00000000000000000008', page, 'the example manual'),
+    words('.'),
+  ])
+  await payload.update({
+    collection: 'airports',
+    id: airport.id,
+    data: {
+      history: {
+        ...history!,
+        root: { ...history!.root, children: [...history!.root.children, more] },
+      },
+    },
+    depth: 0,
+    overrideAccess: true,
+  })
+}
+
+// ---------------------------------------------------------------------------------------------
 
 /**
  * Seeds the database `payload` is connected to. Refuses one that has rows unless `reset`, which
@@ -1620,6 +1799,8 @@ export async function seedCheck(
     records.simulators,
     records['airport-pages'],
   )
+  Object.assign(records, await seedBooks(payload, records['airport-pages'], records.users.books))
+  await linkHistoryToBook(payload, records.airports.KXAA, records['book-pages']['level 1'])
   return { records, accounts: ACCOUNTS }
 }
 

@@ -5,7 +5,13 @@ import type {
   RelationshipFieldSingleValidation,
 } from 'payload'
 import { relationship } from 'payload/shared'
-import { airportPageAccess, namedEditorsSaveDrafts } from '@/airports/access'
+import {
+  airportPageAccess,
+  hiddenFromLinkers,
+  listPublishedToLinkers,
+  namedEditorsSaveDrafts,
+  putBackOwnDrafts,
+} from '@/airports/access'
 import { airportPagePath } from '@/airports/pages'
 import { idOf } from '@/courseware/ids'
 import { hasText } from '@/has-text'
@@ -70,11 +76,17 @@ export const AirportPages: CollectionConfig = {
     ...page.settings.admin,
     defaultColumns: ['title', 'airport', '_status', 'updatedAt'],
     group: 'Airports',
+    hidden: hiddenFromLinkers,
   },
   access: airportPageAccess,
   hooks: {
     ...page.settings.hooks,
-    beforeOperation: [namedEditorsSaveDrafts, ...(page.settings.hooks?.beforeOperation ?? [])],
+    beforeOperation: [
+      namedEditorsSaveDrafts,
+      listPublishedToLinkers,
+      ...(page.settings.hooks?.beforeOperation ?? []),
+    ],
+    afterOperation: [putBackOwnDrafts, ...(page.settings.hooks?.afterOperation ?? [])],
   },
   fields: [
     {

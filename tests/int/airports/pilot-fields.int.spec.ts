@@ -151,11 +151,8 @@ describe('the history', () => {
 
   it('refuses a link to a record that is no page', async () => {
     const { id } = await create()
-    // Payload's own message, naming the record.
     expect(await invalid(update(id, { history: linkedTo('airports', id) }))).toEqual([
-      expect.stringContaining(
-        'This field has the following invalid selections: {"relationTo":"airports"',
-      ),
+      "A link points to a page that doesn't exist.",
     ])
   })
 })
