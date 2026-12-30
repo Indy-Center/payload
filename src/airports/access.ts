@@ -186,7 +186,7 @@ export const airportPageAccess: CollectionConfig['access'] = {
     if (mayActAs(person(req), AIRPORTS_EDITOR)) return true
     const ids = await idsNaming(req, 'airports')
     // With no airport yet, whether they may make any page: the admin asks, to offer "Create new". A
-    // save without one is refused by the field.
+    // save without one is refused by the field, and a duplicate has one by `duplicateSaysAirport`.
     const airport = idOf((data as Partial<AirportPage> | undefined)?.airport)
     return airport ? ids.includes(airport) : ids.length > 0
   },
@@ -197,6 +197,36 @@ export const airportPageAccess: CollectionConfig['access'] = {
       ? airportsEditorsOnly(args)
       : editorsOrNamedOnPages('airport')(args),
   delete: airportsEditorsOnly,
+}
+
+/**
+ * Payload asks the create rule about what was sent alone, and fills in the rest from the page being
+ * duplicated afterwards. This puts that page's airport in what was sent, for the rule to judge.
+ * Being able to read a page is no right to add one to its airport.
+ */
+export const duplicateSaysAirport: CollectionBeforeOperationHook = async ({
+  args,
+  operation,
+  overrideAccess,
+  req,
+}) => {
+  const { data, duplicateFromID } = args as {
+    data?: Partial<AirportPage>
+    duplicateFromID?: string
+  }
+  if (operation !== 'create' || overrideAccess || !duplicateFromID || data?.airport !== undefined)
+    return args
+  const source = await req.payload.findByID({
+    collection: 'airport-pages',
+    id: duplicateFromID,
+    depth: 0,
+    select: { airport: true },
+    disableErrors: true,
+    overrideAccess: true,
+    req,
+  })
+  // One that doesn't exist is refused by Payload before it asks the rule.
+  return source ? { ...args, data: { ...data, airport: idOf(source.airport) } } : args
 }
 
 /** The arguments of a save, of one page by `id` or of those that match `where`. */
@@ -233,11 +263,20 @@ export const namedEditorsSaveDrafts: CollectionBeforeOperationHook = async ({
   return { ...args, draft: true, unpublishAllLocales: false }
 }
 
-/** Whether readers have any of the pages a save is to, among those the person may read. */
+/**
+ * Whether readers have any of the pages a save is to, among those of the airports that list the
+ * person: the save reaches no others, though they may read them to link to.
+ */
 async function anyPublished(req: PayloadRequest, { id, where }: Pick<PageSave, 'id' | 'where'>) {
   const { totalDocs } = await req.payload.count({
     collection: 'airport-pages',
-    where: { and: [{ _status: { equals: 'published' } }, id ? { id: { equals: id } } : where!] },
+    where: {
+      and: [
+        PUBLISHED,
+        { airport: { in: await idsNaming(req, 'airports') } },
+        id ? { id: { equals: id } } : where!,
+      ],
+    },
     user: req.user,
     overrideAccess: false,
     req,
