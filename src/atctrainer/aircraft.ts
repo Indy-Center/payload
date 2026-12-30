@@ -58,6 +58,44 @@ export type AtctrainerAircraft = {
   removed: boolean
 }
 
+/** An aircraft as another system is served it. A contract with its readers. */
+export type ServedAircraft = {
+  /** vNAS's id for the aircraft. */
+  id: string
+  callsign: string
+  aircraftType: string
+  difficulty: AtctrainerDifficulty
+  removed: boolean
+  /** vNAS's `startingConditions`, as given. */
+  start: unknown
+  presetCommands: { command: string; timeOffset: number }[]
+  flightPlan: AtctrainerFlightPlan | null
+}
+
+/** Field by field, so nothing else vNAS gives, or the CMS comes to store, is passed on. */
+export const servedAircraft = (aircraft: AtctrainerAircraft): ServedAircraft => ({
+  id: aircraft.vnasId,
+  callsign: aircraft.callsign,
+  aircraftType: aircraft.aircraftType,
+  difficulty: aircraft.difficulty,
+  removed: aircraft.removed,
+  start: aircraft.start,
+  presetCommands: aircraft.presetCommands.map(({ command, timeOffset }) => ({
+    command,
+    timeOffset,
+  })),
+  flightPlan: aircraft.flightPlan && {
+    rules: aircraft.flightPlan.rules,
+    departure: aircraft.flightPlan.departure,
+    destination: aircraft.flightPlan.destination,
+    cruiseAltitude: aircraft.flightPlan.cruiseAltitude,
+    cruiseSpeed: aircraft.flightPlan.cruiseSpeed,
+    route: aircraft.flightPlan.route,
+    remarks: aircraft.flightPlan.remarks,
+    aircraftType: aircraft.flightPlan.aircraftType,
+  },
+})
+
 /** A stored scenario's aircraft: those vNAS has, in its order, then the removed ones. */
 export const aircraftOf = (scenario: Pick<AtctrainerScenario, 'aircraft'>): AtctrainerAircraft[] =>
   (scenario.aircraft ?? []).map((row) => ({
