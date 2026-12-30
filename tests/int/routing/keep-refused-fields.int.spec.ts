@@ -12,7 +12,7 @@ import { KeepRefusedFields } from '@/components/admin/routing/KeepRefusedFields'
 import { AdminShell } from '../courseware/modals'
 
 /**
- * Payload's own form with two fields, whose save and form-state requests the test answers when it
+ * Payload's own form with three fields, whose save and form-state requests the test answers when it
  * likes: the order the answers come in is what loses a refusal's messages.
  */
 
@@ -49,6 +49,9 @@ let root: Root | null = null
 beforeEach(() => {
   saves = []
   stateRequests = []
+  // Payload's fields throttle their checks with a delay that goes negative, which Node warns about.
+  const later = globalThis.setTimeout
+  vi.stubGlobal('setTimeout', (run: () => void, ms?: number) => later(run, Math.max(0, ms ?? 0)))
   // Anything but the save is Payload's admin asking for the account and its preferences.
   vi.stubGlobal(
     'fetch',
@@ -87,6 +90,7 @@ function show() {
   const initialState: FormState = {
     route: { value: '', initialValue: '', valid: true },
     departure: { value: '', initialValue: '', valid: true },
+    comment: { value: '', initialValue: '', valid: true },
   }
   act(() =>
     root!.render(
@@ -112,6 +116,7 @@ function show() {
             React.createElement(KeepRefusedFields),
             React.createElement(Field, { path: 'route' }),
             React.createElement(Field, { path: 'departure' }),
+            React.createElement(Field, { path: 'comment' }),
             React.createElement(Save),
           ),
         ),
@@ -155,7 +160,13 @@ async function answerState(state: FormState) {
 }
 
 /** What a form-state request sent without validating answers: no field has a word against it. */
-const UNCHECKED: FormState = { route: {}, departure: {} }
+const UNCHECKED: FormState = { route: {}, departure: {}, comment: {} }
+/** What one that validates answers while neither refused field has been corrected. */
+const STILL_BAD: FormState = {
+  route: { valid: false, errorMessage: BAD_ROUTE },
+  departure: { valid: false, errorMessage: NO_DEPARTURE },
+  comment: {},
+}
 
 const under = (path: string) => document.querySelector(`#${path} p`)?.textContent
 
@@ -193,6 +204,76 @@ describe("a refused save's messages", () => {
 
     expect(under('route')).toBe('')
     expect(under('departure')).toBe(NO_DEPARTURE)
+  })
+
+  it('stay when another field is edited just before the unchecked state arrives', async () => {
+    await refusedAtOnce({ route: BAD_ROUTE, departure: NO_DEPARTURE })
+
+    await enter('comment', 'A note')
+    await answerState(UNCHECKED)
+    expect(under('route')).toBe(BAD_ROUTE)
+    expect(under('departure')).toBe(NO_DEPARTURE)
+
+    // Payload takes the edit as answered by that state, so it asks again only for the messages.
+    await settle(ASKED)
+    expect(stateRequests.map(({ submitted }) => submitted)).toEqual([true])
+    await answerState(STILL_BAD)
+    expect(under('route')).toBe(BAD_ROUTE)
+    expect(under('departure')).toBe(NO_DEPARTURE)
+  })
+
+  it('stay when the unchecked state arrives after the edit has been asked about', async () => {
+    await refusedAtOnce({ route: BAD_ROUTE, departure: NO_DEPARTURE })
+
+    await enter('comment', 'A note')
+    await settle(ASKED)
+    await answerState(UNCHECKED)
+    expect(under('route')).toBe(BAD_ROUTE)
+    expect(under('departure')).toBe(NO_DEPARTURE)
+
+    expect(stateRequests.map(({ submitted }) => submitted)).toEqual([true])
+    await answerState(STILL_BAD)
+    expect(under('route')).toBe(BAD_ROUTE)
+    expect(under('departure')).toBe(NO_DEPARTURE)
+  })
+
+  it('stay when two unchecked states arrive after the edit', async () => {
+    show()
+    await settle(50)
+    await enter('route', 'AB')
+    await settle(ASKED)
+    // Waits its turn behind the first.
+    await enter('route', 'AB CD')
+    await settle(ASKED)
+    await pressSave()
+    await refuse({ route: BAD_ROUTE })
+
+    await enter('comment', 'A note')
+    await answerState(UNCHECKED)
+    await settle(ASKED)
+    expect(stateRequests.map(({ submitted }) => submitted)).toEqual([false])
+    await answerState(UNCHECKED)
+    expect(under('route')).toBe(BAD_ROUTE)
+
+    expect(stateRequests.map(({ submitted }) => submitted)).toEqual([true])
+    await answerState(STILL_BAD)
+    expect(under('route')).toBe(BAD_ROUTE)
+  })
+
+  it('go from a field that an edit to another one has made valid', async () => {
+    await refusedAtOnce({ route: BAD_ROUTE, departure: NO_DEPARTURE })
+    await answerState(UNCHECKED)
+
+    await enter('comment', 'Makes the departure valid')
+    const checked: FormState = { ...UNCHECKED, route: STILL_BAD.route }
+    let answers = 0
+    for (await settle(ASKED); stateRequests.length; await settle(ASKED)) {
+      expect(++answers).toBeLessThan(5)
+      await answerState(checked)
+    }
+
+    expect(under('route')).toBe(BAD_ROUTE)
+    expect(under('departure')).toBe('')
   })
 
   it('go from a field corrected before a second refusal, and stay on the one refused again', async () => {
