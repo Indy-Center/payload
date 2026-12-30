@@ -99,6 +99,44 @@ describe('after a sync, a course’s scenarios', () => {
     })
   })
 
+  it('keep an event’s flight plan details once vNAS has its aircraft’s flight plan, and still save', async () => {
+    const flightPlan = {
+      rules: 'vfr' as const,
+      destination: 'westbound',
+      altitude: 4500,
+      route: null,
+      remarks: 'Asks for flight following.',
+    }
+    const { id } = await picking('made-up-ground', [
+      { aircraft: 'made-up-ground-2', description: 'Asks to depart.', flightPlan } as never,
+    ])
+    const changed = stubScenarios()
+    changed[0].aircraft![1].difficulty = 'Hard'
+    changed[0].aircraft![1].flightplan = changed[0].aircraft![0].flightplan
+    vnasServes(changed)
+
+    await sync()
+
+    const after = await read(id)
+    expect(after.events).toMatchObject([{ difficulty: 'hard', flightPlan }])
+    const save = (events: Scenario['events']) =>
+      payload.update({ collection: 'scenarios', id, depth: 0, data: { events } })
+    expect((await save(after.events)).events).toEqual(after.events)
+    const [event] = after.events!
+    await expect(
+      save([{ ...event, flightPlan: { ...flightPlan, altitude: 5500 } }]),
+    ).rejects.toMatchObject({
+      data: {
+        errors: [
+          {
+            path: 'events.0.flightPlan.rules',
+            message: "ATCTrainer already has this aircraft's flight plan.",
+          },
+        ],
+      },
+    })
+  })
+
   it('are not written when in step already, another’s change included', async () => {
     const one = await picking('made-up-ground', EVENTS)
     const other = await picking('made-up-approach')

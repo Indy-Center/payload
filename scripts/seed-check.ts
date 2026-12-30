@@ -372,9 +372,15 @@ async function seedCourses({
         description: 'Asks for taxi to runway 5L.',
       },
       {
-        // N902XX of the pick, which gives it its callsign, type and difficulty.
+        // N902XX of the pick, which gives it its callsign, type and difficulty, and no flight plan.
         aircraft: 'example-aircraft-10',
         description: 'Asks to taxi for a flight to the north.',
+        flightPlan: {
+          rules: 'vfr',
+          destination: 'northbound',
+          altitude: 5500,
+          remarks: 'Asks for flight following once airborne.',
+        },
       },
       {
         difficulty: 'medium',

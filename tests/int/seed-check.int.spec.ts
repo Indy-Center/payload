@@ -176,6 +176,13 @@ describe('the browser-check seed', () => {
       [null, 'EXA202', 'A321', 'medium'],
       [null, null, null, 'hard'],
     ])
+    // So that one has details of its own.
+    expect(push?.events?.map(({ flightPlan }) => flightPlan?.rules)).toEqual([
+      null,
+      'vfr',
+      null,
+      null,
+    ])
 
     // A scenario names a position vNAS has since dropped.
     const release = await payload.findByID({

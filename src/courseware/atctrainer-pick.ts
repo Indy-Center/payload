@@ -3,14 +3,17 @@ import {
   validations,
   type CollectionBeforeChangeHook,
   type FilterOptions,
+  type NumberFieldSingleValidation,
   type PayloadRequest,
   type RelationshipFieldSingleValidation,
+  type SelectFieldSingleValidation,
   type TextFieldSingleValidation,
 } from 'payload'
 import { aircraftOf } from '@/atctrainer/aircraft'
 import type { AtctrainerScenario, Scenario } from '@/payload-types'
 import { isUnchangedSince } from '@/stale-save'
 import { takenFromAircraft } from './event-aircraft'
+import { heldDetails } from './flight-plan-details'
 import { idOf } from './ids'
 import { pickedPosition } from './position-picker'
 
@@ -173,6 +176,57 @@ export const requiredPick: RelationshipFieldSingleValidation = async (value, opt
   const pick = await findPick(options.req, value as string)
   return !pick || pick.studentPosition ? true : PICK_WITHOUT_POSITION
 }
+
+export const DETAILS_NOT_TIED = 'Tie the event to an aircraft to give it flight plan details.'
+export const DETAILS_HAS_PLAN = "ATCTrainer already has this aircraft's flight plan."
+export const DETAILS_WITHOUT_RULES = 'Choose VFR or IFR for these details.'
+export const NOT_AN_ALTITUDE = 'Give the altitude in feet, such as 3500.'
+
+/** Whether the stored scenario's own event holds these details already, on the same aircraft. */
+async function alreadyHeld(
+  req: PayloadRequest,
+  scenario: number | string | undefined,
+  event: NonNullable<Events>[number],
+): Promise<boolean> {
+  if (!scenario || !event.id) return false
+  const stored = await req.payload.findByID({
+    collection: 'scenarios',
+    id: String(scenario),
+    depth: 0,
+    select: { events: true },
+    disableErrors: true,
+    overrideAccess: true,
+    req,
+  })
+  const held = stored?.events?.find(({ id }) => id === event.id)
+  return (
+    held?.aircraft === event.aircraft &&
+    isDeepStrictEqual(heldDetails(held?.flightPlan), heldDetails(event.flightPlan))
+  )
+}
+
+/**
+ * On an event's `flightPlan.rules`, for the whole group: details go only on an event tied to an
+ * aircraft vNAS gives no flight plan, and need their rules. Those held from before vNAS had one may
+ * stay or be cleared, not changed; on an aircraft the pick lacks, nothing says vNAS has one.
+ */
+export const detailsAllowed: SelectFieldSingleValidation = async (value, options) => {
+  const valid = await validations.select(value, options)
+  // Payload doesn't say which event it is while the form is being filled in; the save does.
+  if (valid !== true || options.event === 'onChange') return valid
+  const { atctrainerScenario, events } = options.data as Partial<Scenario>
+  const event = events?.[Number(options.path[1])]
+  if (!event || !heldDetails(event.flightPlan)) return true
+  if (!event.aircraft) return DETAILS_NOT_TIED
+  const pick = await findPick(options.req, atctrainerScenario)
+  const tiedTo = pick && aircraftOf(pick).find(({ vnasId }) => vnasId === event.aircraft)
+  if (tiedTo?.flightPlan && !(await alreadyHeld(options.req, options.id, event)))
+    return DETAILS_HAS_PLAN
+  return value ? true : DETAILS_WITHOUT_RULES
+}
+
+export const altitudeInFeet: NumberFieldSingleValidation = (value) =>
+  value == null || (Number.isInteger(value) && value >= 0 && value <= 60000) || NOT_AN_ALTITUDE
 
 /**
  * Whether the scenario keeps its own name and student position, so they are checked. Otherwise the

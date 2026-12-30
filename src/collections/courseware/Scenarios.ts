@@ -1,6 +1,8 @@
 import type { CollectionConfig } from 'payload'
 import { scenarioAccess, staffOnlyField } from '@/courseware/access'
 import {
+  altitudeInFeet,
+  detailsAllowed,
   nameFromPick,
   pickableScenarios,
   requiredPick,
@@ -153,6 +155,52 @@ export const Scenarios: CollectionConfig = {
             description:
               "What happens: an aircraft's request, or a coordination such as a TMU ground stop.",
           },
+        },
+        {
+          // For the teacher to say on the radio, where vNAS gives the event's aircraft no flight
+          // plan. `rules` carries what refuses the group; its component decides when it shows, since
+          // a `condition` can't read the pick's aircraft and would skip these checks.
+          name: 'flightPlan',
+          label: 'Flight plan details',
+          type: 'group',
+          admin: {
+            components: { Field: '/components/admin/courses/EventFlightPlan#EventFlightPlan' },
+          },
+          fields: [
+            {
+              name: 'rules',
+              type: 'select',
+              options: [
+                { label: 'VFR', value: 'vfr' },
+                { label: 'IFR, requested in the air', value: 'ifr' },
+              ],
+              validate: detailsAllowed,
+            },
+            {
+              name: 'destination',
+              label: 'Destination or direction of flight',
+              type: 'text',
+              admin: { description: 'Such as KLAF, or northbound.' },
+            },
+            {
+              name: 'altitude',
+              label: 'Requested altitude (feet)',
+              type: 'number',
+              validate: altitudeInFeet,
+            },
+            {
+              name: 'route',
+              type: 'text',
+              admin: { description: 'For an IFR request.' },
+            },
+            {
+              name: 'remarks',
+              type: 'textarea',
+              admin: {
+                description: 'What the pilot asks for, such as flight following or closed traffic.',
+              },
+            },
+          ],
         },
       ],
     },

@@ -725,6 +725,22 @@ export interface Scenario {
          * What happens: an aircraft's request, or a coordination such as a TMU ground stop.
          */
         description: string;
+        flightPlan?: {
+          rules?: ('vfr' | 'ifr') | null;
+          /**
+           * Such as KLAF, or northbound.
+           */
+          destination?: string | null;
+          altitude?: number | null;
+          /**
+           * For an IFR request.
+           */
+          route?: string | null;
+          /**
+           * What the pilot asks for, such as flight following or closed traffic.
+           */
+          remarks?: string | null;
+        };
         id?: string | null;
       }[]
     | null;
@@ -2039,6 +2055,15 @@ export interface ScenariosSelect<T extends boolean = true> {
         callsign?: T;
         aircraftType?: T;
         description?: T;
+        flightPlan?:
+          | T
+          | {
+              rules?: T;
+              destination?: T;
+              altitude?: T;
+              route?: T;
+              remarks?: T;
+            };
         id?: T;
       };
   retired?: T;

@@ -1,10 +1,13 @@
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { ValidationError, type Payload, type PayloadRequest } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { aircraftOf } from '@/atctrainer/aircraft'
 import { aircraftOptions } from '@/courseware/event-aircraft'
+import { detailsShown } from '@/courseware/flight-plan-details'
 import * as scenarioMigration from '@/migrations/20261026_021707_scenario_positions_and_difficulty'
 import * as pickMigration from '@/migrations/20261230_034427_scenarios_pick_atctrainer'
 import * as eventAircraftMigration from '@/migrations/20261230_041557_scenario_event_aircraft'
+import * as eventFlightPlanMigration from '@/migrations/20261230_043858_scenario_event_flight_plan'
 import type { Position, Scenario, User } from '@/payload-types'
 import { atctrainerScenario, callEndpoint, position, resetDatabase, testPayload } from './helpers'
 
@@ -478,6 +481,222 @@ describe('a scenario saved by its course’s author', () => {
     })
   })
 
+  describe('with flight plan details on an event', () => {
+    const VNAS_HAS_IT = "ATCTrainer already has this aircraft's flight plan."
+    const NOT_TIED = 'Tie the event to an aircraft to give it flight plan details.'
+    const NO_RULES = 'Choose VFR or IFR for these details.'
+    const NOT_AN_ALTITUDE = 'Give the altitude in feet, such as 3500.'
+
+    const plan = {
+      rules: 'IFR',
+      departure: 'KCMH',
+      destination: 'KSDF',
+      cruiseAltitude: 24000,
+      cruiseSpeed: 400,
+      route: 'MADEE UPPPP',
+      remarks: 'INVENTED',
+      aircraftType: 'E170/L',
+    }
+    const plane = (vnasId: string, flightPlan: typeof plan | null) => ({
+      vnasId,
+      callsign: 'QQQ101',
+      aircraftType: 'E170',
+      difficulty: 'easy' as const,
+      flightPlan,
+    })
+    const vfr = {
+      rules: 'vfr' as const,
+      destination: 'westbound',
+      altitude: 4500,
+      route: null,
+      remarks: 'Asks for flight following.',
+    }
+    const ifr = {
+      rules: 'ifr' as const,
+      destination: 'KCVG',
+      altitude: 9000,
+      route: 'MADEE UPPPP',
+      remarks: null,
+    }
+    const empty = { rules: null, destination: null, altitude: null, route: null, remarks: null }
+
+    type Details = NonNullable<NonNullable<Scenario['events']>[number]['flightPlan']>
+    const event = (aircraft: string | null, flightPlan?: Details) => ({
+      aircraft,
+      difficulty: 'easy' as const,
+      description: 'Calls for the first time.',
+      flightPlan,
+    })
+
+    /** A pick with two aircraft, `without` and `with` a flight plan from vNAS. */
+    let pick: string
+    beforeEach(async () => {
+      const made = await atctrainerScenario(payload, {
+        name: 'Made-up push',
+        studentPosition: tower.id,
+        aircraft: [plane('without', null), plane('with', plan)],
+      })
+      pick = made.id
+    })
+
+    const saveWith = (...events: ReturnType<typeof event>[]) =>
+      save({ atctrainerScenario: pick, events })
+
+    /** vNAS gives `without` a flight plan. */
+    const vnasGivesOne = () =>
+      payload.update({
+        collection: 'atctrainer-scenarios',
+        id: pick,
+        data: { aircraft: [plane('without', plan), plane('with', plan)] },
+      })
+
+    it('keeps them where vNAS gives the aircraft no flight plan, each event its own', async () => {
+      const saved = await saveWith(event('without', vfr), event('without', ifr), event('without'))
+
+      const read = await payload.findByID({ collection: 'scenarios', id: saved.id, depth: 0 })
+      expect(read.events!.map(({ flightPlan }) => flightPlan)).toEqual([vfr, ifr, empty])
+    })
+
+    it('refuses them on an event made by hand', async () => {
+      const refused = [{ path: 'events.1.flightPlan.rules', message: NOT_TIED }]
+
+      expect(await refusal(saveWith(event(null), event(null, vfr)))).toEqual(refused)
+      expect(await refusal(saveWith(event(null), event(null, { remarks: 'Pop-up.' })))).toEqual(
+        refused,
+      )
+      // One that had them, untied.
+      const saved = await saveWith(event(null), event('without', vfr))
+      const [first, second] = saved.events!
+      expect(
+        await refusal(change(saved.id, { events: [first, { ...second, aircraft: null }] })),
+      ).toEqual(refused)
+    })
+
+    it('refuses them on an event whose aircraft has a flight plan', async () => {
+      const refused = [{ path: 'events.0.flightPlan.rules', message: VNAS_HAS_IT }]
+
+      expect(await refusal(saveWith(event('with', ifr)))).toEqual(refused)
+      expect(await refusal(saveWith(event('with', { altitude: 0 })))).toEqual(refused)
+      // The same details, moved with the event from an aircraft that has none.
+      const saved = await saveWith(event('without', vfr))
+      expect(
+        await refusal(change(saved.id, { events: [{ ...saved.events![0], aircraft: 'with' }] })),
+      ).toEqual(refused)
+    })
+
+    it('refuses details without VFR or IFR, whichever is given', async () => {
+      for (const details of [
+        { destination: 'KCVG' },
+        { altitude: 0 },
+        { route: 'MADEE' },
+        { remarks: 'Closed traffic.' },
+      ])
+        expect(await refusal(saveWith(event('without', details)))).toEqual([
+          { path: 'events.0.flightPlan.rules', message: NO_RULES },
+        ])
+    })
+
+    it('takes blank details as none, on any event', async () => {
+      const blank = { destination: '', altitude: null, route: ' ', remarks: '' }
+      const saved = await saveWith(
+        event(null, blank),
+        event('with', blank),
+        event('without', blank),
+      )
+      expect(saved.events).toHaveLength(3)
+    })
+
+    it('refuses an altitude that isn’t a whole number of feet from 0 to 60,000', async () => {
+      for (const altitude of [3500.5, 70000, 60001, -1])
+        expect(await refusal(saveWith(event('without', { ...vfr, altitude })))).toEqual([
+          { path: 'events.0.flightPlan.altitude', message: NOT_AN_ALTITUDE },
+        ])
+      const saved = await saveWith(
+        event('without', { ...vfr, altitude: 0 }),
+        event('without', { ...vfr, altitude: 60000 }),
+      )
+      expect(saved.events!.map(({ flightPlan }) => flightPlan?.altitude)).toEqual([0, 60000])
+    })
+
+    it('refuses rules other than VFR or IFR', async () => {
+      expect(await refusal(saveWith(event('without', { ...vfr, rules: 'svfr' as never })))).toEqual(
+        [{ path: 'events.0.flightPlan.rules', message: 'This field has an invalid selection.' }],
+      )
+    })
+
+    it('keeps them on an aircraft the pick lacks', async () => {
+      const saved = await saveWith(event('nowhere', vfr))
+      expect(saved.events![0].flightPlan).toEqual(vfr)
+      const [held] = saved.events!
+      const changed = await change(saved.id, { events: [{ ...held, flightPlan: ifr }] })
+      expect(changed.events![0].flightPlan).toEqual(ifr)
+    })
+
+    it('still saves them unchanged once vNAS has a flight plan, and refuses to change them', async () => {
+      const saved = await saveWith(event('without', vfr))
+      const [held] = saved.events!
+      await vnasGivesOne()
+
+      const reworded = await change(saved.id, {
+        events: [{ ...held, description: 'Reworded.' }],
+      })
+      expect(reworded.events![0]).toMatchObject({ description: 'Reworded.', flightPlan: vfr })
+      // An empty text, as a form may send one never typed in, is no change.
+      await change(saved.id, { events: [{ ...held, flightPlan: { ...vfr, route: '' } }] })
+
+      for (const flightPlan of [ifr, { ...vfr, altitude: 5500 }, { ...vfr, remarks: null }])
+        expect(await refusal(change(saved.id, { events: [{ ...held, flightPlan }] }))).toEqual([
+          { path: 'events.0.flightPlan.rules', message: VNAS_HAS_IT },
+        ])
+      // Nor may another event take them.
+      expect(await refusal(change(saved.id, { events: [held, event('without', vfr)] }))).toEqual([
+        { path: 'events.1.flightPlan.rules', message: VNAS_HAS_IT },
+      ])
+    })
+
+    it('may be cleared, once vNAS has a flight plan too, but not given again', async () => {
+      const saved = await saveWith(event('without', vfr))
+      await vnasGivesOne()
+
+      const cleared = await change(saved.id, {
+        events: [{ ...saved.events![0], flightPlan: empty }],
+      })
+      expect(cleared.events![0].flightPlan).toEqual(empty)
+      expect(await refusal(change(saved.id, { events: saved.events }))).toEqual([
+        { path: 'events.0.flightPlan.rules', message: VNAS_HAS_IT },
+      ])
+    })
+
+    it('are copied with their scenario, unless vNAS has since given a flight plan', async () => {
+      const saved = await saveWith(event('without', vfr))
+      const duplicate = () => payload.duplicate({ collection: 'scenarios', id: saved.id, depth: 0 })
+
+      expect((await duplicate()).events![0].flightPlan).toEqual(vfr)
+      await vnasGivesOne()
+      expect(await refusal(duplicate())).toEqual([
+        { path: 'events.0.flightPlan.rules', message: VNAS_HAS_IT },
+      ])
+    })
+
+    it('shows them where they can be given, or are held', () => {
+      const aircraft = aircraftOf({
+        aircraft: [plane('without', null), plane('with', plan)],
+      } as never)
+
+      expect(detailsShown('without', false, aircraft)).toBe('shown')
+      expect(detailsShown('without', true, aircraft)).toBe('shown')
+      expect(detailsShown('with', false, aircraft)).toBe('hidden')
+      expect(detailsShown('with', true, aircraft)).toBe('unused')
+      expect(detailsShown(null, false, aircraft)).toBe('hidden')
+      expect(detailsShown(null, true, aircraft)).toBe('shown')
+      expect(detailsShown('nowhere', false, aircraft)).toBe('hidden')
+      expect(detailsShown('nowhere', true, aircraft)).toBe('shown')
+      // The pick isn't read yet.
+      expect(detailsShown('without', false, null)).toBe('hidden')
+      expect(detailsShown('without', true, null)).toBe('shown')
+    })
+  })
+
   it('refuses an event with no description, naming its path', async () => {
     const refused = await refusal(
       save({
@@ -521,6 +740,7 @@ describe('the migration to scenario events', () => {
     const { up, down } = await migration()
 
     // Back to the old shape, then fill it as the old schema allowed.
+    await eventFlightPlanMigration.down(args)
     await down(args)
     try {
       for (const [name, difficulty] of [
@@ -537,8 +757,9 @@ describe('the migration to scenario events', () => {
       }
     } finally {
       await up(args)
-      // It makes the events' table as it was then; this brings the table to its present shape.
+      // It makes the events' table as it was then; these bring the table to its present shape.
       await eventAircraftMigration.up(args)
+      await eventFlightPlanMigration.up(args)
     }
 
     const { rows } = await pool.query(`select "name", "airport" from "scenarios" order by "name"`)
@@ -626,6 +847,34 @@ describe('the migration to events tied to an aircraft', () => {
     const read = await payload.findByID({ collection: 'scenarios', id: made.id, depth: 0 })
     expect(read).toEqual(made)
     expect(read.events!.map(({ aircraft }) => aircraft)).toEqual([null, null])
+  })
+})
+
+describe('the migration to flight plan details on events', () => {
+  it('leaves existing events as they were, with none', async () => {
+    const { drizzle } = payload.db as unknown as PostgresAdapter
+    const { course: owner } = await course('X-TWR')
+    const made = await payload.create({
+      collection: 'scenarios',
+      depth: 0,
+      data: {
+        course: owner.id,
+        ...(await setup()),
+        events: [
+          { difficulty: 'hard', aircraft: 'nowhere', callsign: 'QQQ101', description: 'Calls.' },
+          { difficulty: 'easy', description: 'Calls again.' },
+        ],
+      },
+    })
+    const args = { db: drizzle, payload, req: {} as PayloadRequest }
+
+    await eventFlightPlanMigration.down(args)
+    await eventFlightPlanMigration.up(args)
+
+    const none = { rules: null, destination: null, altitude: null, route: null, remarks: null }
+    const read = await payload.findByID({ collection: 'scenarios', id: made.id, depth: 0 })
+    expect(read).toEqual(made)
+    expect(read.events!.map(({ flightPlan }) => flightPlan)).toEqual([none, none])
   })
 })
 

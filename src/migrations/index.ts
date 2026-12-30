@@ -54,6 +54,7 @@ import * as migration_20261230_010238_atctrainer_scenarios from './20261230_0102
 import * as migration_20261230_012529_atctrainer_scenarios_job from './20261230_012529_atctrainer_scenarios_job';
 import * as migration_20261230_034427_scenarios_pick_atctrainer from './20261230_034427_scenarios_pick_atctrainer';
 import * as migration_20261230_041557_scenario_event_aircraft from './20261230_041557_scenario_event_aircraft';
+import * as migration_20261230_043858_scenario_event_flight_plan from './20261230_043858_scenario_event_flight_plan';
 
 export const migrations = [
   {
@@ -334,6 +335,11 @@ export const migrations = [
   {
     up: migration_20261230_041557_scenario_event_aircraft.up,
     down: migration_20261230_041557_scenario_event_aircraft.down,
-    name: '20261230_041557_scenario_event_aircraft'
+    name: '20261230_041557_scenario_event_aircraft',
+  },
+  {
+    up: migration_20261230_043858_scenario_event_flight_plan.up,
+    down: migration_20261230_043858_scenario_event_flight_plan.down,
+    name: '20261230_043858_scenario_event_flight_plan'
   },
 ];
