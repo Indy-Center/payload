@@ -224,6 +224,10 @@ export interface User {
         | 'books:editor'
       )[]
     | null;
+  /**
+   * The centers whose ADAR routes and ADRs a routing:editor keeps, each by its id, such as ZID.
+   */
+  artccs?: string[] | null;
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -2106,6 +2110,7 @@ export interface PayloadMigration {
 export interface UsersSelect<T extends boolean = true> {
   cid?: T;
   roles?: T;
+  artccs?: T;
   updatedAt?: T;
   createdAt?: T;
   email?: T;
