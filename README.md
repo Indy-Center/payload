@@ -44,7 +44,7 @@ Every route, in brief. Each family's wiki page has the request, the statuses and
 - `GET /api/routing/v1/cdrs` — the FAA's coded departure routes departing ZID (`?departure=`, `?arrival=`).
 - `GET /api/routing/v1/fixes` — fixes and navaids (`?inArea=true`, `?ids=`).
 - `GET /api/routing/v1/airways`, `/departure-procedures` — the airways of the contiguous US, and the departure procedures ZID controls.
-- `GET /api/routing/v1/arrival-procedures`, `/airports` — every arrival procedure, and every airport that has a position.
+- `GET /api/routing/v1/arrival-procedures`, `/airports` — every arrival procedure, and every airport that has a position, with its FAA and ICAO identifiers and owning center.
 - `GET /api/routing/v1/scenarios`, `/scenarios/<id>` — the ATCTrainer scenarios, and one with its aircraft.
 
 **The library's and training-tools' reads** ([Courseware](https://github.com/Indy-Center/payload/wiki/API-Courseware), [Training](https://github.com/Indy-Center/payload/wiki/API-Training), [Pilots](https://github.com/Indy-Center/payload/wiki/API-Pilots), [Library](https://github.com/Indy-Center/payload/wiki/API-Library))

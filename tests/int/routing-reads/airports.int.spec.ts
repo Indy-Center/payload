@@ -23,7 +23,7 @@ describe('GET /api/routing/v1/airports', () => {
     expect((await read()).body).toEqual({ airports: [] })
   })
 
-  it('serves each airport as its code, name and position, and nothing else', async () => {
+  it('serves each airport as its identifiers, name, position and center, and nothing else', async () => {
     await airport({
       icao: 'KXAA',
       faa: 'XAA',
@@ -39,16 +39,46 @@ describe('GET /api/routing/v1/airports', () => {
 
     expect(status).toBe(200)
     expect(body).toEqual({
-      airports: [{ code: 'KXAA', name: 'Example Regional', latitude: 39.5, longitude: -84.25 }],
+      airports: [
+        {
+          code: 'KXAA',
+          faa: 'XAA',
+          icao: 'KXAA',
+          name: 'Example Regional',
+          latitude: 39.5,
+          longitude: -84.25,
+          artcc: 'ZID',
+        },
+      ],
     })
   })
 
-  it('serves an airport with no ICAO identifier by its FAA one, and a missing name as null', async () => {
+  it('serves an airport with no ICAO identifier by its FAA one, and what it lacks as null', async () => {
     await airport({ faa: '1X1', latitude: 38, longitude: -85 })
 
     expect((await read()).body.airports).toEqual([
-      { code: '1X1', name: null, latitude: 38, longitude: -85 },
+      {
+        code: '1X1',
+        faa: '1X1',
+        icao: null,
+        name: null,
+        latitude: 38,
+        longitude: -85,
+        artcc: null,
+      },
     ])
+  })
+
+  it('serves an airport with no FAA identifier with a null one', async () => {
+    await airport({ icao: 'KXAA', latitude: 39, longitude: -84 })
+
+    expect((await read()).body.airports[0]).toMatchObject({ icao: 'KXAA', faa: null })
+  })
+
+  it('serves the center upper-case, however it was written', async () => {
+    await airport({ icao: 'KXAA', latitude: 39, longitude: -84, artcc: 'zxx' })
+
+    expect((await read()).body.airports[0].artcc).toBe('ZXX')
   })
 
   it('leaves out an airport without both a latitude and a longitude', async () => {
