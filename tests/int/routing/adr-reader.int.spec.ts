@@ -43,6 +43,7 @@ const line = ({
   points = point() + point(),
   upper = '99900',
   distance = '50',
+  classes = '',
 } = {}) =>
   `<ADRCrossingLine>
     <CrossingLineID>FAKELINE</CrossingLineID>
@@ -50,9 +51,22 @@ const line = ({
     <CrossingLineApplicability>
       <ApplicabilityType>${type}</ApplicabilityType><PriorityInd>false</PriorityInd>${list}
     </CrossingLineApplicability>
-    <TransitionLineDistance>${distance}</TransitionLineDistance>${points}
+    <TransitionLineDistance>${distance}</TransitionLineDistance>${points}${classes}
   </ADRCrossingLine>`
-const fileOf = (...records: string[]) => `<ADR_Records>${records.join('')}</ADR_Records>`
+/** A class in a record's list, or in a line's. */
+const classOf = (
+  facility: string,
+  code: string,
+  excluded = false,
+  list: 'ADRACClassCriteriaList' | 'ADRLineACCCriteriaList' = 'ADRACClassCriteriaList',
+) =>
+  `<${list}><AircraftClassCriteriaID>${code}</AircraftClassCriteriaID><AircraftClassCriteriaFac>${facility}</AircraftClassCriteriaFac><IsExcluded>${excluded}</IsExcluded></${list}>`
+const lineClassOf = (facility: string, code: string, excluded = false) =>
+  classOf(facility, code, excluded, 'ADRLineACCCriteriaList')
+const criteriaOf = (facility: string, id: string, priority = '1') =>
+  `<ADRIERRCriteria><IERRCriteriaID>${id}</IERRCriteriaID><IERRFacility>${facility}</IERRFacility><RoutePriority>${priority}</RoutePriority></ADRIERRCriteria>`
+const fileOf = (...records: string[]) =>
+  `<ADR_Records><!-- Local SITE ID : ZID -->${records.join('')}</ADR_Records>`
 const faultsOf = async (...records: string[]) =>
   (await readAdr(fileOf(...records))).faults.map(({ message }) => message)
 
@@ -71,12 +85,17 @@ describe('reading ADR.xml', () => {
       upperAltitude: 99900,
       order: 40,
       autoRouteLimit: 120,
-      aircraftClasses: ['NATJ', 'NATK'],
-      navRequirements: [{ criteria: 'rnav-departure', priority: 7 }],
+      aircraftClasses: [
+        { facility: 'NAT', id: 'NATJ' },
+        { facility: 'NAT', id: 'NATK' },
+      ],
+      excludedAircraftClasses: [],
+      navRequirements: [{ criteria: { facility: 'ZXX', id: 'RNAV-DEPARTURE' }, priority: 7 }],
       routeString: '.ZZPP4.ZZQQQ..ZZRRR..',
       silentRouteString: null,
       clearanceText: 'INVENTED TEXT',
       procedure: 'ZZPP4',
+      airways: ['X902', 'X901'],
       protectedAreaOverwrite: 'Prohibit',
       contentCriteria: ['..ZZRRR..ZZUUU..', '..ZZVVV..'],
       faaComment: 'Invented comment for the first test ADR.',
@@ -94,7 +113,10 @@ describe('reading ADR.xml', () => {
           lowerAltitude: 12000,
           upperAltitude: 23000,
           airports: ['KCMH', 'KDAY'],
-          aircraftClasses: ['NATJ', 'XXONLYLINE'],
+          classCriteria: [
+            { facility: 'NAT', code: 'NATJ', excluded: false },
+            { facility: 'ZXX', code: 'XXONLYLINE', excluded: false },
+          ],
           applicability: 'direct-or-adapted',
           prefersLine: true,
           routeListKind: 'prohibited',
@@ -116,7 +138,7 @@ describe('reading ADR.xml', () => {
           lowerAltitude: 0,
           upperAltitude: 99900,
           airports: ['I69'],
-          aircraftClasses: [],
+          classCriteria: [],
           applicability: 'direct',
           prefersLine: false,
           routeListKind: null,
@@ -141,12 +163,58 @@ describe('reading ADR.xml', () => {
       silentRouteString: '..ZZXYZ..',
       clearanceText: null,
       procedure: null,
+      airways: [],
       protectedAreaOverwrite: null,
       autoRouteLimit: null,
       aircraftClasses: [],
+      excludedAircraftClasses: [],
       navRequirements: [],
       contentCriteria: [],
       crossingLines: [],
+    })
+  })
+
+  it('reads each class with its facility and whether it is excluded, a line’s too', async () => {
+    const { records, faults } = await readAdr(
+      fileOf(
+        record({
+          classes:
+            classOf('NAT', 'NATALL') +
+            classOf('ZYY', 'QSHARED') +
+            classOf('ZYY', 'QSHARED') +
+            classOf('ZXX', 'qshared') +
+            classOf('ZYY', 'QOTHER', true),
+          criteria: criteriaOf('ZYY', 'Q-ONE') + criteriaOf('ZXX', 'q One', '3'),
+          lines: line({
+            classes:
+              lineClassOf('NAT', 'NATALL') +
+              lineClassOf('ZXX', 'QSHARED', true) +
+              lineClassOf('ZXX', 'QSHARED', true) +
+              lineClassOf('ZYY', 'QSHARED'),
+          }),
+        }),
+      ),
+    )
+
+    expect(faults).toEqual([])
+    expect(records[0]).toMatchObject({
+      aircraftClasses: [
+        { facility: 'ZYY', id: 'QSHARED' },
+        { facility: 'ZXX', id: 'QSHARED' },
+      ],
+      excludedAircraftClasses: [{ facility: 'ZYY', id: 'QOTHER' }],
+      navRequirements: [
+        { criteria: { facility: 'ZYY', id: 'Q-ONE' }, priority: 1 },
+        { criteria: { facility: 'ZXX', id: 'q One' }, priority: 3 },
+      ],
+      crossingLines: [
+        {
+          classCriteria: [
+            { facility: 'ZXX', code: 'QSHARED', excluded: true },
+            { facility: 'ZYY', code: 'QSHARED', excluded: false },
+          ],
+        },
+      ],
     })
   })
 
@@ -192,11 +260,6 @@ describe('what is refused in ADR.xml', () => {
     expect(await faultsOf()).toEqual([message])
     expect(await faultsOf(record({ id: '' }))).toEqual(['Record 1 has no ADR_ID.'])
   })
-
-  const classOf = (code: string, excluded: boolean) =>
-    `<ADRACClassCriteriaList><AircraftClassCriteriaID>${code}</AircraftClassCriteriaID><IsExcluded>${excluded}</IsExcluded></ADRACClassCriteriaList>`
-  const criteriaOf = (id: string, priority: string) =>
-    `<ADRIERRCriteria><IERRCriteriaID>${id}</IERRCriteriaID><RoutePriority>${priority}</RoutePriority></ADRIERRCriteria>`
 
   it.each<[string, Partial<typeof parts>, string[]]>([
     [
@@ -247,20 +310,41 @@ describe('what is refused in ADR.xml', () => {
       [`Record FAKE1: ${WHOLE_NUMBER_MESSAGE}`],
     ],
     [
-      'an excluded class',
-      { classes: classOf('NATK', true) + classOf('NATJ', false) },
-      ["Record FAKE1 excludes aircraft class NATK. Excluded classes aren't supported yet."],
+      'a class or criteria without its facility',
+      { classes: classOf('', 'QCLASS'), criteria: criteriaOf('', 'Q-ONE') },
+      [
+        'Record FAKE1 names class QCLASS without its facility.',
+        'Record FAKE1 names criteria Q-ONE without its facility.',
+      ],
     ],
     [
-      'an unknown IERR criteria',
-      { criteria: criteriaOf('MADE-UP', '1') },
+      'a requirement with no criteria',
+      { criteria: criteriaOf('ZYY', '') },
+      ['Record FAKE1 has a navigation requirement that names no criteria.'],
+    ],
+    [
+      'NATNONE, and NATALL excluded',
+      { classes: classOf('NAT', 'NATNONE') + classOf('NAT', 'NATALL', true) },
       [
-        "Record FAKE1 has IERR criteria MADE-UP, which isn't one of RNAV-DEPARTURE, RNAV-ARRIVAL or POINT-TO-POINT.",
+        "Record FAKE1 names NATNONE, which the CMS can't store as a class.",
+        "Record FAKE1 excludes NATALL, which the CMS can't store as a class.",
+      ],
+    ],
+    [
+      'the same of a line, naming it',
+      {
+        lines: line({
+          classes: lineClassOf('', 'QCLASS') + lineClassOf('NAT', 'NATALL', true),
+        }),
+      },
+      [
+        'Record FAKE1, line FAKELINE names class QCLASS without its facility.',
+        "Record FAKE1, line FAKELINE excludes NATALL, which the CMS can't store as a class.",
       ],
     ],
     [
       'a route priority that is not whole',
-      { criteria: criteriaOf('RNAV-DEPARTURE', 'first') },
+      { criteria: criteriaOf('ZYY', 'Q-ONE', 'first') },
       [`Record FAKE1: ${WHOLE_NUMBER_MESSAGE}`],
     ],
     [

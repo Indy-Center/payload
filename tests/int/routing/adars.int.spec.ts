@@ -10,15 +10,20 @@ let noRole: User
 let from: string
 let to: string
 let jets: string
+let props: string
 
 beforeAll(async () => {
   payload = await testPayload()
 })
 
-async function account(email: string, roles: User['roles'] = []): Promise<User> {
+async function account(
+  email: string,
+  roles: User['roles'] = [],
+  artccs: string[] = [],
+): Promise<User> {
   return payload.create({
     collection: 'users',
-    data: { email, password: 'example-password', roles },
+    data: { email, password: 'example-password', roles, artccs },
   })
 }
 
@@ -38,20 +43,25 @@ async function forbidden(promise: Promise<unknown>): Promise<string> {
 
 beforeEach(async () => {
   await resetDatabase(payload)
-  editor = await account('editor@example.com', ['routing:editor'])
+  editor = await account('editor@example.com', ['routing:editor'], ['ZID'])
   noRole = await account('nobody@example.com')
   from = (await payload.create({ collection: 'airports', data: { icao: 'KXAA' } })).id
   to = (await payload.create({ collection: 'airports', data: { icao: 'KXBB' } })).id
   jets = (await payload.create({ collection: 'aircraft-classes', data: { code: 'XJET' } })).id
+  props = (await payload.create({ collection: 'aircraft-classes', data: { code: 'XPRP' } })).id
 })
 
 const route = (extra: Record<string, unknown> = {}) => ({
+  artcc: 'ZID',
   routeString: '..OWEBO..NUSMM.ANTHM5.',
   departures: [from],
   arrivals: [to],
   order: 10,
   ...extra,
 })
+
+const makeCriteria = async (facility: string, eramId: string) =>
+  (await payload.create({ collection: 'nav-criteria', data: { facility, eramId } })).id
 
 const create = (extra: Record<string, unknown> = {}, user: User = editor) =>
   payload.create({ collection: 'adars', data: route(extra) as never, ...as(user) })
@@ -165,14 +175,24 @@ describe('a manual route', () => {
   it('takes classes, requirements and an auto-route limit', async () => {
     const made = await create({
       aircraftClasses: [jets],
+      excludedAircraftClasses: [props],
+      // Two facilities' criteria of one id are two criteria.
       navRequirements: [
-        { criteria: 'rnav-departure', priority: 2 },
-        { criteria: 'point-to-point' },
+        { criteria: await makeCriteria('ZID', 'QD-ONE'), priority: 2 },
+        { criteria: await makeCriteria('ZYY', 'QD-ONE') },
       ],
       autoRouteLimit: 5,
     })
-    expect(made.navRequirements).toHaveLength(2)
-    expect(made.autoRouteLimit).toBe(5)
+    const read = await payload.findByID({ collection: 'adars', id: made.id, ...as(editor) })
+    expect(read).toMatchObject({
+      aircraftClasses: [{ code: 'XJET' }],
+      excludedAircraftClasses: [{ code: 'XPRP' }],
+      navRequirements: [
+        { criteria: { title: 'ZID QD-ONE' }, priority: 2 },
+        { criteria: { title: 'ZYY QD-ONE' } },
+      ],
+      autoRouteLimit: 5,
+    })
   })
 })
 
@@ -186,6 +206,13 @@ describe('the refusals', () => {
       expect(await invalid(create({ routeString }))).toContain(routeStringMessage)
     },
   )
+
+  it('refuses a manual route with no route string, a silent one sent or not', async () => {
+    expect(await invalid(create({ routeString: null }))).toEqual([routeStringMessage])
+    expect(
+      await invalid(create({ routeString: null, silentRouteString: '..QQAAA..QQBBB.' })),
+    ).toEqual([routeStringMessage])
+  })
 
   it('accepts a route string of 97 characters with / and +', async () => {
     expect((await create({ routeString: `${'A'.repeat(94)}./+` })).routeString).toHaveLength(97)
@@ -223,16 +250,15 @@ describe('the refusals', () => {
   })
 
   it('refuses a navigation requirement listed twice', async () => {
+    const criteria = await makeCriteria('ZID', 'QD-ONE')
     expect(
-      await invalid(
-        create({ navRequirements: [{ criteria: 'rnav-arrival' }, { criteria: 'rnav-arrival' }] }),
-      ),
+      await invalid(create({ navRequirements: [{ criteria }, { criteria, priority: 2 }] })),
     ).toContain('Each navigation requirement can be listed once.')
   })
 
-  it('refuses a navigation criteria that is not one of the three', async () => {
-    expect(await invalid(create({ navRequirements: [{ criteria: 'other' }] }))).toEqual([
-      'This field has an invalid selection.',
+  it('refuses a navigation requirement that names no criteria', async () => {
+    expect(await invalid(create({ navRequirements: [{ priority: 1 }] }))).toEqual([
+      'This field is required.',
     ])
   })
 
@@ -320,5 +346,36 @@ describe('a route from the ADAR file', () => {
     expect(updated.order).toBe(2)
     expect(updated.adarId).toBe('X-2')
     expect(updated.source).toBe('adar')
+  })
+
+  const fromFile = (extra: Record<string, unknown>) =>
+    payload.create({
+      collection: 'adars',
+      data: route({ source: 'adar', adarId: 'X-4', ...extra }) as never,
+      overrideAccess: true,
+    })
+
+  it('may be silent, and is edited without a route string', async () => {
+    const made = await fromFile({ routeString: null, silentRouteString: '..QQAAA..QQBBB.' })
+    const updated = await payload.update({
+      collection: 'adars',
+      id: made.id,
+      data: { adminComment: 'Example note' },
+      ...as(editor),
+    })
+    expect(updated).toMatchObject({ routeString: null, silentRouteString: '..QQAAA..QQBBB.' })
+  })
+
+  it('refuses a route string on a silent one, and neither on any', async () => {
+    const made = await fromFile({ routeString: null, silentRouteString: '..QQAAA..QQBBB.' })
+    const edit = (data: Record<string, unknown>) =>
+      invalid(payload.update({ collection: 'adars', id: made.id, data, ...as(editor) }))
+
+    expect(await edit({ routeString: '..QQCCC.' })).toEqual([
+      'A silent route has a silent route string in place of a route string.',
+    ])
+    expect(await edit({ silentRouteString: null })).toEqual([
+      "A route string is written in ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5., using letters, digits, dots, / and +.",
+    ])
   })
 })

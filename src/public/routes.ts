@@ -1,16 +1,19 @@
 import type { PayloadRequest, Where } from 'payload'
+import type { CenterFileKey } from '@/routing/adaptation/form'
 import { airportCode, type AirportIdentifiers } from '@/routing/airport'
+import { ofV1Center, V1_CENTER } from '@/routing/v1'
+import { v1Carries } from './v1-gaps'
 
-/** Which way a navigation requirement is met (routing decision 0005). */
-export type PublicNavCriteria = 'rnav-departure' | 'rnav-arrival' | 'point-to-point'
+/** `criteria` is the id, in lower case, of the criteria it names, such as rnav-departure. */
+export type PublicNavRequirement = { criteria: string; priority: number | null }
 
 /**
- * What `GET /api/public/v1/routes` serves: the routes, with the ADAR release they came from. A
- * contract with apps we don't deploy: it is written here, not taken from `payload-types`
- * (payload decision 0005, routing decision 0008).
+ * The routes, with the ADAR release they came from: what `GET /api/routing/v1/adars` serves, there
+ * under `adars`. A contract with ICT: it is written here, not taken from `payload-types` (payload
+ * decision 0006, routing decision 0008).
  */
 export type PublicRoutes = {
-  /** The ADAR file the ADAR routes came from, as the last upload recorded it. */
+  /** ZID's ADAR file, as its last upload recorded it. */
   release: {
     /** Null before any ADAR upload, or when the file did not state one. */
     version: string | null
@@ -35,7 +38,7 @@ export type PublicRoute = {
   upperAltitude: number
   /** Aircraft class codes; empty means any aircraft. */
   aircraftClasses: string[]
-  navRequirements: { criteria: PublicNavCriteria; priority: number | null }[]
+  navRequirements: PublicNavRequirement[]
   /** Lower is preferred; null only on an event route. */
   order: number | null
   /** The window of an event route, ISO 8601 in UTC; null on every other route. */
@@ -53,7 +56,7 @@ export const upper = (value: unknown): string | null =>
 export async function airportIds(req: PayloadRequest, code: string): Promise<string[]> {
   const { docs } = await req.payload.find({
     collection: 'airports',
-    // Past access, for the public reads (payload 0005) and the guarded ones (payload 0006).
+    // Past access, for the guarded reads (payload 0006).
     overrideAccess: true,
     where: { or: [{ icao: { equals: code } }, { faa: { equals: code } }] },
     pagination: false,
@@ -76,34 +79,52 @@ export const classCodes = (classes: unknown): string[] =>
     .filter((aircraftClass) => typeof aircraftClass === 'object')
     .map((aircraftClass) => aircraftClass.code ?? '')
 
+/** A record's navigation requirements, each with its criteria populated. */
+export const publicRequirements = (
+  requirements: readonly { criteria: unknown; priority?: number | null }[] | null | undefined,
+): PublicNavRequirement[] =>
+  (requirements ?? []).map(({ criteria, priority }) => ({
+    criteria: (criteria as { eramId: string }).eramId.toLowerCase(),
+    priority: priority ?? null,
+  }))
+
+/** The release ZID last uploaded its file from, whatever another center has uploaded since. */
+export async function zidRelease(
+  req: PayloadRequest,
+  file: CenterFileKey,
+): Promise<PublicRoutes['release']> {
+  const { centerReleases } = await req.payload.findGlobal({
+    slug: 'adaptation-data',
+    // Past access, for the guarded reads (payload 0006).
+    overrideAccess: true,
+    depth: 0,
+    select: { centerReleases: true },
+    req,
+  })
+  const entry = centerReleases?.find((each) => each.artcc === V1_CENTER && each.file === file)
+  return { version: entry?.releaseVersion || null, date: entry?.releaseDate || null }
+}
+
 const ended = (end: string, now: Date) => new Date(end).getTime() < now.getTime()
 
+/** Every route but an event route whose end has passed (routing 0007). */
+export const notEnded = (now: Date): Where => ({
+  or: [{ 'event.end': { exists: false } }, { 'event.end': { greater_than_equal: now } }],
+})
+
 /**
- * Every route but an event route whose end has passed (routing 0007), narrowed by `departure` and
- * `arrival` when given (routing 0008). Airports and classes are populated in the one read, never
- * one query per route.
+ * Every route of ZID's but one this shape can't carry (`src/routing/v1.ts`), and an event route whose
+ * end has passed (routing 0007); narrowed by `departure` and `arrival` when given (routing 0008).
+ * Airports, classes and criteria are populated in the one read, never one query per route.
  */
 export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes> {
   const departure = upper(req.query?.departure)
   const arrival = upper(req.query?.arrival)
 
-  const adar = await req.payload.findGlobal({
-    slug: 'adaptation-data',
-    // Past access, for the public read (payload 0005) and the guarded one (payload 0006).
-    overrideAccess: true,
-    depth: 0,
-    select: { adar: { releaseVersion: true, releaseDate: true } },
-    req,
-  })
-  const release = {
-    version: adar.adar?.releaseVersion || null,
-    date: adar.adar?.releaseDate || null,
-  }
+  const release = await zidRelease(req, 'adar')
 
   const now = new Date()
-  const and: Where[] = [
-    { or: [{ 'event.end': { exists: false } }, { 'event.end': { greater_than_equal: now } }] },
-  ]
+  const and: Where[] = [ofV1Center(), notEnded(now)]
   for (const [field, code] of [
     ['departures', departure],
     ['arrivals', arrival],
@@ -131,16 +152,25 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
       lowerAltitude: true,
       upperAltitude: true,
       aircraftClasses: true,
+      excludedAircraftClasses: true,
       navRequirements: true,
       order: true,
       event: true,
     },
-    populate: { airports: { icao: true, faa: true }, 'aircraft-classes': { code: true } },
+    populate: {
+      airports: { icao: true, faa: true },
+      'aircraft-classes': { code: true },
+      'nav-criteria': { eramId: true },
+    },
     req,
   })
 
+  const carried = await v1Carries(req)
   const routes = docs
     .filter((route) => !route.event?.end || !ended(route.event.end, now))
+    .filter((route) => carried(route))
+    // A silent route has no route string.
+    .flatMap((route) => (route.routeString ? [{ ...route, routeString: route.routeString }] : []))
     .map((route): PublicRoute => ({
       id: route.adarId || route.publicId || '',
       source: route.source,
@@ -150,10 +180,7 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
       lowerAltitude: route.lowerAltitude,
       upperAltitude: route.upperAltitude,
       aircraftClasses: classCodes(route.aircraftClasses),
-      navRequirements: (route.navRequirements ?? []).map((requirement) => ({
-        criteria: requirement.criteria,
-        priority: requirement.priority ?? null,
-      })),
+      navRequirements: publicRequirements(route.navRequirements),
       order: route.order ?? null,
       event:
         route.event?.name && route.event.start && route.event.end

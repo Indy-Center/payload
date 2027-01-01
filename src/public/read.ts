@@ -10,6 +10,9 @@ import type { Endpoint, PayloadRequest } from 'payload'
  * field, changing its units or meaning, or changing which rows are included needs a `/v2/` route,
  * with v1 still served. Order is not part of the contract.
  *
+ * That rule was set aside once: the routing reads were removed from v1 outright, with no v2,
+ * because adaptation data is served to ICT behind its token and not on the public API.
+ *
  * Only GET is registered, so any other method gets Payload's own 404. CORS stays off.
  */
 export function publicRead<T>(

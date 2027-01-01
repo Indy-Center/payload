@@ -47,12 +47,22 @@ beforeEach(async () => {
   await resetDatabase(payload)
   editor = await payload.create({
     collection: 'users',
-    data: { email: 'editor@example.com', password: 'example-password', roles: ['routing:editor'] },
+    data: {
+      email: 'editor@example.com',
+      password: 'example-password',
+      roles: ['routing:editor'],
+      artccs: ['ZID'],
+    },
   })
   // Nor about the fixes the ADRs name: with each one stored, no report notes one that isn't.
   for (const fixId of ['ZZOOO', 'ZZQQQ', 'ZZSSS', 'ZZTTT', 'ZZWWW', 'ZZXYZ', 'ZZYYY']) {
     await payload.create({ collection: 'fixes', data: { fixId, region: 'X1' } })
   }
+  // Nor, but where they say so, about the criteria the fixtures name.
+  await payload.create({
+    collection: 'nav-criteria',
+    data: { facility: 'ZXX', eramId: 'RNAV-DEPARTURE' },
+  })
 })
 
 /** The text of each file sent, under its key. */
@@ -112,29 +122,33 @@ const codesIn = async (collection: 'airports' | 'aircraft-classes') =>
   )
 const codesOf = (list: unknown) =>
   ((list ?? []) as { code?: string }[]).map((each) => each.code).sort()
-const release = async () =>
-  (await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })).adr ?? {}
+const release = async () => {
+  const { centerReleases } = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
+  return centerReleases?.find(({ artcc, file }) => artcc === 'ZID' && file === 'adr') ?? null
+}
 
 /** The first file with the classes it needs. */
 const first = () => ({ accriteria: texts['accriteria-first.xml'], adr: texts['adr-first.xml'] })
+/** Of the class that only a crossing line of both files names. */
+const UNDEFINED_LINE_CLASS =
+  'Record MADEUP1 names class ZXX XXONLYLINE, which no uploaded ACCriteria.xml defines.'
 
 describe('uploading ADR.xml', () => {
   it('checks without writing, then writes every field and the release', async () => {
     const checked = await check(first())
 
     expect(checked.status).toBe(200)
-    // No `notes`: nothing in the file asks for one. KDAY, which only a line names, isn't created.
+    // KDAY, which only a line names, isn't created.
     expect(adrOf(checked)).toEqual({
       release: { version: 't501a501', date: '2027-01-15' },
       records: records({ added: ['MADEUP1', 'MADEUP2'] }),
       airportsCreated: ['KCMH', 'I69', 'KIND'],
+      notes: [UNDEFINED_LINE_CLASS],
     })
     expect(await adrs()).toEqual([])
     expect(await codesIn('airports')).toEqual([])
     expect(await codesIn('aircraft-classes')).toEqual([])
-    const before = await release()
-    expect(before.uploadedAt ?? null).toBeNull()
-    expect(before.releaseVersion ?? null).toBeNull()
+    expect(await release()).toBeNull()
 
     const uploaded = await upload(first())
 
@@ -150,11 +164,12 @@ describe('uploading ADR.xml', () => {
       upperAltitude: 99900,
       order: 40,
       autoRouteLimit: 120,
-      navRequirements: [{ criteria: 'rnav-departure', priority: 7 }],
+      navRequirements: [{ criteria: { title: 'ZXX RNAV-DEPARTURE' }, priority: 7 }],
       routeString: '.ZZPP4.ZZQQQ..ZZRRR..',
       silentRouteString: null,
       clearanceText: 'INVENTED TEXT',
       procedure: 'ZZPP4',
+      airways: ['X902', 'X901'],
       protectedAreaOverwrite: 'Prohibit',
       contentCriteria: ['..ZZRRR..ZZUUU..', '..ZZVVV..'],
       faaComment: 'Invented comment for the first test ADR.',
@@ -172,7 +187,10 @@ describe('uploading ADR.xml', () => {
           lowerAltitude: 12000,
           upperAltitude: 23000,
           airports: ['KCMH', 'KDAY'],
-          aircraftClasses: ['NATJ', 'XXONLYLINE'],
+          classCriteria: [
+            { facility: 'NAT', code: 'NATJ', excluded: false },
+            { facility: 'ZXX', code: 'XXONLYLINE', excluded: false },
+          ],
           applicability: 'direct-or-adapted',
           prefersLine: true,
           routeListKind: 'prohibited',
@@ -219,7 +237,7 @@ describe('uploading ADR.xml', () => {
       releaseDate: '2027-01-15',
       uploadedBy: editor.id,
     })
-    expect(after.uploadedAt).toEqual(expect.any(String))
+    expect(after?.uploadedAt).toEqual(expect.any(String))
   })
 
   it('adds, changes, keeps and removes on later uploads', async () => {
@@ -232,7 +250,10 @@ describe('uploading ADR.xml', () => {
       release: { version: 't502a502', date: '2027-02-12' },
       records: records({ added: ['MADEUP3'], changed: ['MADEUP2'], unchanged: ['MADEUP1'] }),
       airportsCreated: ['XY9', 'KORD'],
-      notes: ["Record MADEUP3 is silent and carries clearance text, which ICT doesn't use yet."],
+      notes: [
+        "Record MADEUP3 is silent and carries clearance text, which ICT doesn't use yet.",
+        UNDEFINED_LINE_CLASS,
+      ],
     }
     expect(adrOf(await check(second))).toEqual(expected)
     expect(await adrs()).toHaveLength(2)
@@ -247,7 +268,7 @@ describe('uploading ADR.xml', () => {
       crossingLines: [{ lineId: 'LINETHREE', applicability: 'adapted' }],
     })
     expect(after.transitionFixes).toHaveLength(1)
-    expect((await release()).releaseVersion).toBe('t502a502')
+    expect((await release())?.releaseVersion).toBe('t502a502')
 
     // The first file again: MADEUP3 is gone from it, and MADEUP2 is as it was.
     const back = await upload({ adr: texts['adr-first.xml'] })
@@ -263,6 +284,34 @@ describe('uploading ADR.xml', () => {
     })
     // No airport goes with it.
     expect(await codesIn('airports')).toEqual(['I69', 'KCMH', 'KIND', 'KORD', 'XY9'])
+  })
+
+  it("makes ZID's ADRs, and leaves another center's of the same id", async () => {
+    const airport = await payload.create({ collection: 'airports', data: { icao: 'KCMH' } })
+    const other = (adrId: string) =>
+      payload.create({
+        collection: 'adrs',
+        data: {
+          artcc: 'ZYY',
+          adrId,
+          airports: [airport.id],
+          lowerAltitude: 0,
+          upperAltitude: 99900,
+          order: 1,
+        },
+      })
+    // One of an id the file has too, and one it lacks.
+    const theirs = [await other('MADEUP1'), await other('MADEUP9')]
+
+    expect(adrOf(await upload(first())).records).toEqual(records({ added: ['MADEUP1', 'MADEUP2'] }))
+
+    const after = await adrs()
+    expect(after.filter(({ artcc }) => artcc === 'ZID').map(({ adrId }) => adrId)).toEqual([
+      'MADEUP1',
+      'MADEUP2',
+    ])
+    for (const { id, updatedAt } of theirs)
+      expect(after.find((each) => each.id === id)).toMatchObject({ artcc: 'ZYY', updatedAt })
   })
 
   it('sees a change deep in a crossing line', async () => {
@@ -364,16 +413,308 @@ describe('the airports ADR.xml names', () => {
   })
 })
 
-describe('the aircraft classes ADR.xml names', () => {
-  it('keeps another facility’s class that a record names, from an ACCriteria.xml sent with it', async () => {
+describe('the classes and criteria ADR.xml names', () => {
+  type Name = [facility: string, id: string]
+  const classFile = (...classes: Name[]) =>
+    `<ACCriteria_Records>${classes
+      .map(
+        ([facility, code]) => `<AircraftClassCriteria>
+          <AircraftClassCriteriaID>${code}</AircraftClassCriteriaID>
+          <OwningFacility>${facility}</OwningFacility>
+          <ACCAircraftTypeFilter><AircraftType>B738</AircraftType></ACCAircraftTypeFilter>
+        </AircraftClassCriteria>`,
+      )
+      .join('')}</ACCriteria_Records>`
+  const criteriaFile = (...criteria: Name[]) =>
+    `<IERRCriteria_Records>${criteria
+      .map(
+        ([facility, id]) => `<IERRCriteriaRec>
+          <IERRCriteriaID>${id}</IERRCriteriaID><OwningFacility>${facility}</OwningFacility>
+          <GroupID>Q1</GroupID><GroupFacility>ZYY</GroupFacility>
+        </IERRCriteriaRec>`,
+      )
+      .join('')}
+      <IERRGroups><GroupID>Q1</GroupID><OwningFacility>ZYY</OwningFacility></IERRGroups>
+    </IERRCriteria_Records>`
+
+  type Named = {
+    classes?: [facility: string, code: string, excluded?: boolean][]
+    criteria?: Name[]
+    /** The classes of its one crossing line. */
+    lineClasses?: [facility: string, code: string, excluded?: boolean][]
+  }
+  /** The names as elements of a record, whose lists are spelled with `kind`. */
+  const elements = (kind: 'ADAR' | 'ADR', { classes = [], criteria = [] }: Named) =>
+    `${classList(`${kind}ACClassCriteriaList`, classes)}${criteria
+      .map(
+        ([facility, id]) => `<${kind}IERRCriteria>
+          <IERRCriteriaID>${id}</IERRCriteriaID><IERRFacility>${facility}</IERRFacility>
+          <RoutePriority>1</RoutePriority>
+        </${kind}IERRCriteria>`,
+      )
+      .join('')}`
+  const classList = (list: string, classes: NonNullable<Named['classes']>) =>
+    classes
+      .map(
+        ([facility, code, excluded = false]) => `<${list}>
+          <AircraftClassCriteriaID>${code}</AircraftClassCriteriaID>
+          <AircraftClassCriteriaFac>${facility}</AircraftClassCriteriaFac>
+          <IsExcluded>${excluded}</IsExcluded>
+        </${list}>`,
+      )
+      .join('')
+  /** An ADR file of one record, QDDEP1, naming these. */
+  const adrFile = (named: Named) => `<ADR_Records><!-- Local SITE ID : ZID --><ADRRecord>
+    <ADR_ID>QDDEP1</ADR_ID>
+    <UpperAltitude>99900</UpperAltitude><LowerAltitude>0</LowerAltitude><Order>1</Order>
+    <ADRAutoRouteAlphas><RouteString>..ZZQQQ..</RouteString></ADRAutoRouteAlphas>
+    <ADRTransitionFix><FixName>ZZQQQ</FixName><TFixType>Append</TFixType></ADRTransitionFix>
+    <ADRAirportList><AirportID>KCMH</AirportID></ADRAirportList>
+    ${elements('ADR', named)}
+    <ADRCrossingLine>
+      <CrossingLineID>QDLINE1</CrossingLineID>
+      <UpperAltitude>99900</UpperAltitude><LowerAltitude>0</LowerAltitude>
+      <CrossingLineApplicability>
+        <ApplicabilityType>Direct_Route</ApplicabilityType>
+      </CrossingLineApplicability>
+      <TransitionLineDistance>50</TransitionLineDistance>
+      <ADRLineCoordinates>
+        <Latitude>10000000N</Latitude><Longitude>020000000W</Longitude>
+      </ADRLineCoordinates>
+      <ADRLineCoordinates>
+        <Latitude>11000000N</Latitude><Longitude>020000000W</Longitude>
+      </ADRLineCoordinates>
+      ${classList('ADRLineACCCriteriaList', named.lineClasses ?? [])}
+    </ADRCrossingLine>
+  </ADRRecord></ADR_Records>`
+  /** An ADAR file of one record, QDROUTE1, naming these. */
+  const adarFile = (named: Named) => `<ADAR_Records><!-- Local SITE ID : ZID --><ADARRecord>
+    <ADAR_ID>QDROUTE1</ADAR_ID>
+    <UpperAltitude>99900</UpperAltitude><LowerAltitude>0</LowerAltitude><Order>1</Order>
+    <ADARAutoRouteAlphas><RouteString>..ZZQQQ.</RouteString></ADARAutoRouteAlphas>
+    <ADARArrivalList><AirportID>KIND</AirportID></ADARArrivalList>
+    <ADARDepartureList><AirportID>KCMH</AirportID></ADARDepartureList>
+    ${elements('ADAR', named)}
+  </ADARRecord></ADAR_Records>`
+
+  /** What the one ADR holds, each by its facility and id. */
+  async function named() {
+    const adr = await adrNamed('QDDEP1')
+    const classNames = (list: unknown) =>
+      ((list ?? []) as { facility: string; code: string }[]).map(
+        ({ facility, code }) => `${facility} ${code}`,
+      )
+    return {
+      classes: classNames(adr.aircraftClasses),
+      excluded: classNames(adr.excludedAircraftClasses),
+      criteria: (adr.navRequirements ?? []).map(
+        ({ criteria }) => (criteria as { title: string }).title,
+      ),
+    }
+  }
+  /** Every class and criteria stored, but for the one every test starts with. */
+  async function rows() {
+    const as = { pagination: false, depth: 0 } as const
+    const classes = await payload.find({ collection: 'aircraft-classes', sort: 'code', ...as })
+    const criteria = await payload.find({ collection: 'nav-criteria', sort: 'title', ...as })
+    return {
+      classes: classes.docs.map(({ id, facility, code, defined }) => ({
+        id,
+        name: `${facility} ${code}`,
+        defined,
+      })),
+      criteria: criteria.docs
+        .filter(({ title }) => title !== 'ZXX RNAV-DEPARTURE')
+        .map(({ id, title, defined }) => ({ id, name: title, defined })),
+    }
+  }
+
+  it('stores each by facility and id, the excluded classes in a list of their own', async () => {
     const answer = await upload({
-      accriteria: texts['accriteria-carriers.xml'],
-      adr: changed(texts['adr-first.xml'], '>NATK<', '>XXLINES<'),
+      // A code and an id three facilities share, the one named in the middle.
+      accriteria: classFile(
+        ['ZXX', 'QSHARED'],
+        ['ZYY', 'QSHARED'],
+        ['ZID', 'QOTHER'],
+        ['ZID', 'QSHARED'],
+      ),
+      ierr: criteriaFile(['ZXX', 'Q-ONE'], ['ZYY', 'Q-ONE'], ['ZID', 'Q-TWO'], ['ZID', 'Q-ONE']),
+      adr: adrFile({
+        classes: [
+          ['ZYY', 'QSHARED'],
+          ['ZID', 'QOTHER', true],
+        ],
+        criteria: [
+          ['ZYY', 'Q-ONE'],
+          ['ZID', 'Q-TWO'],
+        ],
+        lineClasses: [
+          ['ZYY', 'QSHARED'],
+          ['ZID', 'QOTHER', true],
+        ],
+      }),
     })
 
     expect(answer.status).toBe(200)
-    expect(await codesIn('aircraft-classes')).toEqual(['NATJ', 'XXLINES'])
-    expect(codesOf((await adrNamed('MADEUP1')).aircraftClasses)).toEqual(['NATJ', 'XXLINES'])
+    expect(adrOf(answer).notes).toBeUndefined()
+    expect(await named()).toEqual({
+      classes: ['ZYY QSHARED'],
+      excluded: ['ZID QOTHER'],
+      criteria: ['ZYY Q-ONE', 'ZID Q-TWO'],
+    })
+    expect((await adrNamed('QDDEP1')).crossingLines![0].classCriteria).toMatchObject([
+      { facility: 'ZYY', code: 'QSHARED', excluded: false },
+      { facility: 'ZID', code: 'QOTHER', excluded: true },
+    ])
+  })
+
+  it.each<[string, Named, Named]>([
+    ['the record excludes a class it didn’t', {}, { classes: [['ZID', 'QCLASS', true]] }],
+    [
+      'a line excludes a class it included',
+      { lineClasses: [['ZID', 'QCLASS']] },
+      { lineClasses: [['ZID', 'QCLASS', true]] },
+    ],
+    [
+      'the record names another facility’s criteria of the same id',
+      { criteria: [['ZID', 'Q-ONE']] },
+      { criteria: [['ZYY', 'Q-ONE']] },
+    ],
+  ])('says an ADR changed when %s', async (_, before, after) => {
+    await upload({
+      accriteria: classFile(['ZID', 'QCLASS']),
+      ierr: criteriaFile(['ZID', 'Q-ONE'], ['ZYY', 'Q-ONE']),
+      adr: adrFile(before),
+    })
+    const recordsOf = async (named: Named) => adrOf(await upload({ adr: adrFile(named) })).records
+
+    expect(await recordsOf(before)).toEqual(records({ unchanged: ['QDDEP1'] }))
+    expect(await recordsOf(after)).toEqual(records({ changed: ['QDDEP1'] }))
+    expect(await recordsOf(after)).toEqual(records({ unchanged: ['QDDEP1'] }))
+  })
+
+  it('makes one no file defines with its facility and id alone, and warns, until a file does', async () => {
+    const adr = adrFile({
+      classes: [
+        ['ZYY', 'QNOWHERE'],
+        ['ZID', 'QNEITHER', true],
+      ],
+      criteria: [['ZYY', 'Q-NOWHERE']],
+      // A line's class is kept as the file writes it: it makes none, and is warned of all the same.
+      lineClasses: [
+        ['ZYY', 'QNOWHERE'],
+        ['ZYY', 'QLINEONLY'],
+      ],
+    })
+    const ofTheLine =
+      'Record QDDEP1 names class ZYY QLINEONLY, which no uploaded ACCriteria.xml defines.'
+    const notes = [
+      'Record QDDEP1 names class ZYY QNOWHERE, which no uploaded ACCriteria.xml defines.',
+      'Record QDDEP1 names class ZID QNEITHER, which no uploaded ACCriteria.xml defines.',
+      ofTheLine,
+      'Record QDDEP1 names criteria ZYY Q-NOWHERE, which no uploaded IERRCriteria.xml defines.',
+    ]
+
+    const checked = await check({ adr })
+    expect(checked.status).toBe(200)
+    expect(adrOf(checked).notes).toEqual(notes)
+    expect(await rows()).toEqual({ classes: [], criteria: [] })
+
+    const uploaded = await upload({ adr })
+    expect(uploaded.status).toBe(200)
+    expect(adrOf(uploaded).notes).toEqual(notes)
+    const made = await rows()
+    const id = expect.any(String)
+    expect(made).toEqual({
+      classes: [
+        { id, name: 'ZID QNEITHER', defined: false },
+        { id, name: 'ZYY QNOWHERE', defined: false },
+      ],
+      criteria: [{ id, name: 'ZYY Q-NOWHERE', defined: false }],
+    })
+    // Uploaded again it is the same ADR, and still warns.
+    const again = adrOf(await upload({ adr }))
+    expect(again.records.unchanged).toEqual(['QDDEP1'])
+    expect(again.notes).toEqual(notes)
+    expect(await rows()).toEqual(made)
+
+    // The national files fill the same rows, which the ADR still points at.
+    await upload({
+      accriteria: classFile(['ZYY', 'QNOWHERE'], ['ZID', 'QNEITHER']),
+      ierr: criteriaFile(['ZYY', 'Q-NOWHERE']),
+    })
+    expect(await rows()).toEqual({
+      classes: made.classes.map((each) => ({ ...each, defined: true })),
+      criteria: made.criteria.map((each) => ({ ...each, defined: true })),
+    })
+    expect(await named()).toEqual({
+      classes: ['ZYY QNOWHERE'],
+      excluded: ['ZID QNEITHER'],
+      criteria: ['ZYY Q-NOWHERE'],
+    })
+    expect(adrOf(await upload({ adr })).notes).toEqual([ofTheLine])
+    const accriteria = classFile(['ZYY', 'QLINEONLY'])
+    expect(adrOf(await upload({ accriteria, adr })).notes).toBeUndefined()
+  })
+
+  it('makes once what ADAR.xml names too, and warns for each record', async () => {
+    const both: Named = { classes: [['ZYY', 'QNOWHERE']], criteria: [['ZYY', 'Q-NOWHERE']] }
+    const sent = { adar: adarFile(both), adr: adrFile(both) }
+    const notes = (record: string) => [
+      `Record ${record} names class ZYY QNOWHERE, which no uploaded ACCriteria.xml defines.`,
+      `Record ${record} names criteria ZYY Q-NOWHERE, which no uploaded IERRCriteria.xml defines.`,
+    ]
+
+    for (const act of [check, upload]) {
+      const answer = await act(sent)
+      expect(answer.status).toBe(200)
+      expect(filesOf(answer).adar!.notes).toEqual(notes('QDROUTE1'))
+      expect(adrOf(answer).notes).toEqual(notes('QDDEP1'))
+    }
+    expect(await rows()).toMatchObject({
+      classes: [{ name: 'ZYY QNOWHERE' }],
+      criteria: [{ name: 'ZYY Q-NOWHERE' }],
+    })
+  })
+
+  it('keeps and warns of a criteria that the IERRCriteria.xml sent with it drops', async () => {
+    // No stored ADR names it: only the one sent does.
+    await upload({ ierr: criteriaFile(['ZYY', 'Q-DROPPED'], ['ZYY', 'Q-KEPT']) })
+    const before = (await rows()).criteria
+    const sent = {
+      ierr: criteriaFile(['ZYY', 'Q-KEPT']),
+      adr: adrFile({ criteria: [['ZYY', 'Q-DROPPED']] }),
+    }
+
+    for (const act of [check, upload]) {
+      const files = filesOf(await act(sent))
+      expect(files.ierrcriteria!.records).toMatchObject({
+        changed: ['ZYY Q-DROPPED'],
+        removed: [],
+      })
+      // The ADR's own report says it, once.
+      expect(files.ierrcriteria!.notes).toBeUndefined()
+      expect(files.adr!.notes).toEqual([
+        'Record QDDEP1 names criteria ZYY Q-DROPPED, which no uploaded IERRCriteria.xml defines.',
+      ])
+    }
+    expect((await rows()).criteria).toEqual([{ ...before[0], defined: false }, before[1]])
+  })
+
+  it('points at a class whose filters are not one list', async () => {
+    const answer = await upload({
+      accriteria: texts['accriteria-carriers.xml'],
+      adr: adrFile({
+        classes: [
+          ['ZXX', 'XXMIXED'],
+          ['ZXX', 'XXENGINE'],
+        ],
+      }),
+    })
+
+    expect(answer.status).toBe(200)
+    expect(adrOf(answer).notes).toBeUndefined()
+    expect((await named()).classes).toEqual(['ZXX XXMIXED', 'ZXX XXENGINE'])
   })
 })
 
@@ -387,7 +728,7 @@ describe('refusals of ADR.xml', () => {
     expect(await adrs()).toEqual([])
     expect(await codesIn('airports')).toEqual([])
     expect(await codesIn('aircraft-classes')).toEqual([])
-    expect((await release()).uploadedAt ?? null).toBeNull()
+    expect(await release()).toBeNull()
   }
 
   it('refuses another file, naming its root element', async () => {
@@ -397,32 +738,14 @@ describe('refusals of ADR.xml', () => {
   })
 
   it('refuses a file with no records, so it can’t remove every ADR', async () => {
-    await refused({ adr: '<ADR_Records/>' }, [
+    await refused({ adr: '<!-- Local SITE ID : ZID --><ADR_Records/>' }, [
       'That ADR.xml has no routes in it. Nothing was changed.',
-    ])
-  })
-
-  it('refuses a class the CMS lacks, sent without ACCriteria.xml', async () => {
-    await refused({ adr: texts['adr-first.xml'] }, [
-      "Record MADEUP1 names aircraft class NATJ, which the CMS doesn't have. Upload ACCriteria.xml in the same upload as ADR.xml.",
-      "Record MADEUP1 names aircraft class NATK, which the CMS doesn't have. Upload ACCriteria.xml in the same upload as ADR.xml.",
-    ])
-  })
-
-  it('refuses a class the ACCriteria.xml sent with it doesn’t define, or that isn’t one list', async () => {
-    const accriteria = texts['accriteria-carriers.xml']
-    await refused({ accriteria, adr: texts['adr-first.xml'] }, [
-      "Record MADEUP1 names aircraft class NATK, which the CMS doesn't have and that ACCriteria.xml doesn't define.",
-    ])
-    const mixed = changed(texts['adr-first.xml'], '>NATK<', '>XXMIXED<')
-    await refused({ accriteria, adr: mixed }, [
-      "Record MADEUP1 names aircraft class XXMIXED, which isn't a list of aircraft types or a list of carriers. Classes like that aren't supported yet.",
     ])
   })
 
   it('lists every fault together in file order, and writes none of the files sent with it', async () => {
     const adr = changed(
-      changed(texts['adr-first.xml'], '>NATK<', '>NATZ<'),
+      changed(texts['adr-first.xml'], '>NATK<', '>NATNONE<'),
       /<ADRAirportList>\s*<AirportID>KIND<\/AirportID>\s*<\/ADRAirportList>/,
       '',
     )
@@ -434,7 +757,7 @@ describe('refusals of ADR.xml', () => {
     }
 
     await refused(sent, [
-      "Record MADEUP1 names aircraft class NATZ, which the CMS doesn't have and that ACCriteria.xml doesn't define.",
+      "Record MADEUP1 names NATNONE, which the CMS can't store as a class.",
       'Record MADEUP2 names no airport.',
     ])
     expect((await payload.count({ collection: 'adars' })).totalDocs).toBe(0)

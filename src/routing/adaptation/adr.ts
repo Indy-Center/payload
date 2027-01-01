@@ -1,29 +1,31 @@
+import { WHOLE_NUMBER_MESSAGE, altitudeProblem, isWhole, orderProblem } from '@/routing/route'
 import {
-  WHOLE_NUMBER_MESSAGE,
-  altitudeProblem,
-  isWhole,
-  orderProblem,
-  routeStringValue,
-} from '@/routing/route'
-import {
-  ANY_AIRCRAFT,
-  IERR_CRITERIA,
   airportsOf,
-  excludedClassMessage,
+  classesIn,
+  contentCriteriaIn,
+  navRequirementsIn,
   numberOf,
-  unknownCriteriaMessage,
+  recordClassesIn,
+  routeStringsIn,
   type AdarFault,
-  type AdarNavRequirement,
+  type Report,
 } from './adar'
 import { parseCoordinate } from './airport'
 import type { Release } from './form'
-import { childOf, childrenOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
+import type { NamingRecord } from './named-records'
+import {
+  childOf,
+  childrenOf,
+  readCenterRecords,
+  textOf,
+  type XmlElement,
+  type XmlSource,
+} from './xml'
 
 /**
  * `ADR.xml`, read for adapted departure routes (ict 0018, 0019). Each `ADRRecord` becomes the
- * values of a record of the `adrs` collection, its airports and classes as codes. What the file
- * alone can show wrong is found here, as faults to list together; what needs the CMS (an aircraft
- * class it doesn't have) is found by the upload.
+ * values of a record of the `adrs` collection. What is wrong with one is found here, as faults to
+ * list together. A class or criteria the CMS lacks is not a fault (ict 0033).
  */
 
 export type AdrTransitionFix = {
@@ -43,8 +45,8 @@ export type AdrCrossingLine = {
   upperAltitude: number
   /** Airport identifiers, upper-case, each once. */
   airports: string[]
-  /** Class codes (`NATALL` left out); the CMS may not have them. */
-  aircraftClasses: string[]
+  /** The classes it names (`NATALL` left out); the CMS may not have them. */
+  classCriteria: { facility: string; code: string; excluded: boolean }[]
   applicability: 'direct' | 'adapted' | 'direct-or-adapted'
   prefersLine: boolean
   /** Null where the line has no route list. */
@@ -53,7 +55,7 @@ export type AdrCrossingLine = {
   points: { latitude: number; longitude: number }[]
 }
 
-export type AdrRecord = {
+export type AdrRecord = NamingRecord & {
   /** The record's place among the file's records. */
   index: number
   adrId: string
@@ -63,14 +65,13 @@ export type AdrRecord = {
   upperAltitude: number
   order: number
   autoRouteLimit: number | null
-  /** Class codes the record names (`NATALL`, which names none, left out). */
-  aircraftClasses: string[]
-  navRequirements: AdarNavRequirement[]
   /** Null on a silent record, which has `silentRouteString` in its place. */
   routeString: string | null
   silentRouteString: string | null
   clearanceText: string | null
   procedure: string | null
+  /** The ids of the airways its route string uses. */
+  airways: string[]
   protectedAreaOverwrite: string | null
   contentCriteria: string[]
   faaComment: string
@@ -80,6 +81,8 @@ export type AdrRecord = {
 
 export type AdrFile = {
   release: Release
+  /** The center its header names, whose ADRs these are. */
+  artcc: string
   /** The records, to be written only where there are no faults. */
   records: AdrRecord[]
   /** Every fault the file shows on its own; the upload is refused if there is one. */
@@ -112,21 +115,6 @@ const NO_ADRS_MESSAGE = 'That ADR.xml has no routes in it. Nothing was changed.'
 
 const isTrue = (element: XmlElement, name: string) =>
   textOf(element, name)?.toLowerCase() === 'true'
-
-/** The class codes in every list of this name, upper-case, with whether each is excluded. */
-const classesOf = (element: XmlElement, list: string) =>
-  childrenOf(element, list).flatMap((each) => {
-    const code = textOf(each, 'AircraftClassCriteriaID')?.toUpperCase()
-    return code ? [{ code, excluded: isTrue(each, 'IsExcluded') }] : []
-  })
-
-/** The codes that narrow a record or a line to some aircraft, each once. */
-const narrowing = (classes: readonly { code: string }[]) => [
-  ...new Set(classes.map(({ code }) => code).filter((code) => code !== ANY_AIRCRAFT)),
-]
-
-/** What a record's readers report to: a whole message, or a rule's problem, if there is one. */
-type Report = { fault: (message: string) => void; problem: (message: string | true) => void }
 
 const wholeProblem = (value: number | null) =>
   value === null || isWhole(value) ? true : WHOLE_NUMBER_MESSAGE
@@ -186,7 +174,7 @@ function crossingLineOf(line: XmlElement, adrId: string, report: Report): AdrCro
 
   const altitudes = altitudesOf(line, report)
   const distance = numberOf(textOf(line, 'TransitionLineDistance'))
-  // Required, unlike the other whole numbers here: the public read serves it as a number.
+  // Required, unlike the other whole numbers here: the adrs read serves it as a number.
   problem(isWhole(distance) ? true : WHOLE_NUMBER_MESSAGE)
 
   const rule = childOf(line, 'CrossingLineApplicability')
@@ -202,6 +190,12 @@ function crossingLineOf(line: XmlElement, adrId: string, report: Report): AdrCro
   }
 
   const points = pointsOf(line, where, report)
+  const classes = classesIn(
+    line,
+    'ADRLineACCCriteriaList',
+    `${adrId}, line ${lineId ?? ''}`,
+    report,
+  )
   if (!rule || !applicability || routeListKind === undefined) return null
 
   const transitionFix = childOf(line, 'ADRCrossingLineTransFix')
@@ -212,7 +206,7 @@ function crossingLineOf(line: XmlElement, adrId: string, report: Report): AdrCro
     distance,
     ...altitudes,
     airports: airportsOf(line, 'ADRLineAirportList'),
-    aircraftClasses: narrowing(classesOf(line, 'ADRLineACCCriteriaList')),
+    classCriteria: classes.map(({ facility, id, excluded }) => ({ facility, code: id, excluded })),
     applicability,
     prefersLine: isTrue(rule, 'PriorityInd'),
     routeListKind,
@@ -224,32 +218,11 @@ function crossingLineOf(line: XmlElement, adrId: string, report: Report): AdrCro
   }
 }
 
-function navRequirementsOf(record: XmlElement, adrId: string, { fault, problem }: Report) {
-  return childrenOf(record, 'ADRIERRCriteria').flatMap((element): AdarNavRequirement[] => {
-    const id = textOf(element, 'IERRCriteriaID') ?? ''
-    const criteria = IERR_CRITERIA[id.toUpperCase()]
-    if (!criteria) {
-      fault(unknownCriteriaMessage(adrId, id))
-      return []
-    }
-    const priority = numberOf(textOf(element, 'RoutePriority'))
-    problem(wholeProblem(priority))
-    return [{ criteria, priority }]
-  })
-}
-
 function adrOf(record: XmlElement, index: number, adrId: string, report: Report): AdrRecord {
   const { fault, problem } = report
   const alphas = childOf(record, 'ADRAutoRouteAlphas')
   const alpha = (name: string) => (alphas ? textOf(alphas, name) : null)
-  const routeString = routeStringValue(alpha('RouteString')) as string | null
-  const silentRouteString = routeStringValue(alpha('SilentRouteString')) as string | null
-  if (!routeString && !silentRouteString) {
-    fault(`Record ${adrId} has neither a route string nor a silent route string.`)
-  }
-  if (routeString && silentRouteString) {
-    fault(`Record ${adrId} has both a route string and a silent route string.`)
-  }
+  const routeStrings = routeStringsIn(alphas, adrId, report)
 
   const altitudes = altitudesOf(record, report)
   const order = numberOf(textOf(record, 'Order'))
@@ -262,11 +235,6 @@ function adrOf(record: XmlElement, index: number, adrId: string, report: Report)
 
   const transitionFixes = transitionFixesOf(record, adrId, report)
 
-  const classes = classesOf(record, 'ADRACClassCriteriaList')
-  for (const { code, excluded } of classes) {
-    if (excluded) fault(excludedClassMessage(adrId, code))
-  }
-
   return {
     index,
     adrId,
@@ -274,17 +242,16 @@ function adrOf(record: XmlElement, index: number, adrId: string, report: Report)
     ...altitudes,
     order: order ?? NaN,
     autoRouteLimit,
-    aircraftClasses: narrowing(classes.filter(({ excluded }) => !excluded)),
-    navRequirements: navRequirementsOf(record, adrId, report),
-    routeString,
-    silentRouteString,
-    clearanceText: alpha('ClearanceSupportAlphas'),
+    ...recordClassesIn(record, 'ADRACClassCriteriaList', adrId, report),
+    navRequirements: navRequirementsIn(record, 'ADRIERRCriteria', adrId, report),
+    ...routeStrings,
     procedure: alpha('DP_ID'),
-    protectedAreaOverwrite: alpha('ProtectedAreaOverwrite'),
-    contentCriteria: childrenOf(record, 'DepartureContentCriteria')
-      .flatMap((each) => childrenOf(each, 'ContentCriteria'))
-      .map((each) => routeStringValue(each.text) as string)
+    airways: (alphas ? childrenOf(alphas, 'Airways') : [])
+      .flatMap((each) => childrenOf(each, 'AirwayID'))
+      .map((each) => each.text.trim().toUpperCase())
       .filter(Boolean),
+    protectedAreaOverwrite: alpha('ProtectedAreaOverwrite'),
+    contentCriteria: contentCriteriaIn(record, 'DepartureContentCriteria'),
     faaComment: textOf(record, 'UserComment') ?? '',
     transitionFixes,
     crossingLines: childrenOf(record, 'ADRCrossingLine').flatMap(
@@ -302,7 +269,7 @@ export async function readAdr(source: XmlSource): Promise<AdrFile> {
   const repeated = new Set<string>()
   let index = -1
 
-  const release = await readRecords(
+  const { release, artcc } = await readCenterRecords(
     source,
     { root: 'ADR_Records', kind: 'an ADR file' },
     (element) => {
@@ -347,10 +314,11 @@ export async function readAdr(source: XmlSource): Promise<AdrFile> {
     },
   )
 
-  // Written, a file with no records would remove every ADR, which no one sends it to do.
+  // Written, a file with no records would remove every ADR of its center, which no one sends it to
+  // do.
   if (records.length === 0 && faults.length === 0) {
     faults.push({ index: 0, message: NO_ADRS_MESSAGE })
   }
 
-  return { release, records, faults, notes, airportIds }
+  return { release, artcc, records, faults, notes, airportIds }
 }

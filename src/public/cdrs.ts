@@ -2,9 +2,9 @@ import type { PayloadRequest, Where } from 'payload'
 import { upper } from './routes'
 
 /**
- * What `GET /api/public/v1/cdrs` serves: the FAA's coded departure routes departing Indy Center,
- * with when their file was uploaded. A contract with apps we don't deploy: it is written here, not
- * taken from `payload-types` (payload decision 0005, ict decisions 0008, 0014 and 0023).
+ * What `GET /api/routing/v1/cdrs` serves: the FAA's coded departure routes departing Indy Center,
+ * with when their file was uploaded. A contract with ICT: it is written here, not taken from
+ * `payload-types` (payload decision 0006, ict decisions 0008, 0014 and 0023).
  */
 export type PublicCdrs = {
   /** The FAA file the CDRs came from. */
@@ -43,7 +43,7 @@ export async function cdrsDocument(req: PayloadRequest): Promise<PublicCdrs> {
 
   const data = await req.payload.findGlobal({
     slug: 'adaptation-data',
-    // Past access, for the public read (payload 0005) and the guarded one (payload 0006).
+    // Past access, for the guarded read (payload 0006).
     overrideAccess: true,
     depth: 0,
     select: { cdrs: { uploadedAt: true } },

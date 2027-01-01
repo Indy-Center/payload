@@ -1,6 +1,6 @@
 <ADR_Records xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"  xsi:noNamespaceSchemaLocation="ADR.xsd">
  <!-- ******************************************************** -->
- <!-- Local SITE ID        : ZXX                               -->
+ <!-- Local SITE ID        : ZID                               -->
  <!-- Local Release Version: t502a502                          -->
  <!-- Date                 : 02-12-2027 08:30:00               -->
  <!-- ******************************************************** -->
@@ -15,6 +15,7 @@
         <RouteString>.ZZPP4.ZZQQQ..ZZRRR..</RouteString>
         <ProtectedAreaOverwrite>Prohibit</ProtectedAreaOverwrite>
         <DP_ID>ZZPP4</DP_ID>
+        <Airways><AirwayID>X902</AirwayID><AirwayID>X901</AirwayID></Airways>
       </ADRAutoRouteAlphas>
       <ADRTransitionFix>
         <FixName>ZZQQQ</FixName>

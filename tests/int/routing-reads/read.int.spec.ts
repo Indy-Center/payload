@@ -3,10 +3,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import config from '@/payload.config'
 import { publicEndpoints } from '@/public/endpoints'
 import { routingEndpoints } from '@/routing/endpoints'
-import { routingRead } from '@/routing/read'
+import { NoSuchRecord, routingRead, routingReadV2 } from '@/routing/read'
 import { TOKEN as LIBRARY_TOKEN, resetDatabase, testPayload } from '../courseware/helpers'
 import { expectPublicHeaders, readPublic } from '../public/helpers'
-import { ICT_TOKEN, ROUTING_READS, readRouting } from './helpers'
+import { ICT_TOKEN, ROUTING_PATHS, readRouting } from './helpers'
 
 let payload: Payload
 
@@ -32,15 +32,32 @@ type Widget = { code: string; name: string }
 
 const UNAUTHORIZED = { error: 'Unauthorized' }
 
-describe('routingRead', () => {
-  it('registers a GET at /routing/v1/<name>', () => {
-    const endpoint = routingRead('widgets', async () => [])
-    expect(endpoint.path).toBe('/routing/v1/widgets')
+describe.each([
+  { register: routingRead, path: '/routing/v1/widgets' },
+  { register: routingReadV2, path: '/routing/v2/widgets' },
+])('$register.name', ({ register, path }) => {
+  it(`registers a GET at ${path}`, () => {
+    const endpoint = register('widgets', async () => [])
+    expect(endpoint.path).toBe(path)
     expect(endpoint.method).toBe('get')
   })
 
+  it('answers 404 with the build’s message when what was asked for doesn’t exist', async () => {
+    const endpoint = register('widgets', async () => {
+      throw new NoSuchRecord('There is no such widget.')
+    })
+
+    const { status, headers, body } = await readRouting(payload, endpoint.path, {
+      endpoints: [endpoint],
+    })
+
+    expect(status).toBe(404)
+    expect(body).toEqual({ errors: [{ message: 'There is no such widget.' }] })
+    expect(headers.get('cache-control')).toBe('private, no-store')
+  })
+
   it('answers the build, never stored, to a request carrying the token', async () => {
-    const endpoint = routingRead<Widget[]>('widgets', async () => [
+    const endpoint = register<Widget[]>('widgets', async () => [
       { code: 'W1', name: 'First widget' },
     ])
 
@@ -58,7 +75,7 @@ describe('routingRead', () => {
 
   it('answers 401 without building, to no token, a wrong one or another app’s', async () => {
     let built: PayloadRequest | undefined
-    const endpoint = routingRead<Widget[]>('widgets', async (req) => {
+    const endpoint = register<Widget[]>('widgets', async (req) => {
       built = req
       return []
     })
@@ -76,7 +93,7 @@ describe('routingRead', () => {
   it('answers 500, never stored and without the error text, and logs it, when the build throws', async () => {
     const error = vi.spyOn(payload.logger, 'error').mockImplementation(() => {})
     const failure = new Error('relation "widgets" does not exist')
-    const endpoint = routingRead<Widget[]>('widgets', async () => {
+    const endpoint = register<Widget[]>('widgets', async () => {
       throw failure
     })
 
@@ -90,30 +107,31 @@ describe('routingRead', () => {
     expect(headers.get('x-content-type-options')).toBe('nosniff')
     expect(error).toHaveBeenCalledWith(
       { err: failure },
-      'Routing read /api/routing/v1/widgets could not be built.',
+      `Routing read /api${path} could not be built.`,
     )
   })
 })
 
 describe('the guarded routing reads', () => {
-  it('are the twelve ICT reads, each a GET under /routing/v1/', () => {
+  it('are the ones ICT reads, each a GET', () => {
     expect(routingEndpoints.map(({ path, method }) => ({ path, method }))).toEqual(
-      ROUTING_READS.map((name) => ({ path: `/routing/v1/${name}`, method: 'get' })),
+      ROUTING_PATHS.map((path) => ({ path, method: 'get' })),
     )
   })
 
-  describe.each(ROUTING_READS)('%s', (name) => {
-    const read = (token: string | null) =>
-      readRouting(payload, filled(`/routing/v1/${name}`), { token })
+  describe.each(ROUTING_PATHS)('%s', (path) => {
+    const read = (token: string | null) => readRouting(payload, filled(path), { token })
 
     it('answers 401 with no header', async () => {
       const { status, body } = await read(null)
       expect({ status, body }).toEqual({ status: 401, body: UNAUTHORIZED })
     })
 
-    it('answers 401 with a wrong token', async () => {
-      const { status, body } = await read('wrong')
-      expect({ status, body }).toEqual({ status: 401, body: UNAUTHORIZED })
+    it('answers 401 with a wrong token, or another app’s', async () => {
+      for (const token of ['wrong', LIBRARY_TOKEN]) {
+        const { status, body } = await read(token)
+        expect({ status, body }).toEqual({ status: 401, body: UNAUTHORIZED })
+      }
     })
 
     it('answers 401 while ICT_API_TOKEN is unset', async () => {
@@ -166,18 +184,7 @@ describe('the guarded routing reads', () => {
 
   it('leave every public read answering as before, with no token', async () => {
     expect(publicEndpoints.map(({ path }) => path)).toEqual(
-      [
-        'credentials',
-        'positions',
-        'routes',
-        'aircraft-classes',
-        'nav-criteria',
-        'adrs',
-        'cdrs',
-        'fixes',
-        'airways',
-        'departure-procedures',
-      ].map((name) => `/public/v1/${name}`),
+      ['credentials', 'positions'].map((name) => `/public/v1/${name}`),
     )
     for (const { path } of publicEndpoints) {
       const { status, headers } = await readPublic(payload, path)

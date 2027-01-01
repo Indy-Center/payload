@@ -181,6 +181,27 @@ describe('the adaptation upload form', () => {
     expect(document.querySelector('[data-file="ADAR.xml"] ul')).toBeNull()
   })
 
+  it('counts a file’s records that the v1 reads leave out, and why', async () => {
+    const records = { added: 3, changed: 0, unchanged: 0, editedByHand: [], skipped: 0 }
+    const release = { version: null, date: null }
+    const leftOut = [
+      { reason: 'One made-up reason', count: 2 },
+      { reason: 'Another', count: 1 },
+    ]
+    answer = () => Response.json({ dryRun: true, files: { adar: { release, records, leftOut } } })
+    choose('ADAR.xml', '<ADAR_Records/>')
+    await press('Check')
+
+    const part = document.querySelector('[data-file="ADAR.xml"]')!
+    expect([...part.querySelectorAll('p')].at(-1)?.textContent).toBe(
+      'Stored, and left out of ICT’s v1 reads: 3',
+    )
+    expect([...part.querySelectorAll('li')].map((item) => item.textContent)).toEqual([
+      'One made-up reason: 2',
+      'Another: 1',
+    ])
+  })
+
   it('reports airports by count, with codes only for those changed', async () => {
     answer = () =>
       Response.json({

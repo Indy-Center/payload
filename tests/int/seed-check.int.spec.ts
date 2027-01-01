@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { aircraftOf } from '@/atctrainer/aircraft'
+import { openAdaptationUpload } from '@/routing/adaptation/screen'
 import { PASSWORD, seedCheck } from '../../scripts/seed-check'
 import { callEndpoint, resetDatabase, testPayload } from './courseware/helpers'
 
@@ -23,6 +24,9 @@ describe('the browser-check seed', () => {
       'training@example.test',
       'author@example.test',
       'routing@example.test',
+      'routing-zyy@example.test',
+      'routing-both@example.test',
+      'routing-none@example.test',
       'airports@example.test',
       'named-editor@example.test',
       'books@example.test',
@@ -121,15 +125,52 @@ describe('the browser-check seed', () => {
       overrideAccess: false,
     })
     expect(airports.docs.map((airport) => airport.code).sort()).toEqual(['KXAA', 'XB1'])
-    // ...and the two aircraft classes, one with a long list of types.
+    // ...and the five aircraft classes, one with a long list of types.
     const classes = await payload.find({
       collection: 'aircraft-classes',
       user: routing,
       overrideAccess: false,
       pagination: false,
     })
-    expect(classes.docs.map((one) => one.code).sort()).toEqual(['XJET', 'XPIS'])
+    expect(classes.docs.map((one) => one.code).sort()).toEqual([
+      'XENG',
+      'XJET',
+      'XNONE',
+      'XPIS',
+      'XZYY',
+    ])
     expect(Math.max(...classes.docs.map((one) => one.types?.length ?? 0))).toBeGreaterThan(100)
+    const classNamed = (code: string) => classes.docs.find((one) => one.code === code)
+    expect(classNamed('XENG')).toMatchObject({ engineTypes: ['T'], defined: true })
+    expect(classNamed('XNONE')).toMatchObject({ facility: 'ZYY', defined: false })
+    // Two criteria of one id to tell apart in the picker, and one no file defines.
+    const criteria = await payload.find({
+      collection: 'nav-criteria',
+      sort: 'title',
+      user: routing,
+      overrideAccess: false,
+    })
+    expect(criteria.docs.map((one) => [one.title, one.defined])).toEqual([
+      ['ZID TST-DEPART', true],
+      ['ZID TST-RETIRED', true],
+      ['ZYY TST-DEPART', true],
+      ['ZYY TST-NOWHERE', false],
+    ])
+    // A route and an ADR that exclude a class, and a silent route.
+    const as = { depth: 0, user: routing, overrideAccess: false } as const
+    const route = (key: string) =>
+      payload.findByID({ collection: 'adars', id: records.adars[key].id, ...as })
+    const excluding = { excludedAircraftClasses: [records['aircraft-classes'].XENG.id] }
+    expect(await route('excludes')).toMatchObject({ source: 'manual', ...excluding })
+    expect(await route('silent')).toMatchObject({
+      routeString: null,
+      silentRouteString: '..SSSSS..TTTTT.',
+    })
+    const adr = { collection: 'adrs', id: records.adrs.excludes.id } as const
+    expect(await payload.findByID({ ...adr, ...as })).toMatchObject({
+      ...excluding,
+      crossingLines: [{ classCriteria: [{ excluded: false }, { code: 'XENG', excluded: true }] }],
+    })
 
     // Optional courses: the Training Admin's, one for anyone and two for a certification.
     const { user: trainingAdmin } = await payload.login({
@@ -353,6 +394,74 @@ describe('the browser-check seed', () => {
     })
     expect(ground.tasks).toHaveLength(8)
     expect(ground.tasks?.at(-1)?.task).toMatchObject({ name: 'Closing a taxiway', retired: true })
+  })
+
+  it('makes routes, ADRs and releases of two centers, and a routing editor of each, both and none', async () => {
+    const { records } = await seedCheck(payload)
+    const { adars, adrs } = records
+    const zid = {
+      adars: [
+        adars.permanent,
+        adars.event,
+        adars.adar,
+        adars.excludes,
+        adars.undefined,
+        adars.silent,
+      ],
+      adrs: [adrs.full, adrs.plain, adrs.silent, adrs.excludes],
+    }
+    const zyy = { adars: [adars.zyy, adars.zyyAdar], adrs: [adrs.zyy] }
+    const ids = (made: { id: string }[]) => made.map(({ id }) => id).sort()
+    const signedIn = async (name: string) =>
+      (
+        await payload.login({
+          collection: 'users',
+          data: { email: `${name}@example.test`, password: PASSWORD },
+        })
+      ).user
+    const all = { pagination: false, depth: 0, overrideAccess: false } as const
+    const readBy = async (name: string) => {
+      const user = await signedIn(name)
+      return {
+        adars: ids((await payload.find({ collection: 'adars', user, ...all })).docs),
+        adrs: ids((await payload.find({ collection: 'adrs', user, ...all })).docs),
+      }
+    }
+    expect(await readBy('routing')).toEqual({ adars: ids(zid.adars), adrs: ids(zid.adrs) })
+    expect(await readBy('routing-zyy')).toEqual({ adars: ids(zyy.adars), adrs: ids(zyy.adrs) })
+    expect(await readBy('routing-both')).toEqual({
+      adars: ids([...zid.adars, ...zyy.adars]),
+      adrs: ids([...zid.adrs, ...zyy.adrs]),
+    })
+    await expect(readBy('routing-none')).rejects.toThrow(
+      'You are not allowed to perform this action.',
+    )
+
+    // The upload screen: each one's centers' releases, and ZYY's failed upload for its editors alone.
+    const screen = async (name: string) => {
+      const opening = await openAdaptationUpload(payload, (await signedIn(name)) ?? null)
+      if ('redirect' in opening) throw new Error(`${name} was sent to ${opening.redirect}`)
+      return {
+        releases: opening.releases
+          .filter(({ uploadedAt }) => uploadedAt)
+          .map((each) => `${each.artcc ?? 'shared'} ${each.name} by ${each.uploadedBy}`),
+        attempts: opening.lastAttempts.map(({ of, ended }) => [of, ended]),
+      }
+    }
+    const shared = 'shared ACCriteria.xml by routing@example.test'
+    const ofZid = ['ZID ADAR.xml', 'ZID ADR.xml'].map((file) => `${file} by routing@example.test`)
+    const ofZyy = ['ZYY ADAR.xml', 'ZYY ADR.xml'].map(
+      (file) => `${file} by routing-zyy@example.test`,
+    )
+    const attempts = [[{ kind: 'center', artcc: 'ZYY' }, 'failed']]
+    expect(await screen('routing')).toEqual({ releases: [shared, ...ofZid], attempts: [] })
+    expect(await screen('routing-zyy')).toEqual({ releases: [shared, ...ofZyy], attempts })
+    expect(await screen('routing-both')).toEqual({
+      releases: [shared, ...ofZid, ...ofZyy],
+      attempts,
+    })
+    expect(await screen('routing-none')).toEqual({ releases: [shared], attempts: [] })
+    expect(records['adaptation-data'].releases.url).toBe('/admin/globals/adaptation-data')
   })
 
   it('makes ATCTrainer scenarios, and a training admin who isn’t the CMS admin to read them', async () => {

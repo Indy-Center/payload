@@ -1,7 +1,8 @@
 /**
  * Who may do what with airports and simulators (payload decision 0007).
  *
- * - Airports: people with `routing:editor` create and delete them and keep the routing fields;
+ * - Airports: people with `routing:editor` read them, and those of them who hold ZID create and
+ *   delete them and keep the routing fields, since every center shares them (ict decision 0033);
  *   people with `airports:editor` keep what pilots are told, who else may edit it, and which
  *   airports pilots are shown; an account whose CID an airport lists in `editors` reads that
  *   airport alone and keeps its pilot information. The CMS admin does all of it. Nobody else reads
@@ -30,11 +31,11 @@ import { mayActAs } from '@/cms-admin'
 import { idOf } from '@/courseware/ids'
 import { idsNaming, recordsNaming } from '@/named-editors'
 import type { Airport, AirportPage, User } from '@/payload-types'
-import { editorsOnly, ROUTING_EDITOR } from '@/routing/access'
+import { keepsSharedData, ROUTING_EDITOR, sharedDataKeepersOnly } from '@/routing/access'
 
 export const AIRPORTS_EDITOR = 'airports:editor'
 
-type Person = Pick<User, 'roles' | 'cid'> | null | undefined
+type Person = Pick<User, 'roles' | 'cid' | 'artccs'> | null | undefined
 const person = (req: PayloadRequest) => req.user as Person
 
 export const simulatorAccess: CollectionConfig['access'] = {
@@ -54,11 +55,18 @@ export const airportsNaming = (req: PayloadRequest) => recordsNaming(req, 'airpo
 const editorsOrNamed: Access = ({ req }) =>
   mayActAs(person(req), ROUTING_EDITOR, AIRPORTS_EDITOR) || airportsNaming(req)
 
+/**
+ * Those who may write some field of an airport. Another center's routing editor may write none, and
+ * is refused here: with the field rules alone, their save would go through and change nothing.
+ */
+const keepersOrNamed: Access = ({ req }) =>
+  keepsSharedData(person(req)) || mayActAs(person(req), AIRPORTS_EDITOR) || airportsNaming(req)
+
 export const airportAccess: CollectionConfig['access'] = {
   read: editorsOrNamed,
-  create: editorsOnly,
-  update: editorsOrNamed,
-  delete: editorsOnly,
+  create: sharedDataKeepersOnly,
+  update: keepersOrNamed,
+  delete: sharedDataKeepersOnly,
 }
 
 const airportsEditorsOnly: Access = ({ req }) => mayActAs(person(req), AIRPORTS_EDITOR)
@@ -288,7 +296,7 @@ async function anyPublished(req: PayloadRequest, { id, where }: Pick<PageSave, '
 const writtenBy = (rule: FieldAccess<Airport>) => ({ create: rule, update: rule })
 
 /** What routing keeps on an airport. */
-export const routingFieldAccess = writtenBy(({ req }) => mayActAs(person(req), ROUTING_EDITOR))
+export const routingFieldAccess = writtenBy(({ req }) => keepsSharedData(person(req)))
 
 /** Which airports pilots are shown, and who else may edit one. */
 export const airportsEditorFieldAccess = writtenBy(({ req }) =>

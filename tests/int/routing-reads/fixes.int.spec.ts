@@ -1,7 +1,6 @@
 import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { resetDatabase, testPayload } from '../courseware/helpers'
-import { readPublic } from '../public/helpers'
 import { readRouting } from './helpers'
 
 let payload: Payload
@@ -54,10 +53,10 @@ const far = {
 }
 const release = { version: null, date: null }
 
-describe.each([
-  { path: '/routing/v1/fixes', read: readRouting },
-  { path: '/public/v1/fixes', read: readPublic },
-])('GET /api$path', ({ path, read }) => {
+const path = '/routing/v1/fixes'
+const read = readRouting
+
+describe(`GET /api${path}`, () => {
   it('serves every fix without the query', async () => {
     expect((await read(payload, path)).body).toEqual({ release, fixes: [far, near] })
   })

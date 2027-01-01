@@ -1,7 +1,6 @@
 import {
   ARRIVAL_MESSAGE,
   DEPARTURE_MESSAGE,
-  NAV_CRITERIA,
   WHOLE_NUMBER_MESSAGE,
   altitudeProblem,
   isWhole,
@@ -11,35 +10,47 @@ import {
   routeStringValue,
 } from '@/routing/route'
 import type { Release } from './form'
-import { childOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
+import { owned, type Named, type NamingRecord } from './named-records'
+import {
+  childOf,
+  childrenOf,
+  readCenterRecords,
+  textOf,
+  type XmlElement,
+  type XmlSource,
+} from './xml'
 
 /**
  * `ADAR.xml`, read for routes (routing decisions 0001, 0002, 0004, 0005). Each `ADARRecord` becomes
- * the values of an `adar` route. What the file alone can show wrong is found here, as faults to
- * list together; what needs the CMS (an aircraft class it doesn't have) is found by the upload.
+ * the values of an `adar` route. What is wrong with one is found here, as faults to list together. A
+ * class or criteria the CMS lacks is not a fault (ict 0033).
  */
 
-export type AdarNavRequirement = {
-  criteria: (typeof NAV_CRITERIA)[number]
-  priority: number | null
-}
-
-export type AdarRecord = {
+export type AdarRecord = NamingRecord & {
   /** The record's place among the file's records. */
   index: number
   adarId: string
-  routeString: string
+  /** Null on a silent record, which has `silentRouteString` in its place. */
+  routeString: string | null
+  silentRouteString: string | null
+  clearanceText: string | null
   lowerAltitude: number
   upperAltitude: number
   order: number
   autoRouteLimit: number | null
+  departureContentCriteria: string[]
+  destinationContentCriteria: string[]
+  /** What is sent to the next center, in hundreds of feet as the file writes them. */
+  transmittedAltitudes: {
+    lowerAltitude: number
+    upperAltitude: number
+    transmittedAltitude: number
+    transmittedAltitudeFix: string | null
+  }[]
   faaComment: string
   /** Airport identifiers, upper-case, each once. */
   departures: string[]
   arrivals: string[]
-  /** Class codes the record names (`NATALL`, which names none, left out). */
-  aircraftClasses: string[]
-  navRequirements: AdarNavRequirement[]
 }
 
 export type AdarFault = {
@@ -50,6 +61,8 @@ export type AdarFault = {
 
 export type AdarFile = {
   release: Release
+  /** The center its header names, whose routes these are. */
+  artcc: string
   records: AdarRecord[]
   /** Every fault the file shows on its own; the upload is refused if there is one. */
   faults: AdarFault[]
@@ -60,27 +73,17 @@ export type AdarFile = {
   airportIds: Set<string>
 }
 
-/** The IERR criteria the file may name, as the Routes collection spells them (0005). */
-export const IERR_CRITERIA: Record<string, (typeof NAV_CRITERIA)[number]> = {
-  'RNAV-DEPARTURE': 'rnav-departure',
-  'RNAV-ARRIVAL': 'rnav-arrival',
-  'POINT-TO-POINT': 'point-to-point',
-}
-
 /** Any class that means "any aircraft": it adds no class to a route (0002). */
-export const ANY_AIRCRAFT = 'NATALL'
+const ANY_AIRCRAFT = 'NATALL'
+const NO_AIRCRAFT = 'NATNONE'
 
 export const missingRecordIdMessage = (index: number) => `Record ${index + 1} has no ADAR_ID.`
-export const missingClassMessage = (id: string, code: string) =>
-  `Record ${id} names aircraft class ${code}, which the CMS doesn't have. Upload ACCriteria.xml in the same upload as ADAR.xml.`
-export const undefinedClassMessage = (id: string, code: string) =>
-  `Record ${id} names aircraft class ${code}, which the CMS doesn't have and that ACCriteria.xml doesn't define.`
-export const unsupportedClassMessage = (id: string, code: string) =>
-  `Record ${id} names aircraft class ${code}, which isn't a list of aircraft types or a list of carriers. Classes like that aren't supported yet.`
-export const excludedClassMessage = (id: string, code: string) =>
-  `Record ${id} excludes aircraft class ${code}. Excluded classes aren't supported yet.`
-export const unknownCriteriaMessage = (id: string, criteria: string) =>
-  `Record ${id} has IERR criteria ${criteria}, which isn't one of RNAV-DEPARTURE, RNAV-ARRIVAL or POINT-TO-POINT.`
+/** The files' schema requires the facility: without it there is no telling which one is meant. */
+const noFacilityMessage = (id: string, kind: 'class' | 'criteria', named: string) =>
+  `Record ${id} names ${kind} ${named} without its facility.`
+/** Neither is a class the CMS can hold, and read as no class the record would fit any aircraft. */
+const notAClassMessage = (id: string, code: string, excluded: boolean) =>
+  `Record ${id} ${excluded ? 'excludes' : 'names'} ${code}, which the CMS can't store as a class.`
 export const NO_ROUTES_MESSAGE = 'That ADAR.xml has no routes in it. Nothing was changed.'
 export const repeatedIdMessage = (id: string) => `ADAR_ID ${id} appears twice.`
 
@@ -98,6 +101,121 @@ export const airportsOf = (record: XmlElement, list: string) => [
   ),
 ]
 
+/** What is wrong with a record: a whole message, or a rule's problem, if there is one. */
+export type Report = {
+  fault: (message: string) => void
+  problem: (message: string | true) => void
+}
+
+/**
+ * The classes in every list of this name, each once, and whether it is excluded; `NATALL` included
+ * is left out. `id` is the record's, or a line's within it.
+ */
+export function classesIn(
+  element: XmlElement,
+  list: string,
+  id: string,
+  { fault }: Report,
+): (Named & { excluded: boolean })[] {
+  const classes = new Map<string, Named & { excluded: boolean }>()
+  for (const entry of childrenOf(element, list)) {
+    const code = textOf(entry, 'AircraftClassCriteriaID')?.toUpperCase()
+    if (!code) continue
+    const excluded = textOf(entry, 'IsExcluded')?.toLowerCase() === 'true'
+    if (code === ANY_AIRCRAFT && !excluded) continue
+    if (code === ANY_AIRCRAFT || code === NO_AIRCRAFT) {
+      fault(notAClassMessage(id, code, excluded))
+      continue
+    }
+    const facility = textOf(entry, 'AircraftClassCriteriaFac')?.toUpperCase()
+    if (!facility) fault(noFacilityMessage(id, 'class', code))
+    else classes.set(`${owned(facility, code)} ${excluded}`, { facility, id: code, excluded })
+  }
+  return [...classes.values()]
+}
+
+/** A record's classes as it stores them: those it includes, and those it excludes. */
+export function recordClassesIn(element: XmlElement, list: string, id: string, report: Report) {
+  const classes = classesIn(element, list, id, report)
+  const named = (wanted: boolean): Named[] =>
+    classes
+      .filter(({ excluded }) => excluded === wanted)
+      .map(({ facility, id }) => ({ facility, id }))
+  return { aircraftClasses: named(false), excludedAircraftClasses: named(true) }
+}
+
+/** The navigation requirements in every element of this name. */
+export const navRequirementsIn = (
+  record: XmlElement,
+  name: string,
+  recordId: string,
+  { fault, problem }: Report,
+): NamingRecord['navRequirements'] =>
+  childrenOf(record, name).flatMap((requirement) => {
+    const id = textOf(requirement, 'IERRCriteriaID')
+    const facility = textOf(requirement, 'IERRFacility')?.toUpperCase()
+    if (!id || !facility) {
+      fault(
+        id
+          ? noFacilityMessage(recordId, 'criteria', id)
+          : `Record ${recordId} has a navigation requirement that names no criteria.`,
+      )
+      return []
+    }
+    const priority = numberOf(textOf(requirement, 'RoutePriority'))
+    if (priority !== null && !isWhole(priority)) problem(WHOLE_NUMBER_MESSAGE)
+    return [{ criteria: { facility, id }, priority }]
+  })
+
+/** A record's route string or its silent one, whichever it has, and its clearance text. */
+export function routeStringsIn(alphas: XmlElement | undefined, id: string, { fault }: Report) {
+  const alpha = (name: string) => (alphas ? textOf(alphas, name) : null)
+  const routeString = routeStringValue(alpha('RouteString')) as string | null
+  const silentRouteString = routeStringValue(alpha('SilentRouteString')) as string | null
+  if (!routeString && !silentRouteString) {
+    fault(`Record ${id} has neither a route string nor a silent route string.`)
+  }
+  if (routeString && silentRouteString) {
+    fault(`Record ${id} has both a route string and a silent route string.`)
+  }
+  return { routeString, silentRouteString, clearanceText: alpha('ClearanceSupportAlphas') }
+}
+
+/** The route strings in a record's list of content criteria. */
+export const contentCriteriaIn = (
+  record: XmlElement,
+  list: 'DepartureContentCriteria' | 'DestinationContentCriteria',
+): string[] =>
+  childrenOf(record, list)
+    .flatMap((each) => childrenOf(each, 'ContentCriteria'))
+    .map((each) => routeStringValue(each.text) as string)
+    .filter(Boolean)
+
+/** The schema's highest altitude in hundreds of feet. */
+const MAX_HUNDREDS = 999
+
+const transmittedAltitudesIn = (
+  record: XmlElement,
+  id: string,
+  { fault }: Report,
+): AdarRecord['transmittedAltitudes'] =>
+  childrenOf(record, 'SubstituteCoordinationData').map((element) => {
+    const altitude = (name: string) => numberOf(textOf(element, name)) ?? NaN
+    const altitudes = {
+      lowerAltitude: altitude('LowerAltitude'),
+      upperAltitude: altitude('UpperAltitude'),
+      transmittedAltitude: altitude('TransmittedAltitude'),
+    }
+    if (
+      !Object.values(altitudes).every((each) => isWhole(each) && each >= 0 && each <= MAX_HUNDREDS)
+    ) {
+      fault(
+        `Record ${id} has a transmitted altitude, or altitudes it applies at, that can't be read.`,
+      )
+    }
+    return { ...altitudes, transmittedAltitudeFix: textOf(element, 'TransmittedAltitudeFix') }
+  })
+
 export async function readAdar(source: XmlSource): Promise<AdarFile> {
   const records: AdarRecord[] = []
   const faults: AdarFault[] = []
@@ -106,7 +224,7 @@ export async function readAdar(source: XmlSource): Promise<AdarFile> {
   const repeated = new Set<string>()
   let index = -1
 
-  const release = await readRecords(
+  const { release, artcc } = await readCenterRecords(
     source,
     { root: 'ADAR_Records', kind: 'an ADAR file' },
     (element) => {
@@ -137,11 +255,14 @@ export async function readAdar(source: XmlSource): Promise<AdarFile> {
       const upperAltitude = numberOf(textOf(element, 'UpperAltitude'))
       const order = numberOf(textOf(element, 'Order'))
       const autoRouteLimit = numberOf(textOf(element, 'AutoRouteLimit'))
-      const routeString = routeStringValue(
-        textOf(childOf(element, 'ADARAutoRouteAlphas') ?? element, 'RouteString') ?? '',
-      ) as string
+      const report = { fault, problem }
+      const routeStrings = routeStringsIn(
+        childOf(element, 'ADARAutoRouteAlphas') ?? element,
+        adarId,
+        report,
+      )
 
-      problem(routeStringProblem(routeString))
+      if (routeStrings.routeString) problem(routeStringProblem(routeStrings.routeString))
       // The order of the two is reported once, with the upper one.
       problem(altitudeProblem(lowerAltitude))
       problem(altitudeProblem(upperAltitude, { lower: lowerAltitude, upper: upperAltitude }))
@@ -150,51 +271,35 @@ export async function readAdar(source: XmlSource): Promise<AdarFile> {
       if (departures.length === 0) problem(DEPARTURE_MESSAGE)
       if (arrivals.length === 0) problem(ARRIVAL_MESSAGE)
 
-      const aircraftClasses: string[] = []
-      for (const list of element.children.filter(
-        (child) => child.name === 'ADARACClassCriteriaList',
-      )) {
-        const code = textOf(list, 'AircraftClassCriteriaID')?.toUpperCase()
-        if (!code) continue
-        if (textOf(list, 'IsExcluded')?.toLowerCase() === 'true') {
-          fault(excludedClassMessage(adarId, code))
-        } else if (code !== ANY_AIRCRAFT && !aircraftClasses.includes(code)) {
-          aircraftClasses.push(code)
-        }
-      }
-
-      const navRequirements: AdarNavRequirement[] = []
-      for (const criteria of element.children.filter(
-        (child) => child.name === 'ADARIERRCriteria',
-      )) {
-        const id = textOf(criteria, 'IERRCriteriaID') ?? ''
-        const known = IERR_CRITERIA[id.toUpperCase()]
-        if (!known) {
-          fault(unknownCriteriaMessage(adarId, id))
-          continue
-        }
-        const priority = numberOf(textOf(criteria, 'RoutePriority'))
-        if (priority !== null && !isWhole(priority)) problem(WHOLE_NUMBER_MESSAGE)
-        navRequirements.push({ criteria: known, priority })
-      }
-      problem(navRequirementsProblem(navRequirements))
+      const classes = recordClassesIn(element, 'ADARACClassCriteriaList', adarId, report)
+      const navRequirements = navRequirementsIn(element, 'ADARIERRCriteria', adarId, report)
+      problem(
+        navRequirementsProblem(
+          navRequirements.map(({ criteria: { facility, id } }) => ({
+            criteria: owned(facility, id),
+          })),
+        ),
+      )
 
       records.push({
         index: at,
         adarId,
-        routeString,
+        ...routeStrings,
         lowerAltitude: lowerAltitude ?? NaN,
         upperAltitude: upperAltitude ?? NaN,
         order: order ?? NaN,
         autoRouteLimit,
+        departureContentCriteria: contentCriteriaIn(element, 'DepartureContentCriteria'),
+        destinationContentCriteria: contentCriteriaIn(element, 'DestinationContentCriteria'),
+        transmittedAltitudes: transmittedAltitudesIn(element, adarId, report),
         faaComment: textOf(element, 'UserComment') ?? '',
         departures,
         arrivals,
-        aircraftClasses,
+        ...classes,
         navRequirements,
       })
     },
   )
 
-  return { release, records, faults, airportIds }
+  return { release, artcc, records, faults, airportIds }
 }

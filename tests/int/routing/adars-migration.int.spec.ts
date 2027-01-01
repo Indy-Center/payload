@@ -2,6 +2,9 @@ import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import type { Payload, PayloadRequest } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as migration from '@/migrations/20261227_013500_adars'
+import * as namedRecords from '@/migrations/20270101_080012_adar_named_records'
+import * as otherFields from '@/migrations/20270101_091913_adar_other_fields'
+import * as routeCenters from '@/migrations/20270101_120520_route_centers'
 import { resetDatabase, testPayload } from '../courseware/helpers'
 
 /**
@@ -41,11 +44,18 @@ const stored = async () =>
 
 /** Runs `down` then `up`, handing the old shape to `between`; the new names are back afterwards. */
 async function migrate(between: () => Promise<void> = async () => {}) {
+  // The later migrations that changed the same tables go first, and come back last.
+  await routeCenters.down(args())
+  await otherFields.down(args())
+  await namedRecords.down(args())
   await migration.down(args())
   try {
     await between()
   } finally {
     await migration.up(args())
+    await namedRecords.up(args())
+    await otherFields.up(args())
+    await routeCenters.up(args())
   }
 }
 
@@ -58,20 +68,24 @@ describe('the migration from routes to adars', () => {
       .id
     const props = (await payload.create({ collection: 'aircraft-classes', data: { code: 'XPRP' } }))
       .id
+    const criteria = async (eramId: string) =>
+      (await payload.create({ collection: 'nav-criteria', data: { facility: 'ZID', eramId } })).id
+    const navRequirements = [
+      { criteria: await criteria('RNAV-DEPARTURE'), priority: 1 },
+      { criteria: await criteria('POINT-TO-POINT') },
+    ]
     await payload.create({
       collection: 'adars',
       data: {
         source: 'adar',
+        artcc: 'ZID',
         adarId: 'EX-ADAR-1',
         routeString: 'ADAR.ROUTE',
         departures: [kxaa, kxbb],
         arrivals: [kxcc],
         upperAltitude: 240,
         aircraftClasses: [jets, props],
-        navRequirements: [
-          { criteria: 'rnav-departure', priority: 1 },
-          { criteria: 'point-to-point' },
-        ],
+        navRequirements,
         order: 10,
         faaComment: 'Example FAA comment',
         adminComment: 'Example admin note',
@@ -80,6 +94,7 @@ describe('the migration from routes to adars', () => {
     await payload.create({
       collection: 'adars',
       data: {
+        artcc: 'ZID',
         routeString: 'MANUAL.ROUTE',
         departures: [kxcc],
         arrivals: [kxaa],
@@ -89,6 +104,7 @@ describe('the migration from routes to adars', () => {
     await payload.create({
       collection: 'adars',
       data: {
+        artcc: 'ZID',
         routeString: 'EVENT.ROUTE',
         departures: [kxbb],
         arrivals: [kxaa, kxcc],
@@ -111,17 +127,20 @@ describe('the migration from routes to adars', () => {
       expect(await count('routes_nav_requirements')).toBe(2)
     })
 
-    expect(await tables()).toEqual(['adars', 'adars_nav_requirements', 'adars_rels'])
+    expect(await tables()).toEqual([
+      'adars',
+      'adars_nav_requirements',
+      'adars_rels',
+      'adars_texts',
+      'adars_transmitted_altitudes',
+    ])
     expect(await stored()).toEqual(before)
     const adar = (await stored()).find((route) => route.adarId === 'EX-ADAR-1')
     expect(adar).toMatchObject({
       departures: [kxaa, kxbb],
       arrivals: [kxcc],
       aircraftClasses: [jets, props],
-      navRequirements: [
-        { criteria: 'rnav-departure', priority: 1 },
-        { criteria: 'point-to-point' },
-      ],
+      navRequirements,
     })
   })
 
@@ -134,6 +153,7 @@ describe('the migration from routes to adars', () => {
     const route = await payload.create({
       collection: 'adars',
       data: {
+        artcc: 'ZID',
         routeString: 'LOCKED.ROUTE',
         departures: [airport],
         arrivals: [airport],

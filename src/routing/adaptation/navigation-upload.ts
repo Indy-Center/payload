@@ -1,5 +1,6 @@
 import type { PayloadRequest } from 'payload'
-import type { Adr } from '@/payload-types'
+import type { Adr, User } from '@/payload-types'
+import { keepsCenter } from '@/routing/access'
 import { sameValue } from '@/routing/edited-since-upload'
 import { databaseOf } from '@/stale-save'
 import { context } from './adar-upload'
@@ -166,21 +167,40 @@ export async function writeNavigation(
   }
 }
 
-type AdrAfter = Pick<Adr, 'adrId' | 'procedure' | 'navRequirements'>
+/** An ADR with the ids of the criteria it names, whichever facility's they are. */
+type AdrAfter = Pick<Adr, 'adrId' | 'procedure'> & { criteria: string[] }
 
-/** The ADRs as they are after the upload: an `ADR.xml` sent replaces every stored one. */
-async function adrsAfter(req: PayloadRequest, adr: AdrFile | undefined): Promise<AdrAfter[]> {
-  if (adr) return adr.records
+const adrsSent = ({ records }: AdrFile): AdrAfter[] =>
+  records.map(({ adrId, procedure, navRequirements }) => ({
+    adrId,
+    procedure,
+    criteria: navRequirements.map(({ criteria }) => criteria.id),
+  }))
+
+/**
+ * The stored ADRs that are still there after the upload, of the centers the uploader keeps: an
+ * `ADR.xml` sent replaces every one of its center's.
+ */
+async function adrsStaying(req: PayloadRequest, adr: AdrFile | undefined): Promise<AdrAfter[]> {
   const { docs } = await req.payload.find({
     collection: 'adrs',
     pagination: false,
     sort: 'adrId',
-    select: { adrId: true, procedure: true, navRequirements: true },
-    depth: 0,
+    select: { artcc: true, adrId: true, procedure: true, navRequirements: true },
+    depth: 1,
+    populate: { 'nav-criteria': { eramId: true } },
     req,
     overrideAccess: true,
   })
   return docs
+    .filter(({ artcc }) => artcc !== adr?.artcc && keepsCenter(req.user as User, artcc))
+    .map(({ adrId, procedure, navRequirements }) => ({
+      adrId,
+      procedure,
+      criteria: (navRequirements ?? []).map(
+        ({ criteria }) => (criteria as { eramId: string }).eramId,
+      ),
+    }))
 }
 
 /** The ids of the fixes ADRs name, as transition fixes and as their crossing lines' fixes. */
@@ -220,14 +240,15 @@ export function notStoredNotes(
  * A note for each ADR and the procedure it names that don't agree on RNAV (ict 0021): ICT takes an
  * ADR with no such criteria as conventional. Judged on the ADRs and procedures as they are after
  * the upload: those sent, else those stored. An ADR whose procedure isn't one of them gets no
- * note: ERAM's numbers lag the FAA's.
+ * note: ERAM's numbers lag the FAA's. `adr` is the notes on the ADRs of the file sent, and
+ * `procedures` those on the bundle's procedures, which the stored ADRs that stay are judged by too.
  */
 export async function rnavNotes(
   req: PayloadRequest,
   adr: AdrFile | undefined,
   sent: readonly ProcedureRecord[] | undefined,
-): Promise<string[]> {
-  if (!adr && !sent) return []
+): Promise<{ adr: string[]; procedures: string[] }> {
+  if (!adr && !sent) return { adr: [], procedures: [] }
   const procedures: readonly { procedureId: string; rnav?: boolean | null }[] =
     sent ??
     (
@@ -240,14 +261,17 @@ export async function rnavNotes(
         overrideAccess: true,
       })
     ).docs
-  const adrs = await adrsAfter(req, adr)
-
   const rnavOf = new Map(procedures.map(({ procedureId, rnav }) => [procedureId, rnav === true]))
-  return adrs.flatMap(({ adrId, procedure, navRequirements }) => {
+  const noteOn = ({ adrId, procedure, criteria }: AdrAfter) => {
     const procedureHasIt = procedure ? rnavOf.get(procedure) : undefined
-    const adrHasIt = (navRequirements ?? []).some(({ criteria }) => criteria === 'rnav-departure')
+    const adrHasIt = criteria.some((id) => id.toUpperCase() === 'RNAV-DEPARTURE')
     if (procedureHasIt === undefined || procedureHasIt === adrHasIt) return []
     const which = adrHasIt ? 'the ADR' : 'the procedure'
     return [`ADR ${adrId} and procedure ${procedure} disagree on RNAV: ${which} has it.`]
-  })
+  }
+
+  const onFile = adr ? adrsSent(adr).flatMap(noteOn) : []
+  if (!sent) return { adr: onFile, procedures: [] }
+  const onStored = (await adrsStaying(req, adr)).flatMap(noteOn)
+  return { adr: onFile, procedures: [...onFile, ...onStored] }
 }

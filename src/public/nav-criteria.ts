@@ -1,9 +1,10 @@
 import type { PayloadRequest } from 'payload'
+import { V1_CENTER } from '@/routing/v1'
 
 /**
- * What `GET /api/public/v1/nav-criteria` serves: what each navigation criteria requires, with the
- * IERRCriteria release they came from. A contract with apps we don't deploy: it is written here,
- * not taken from `payload-types` (payload decision 0005, ict decisions 0008 and 0017).
+ * What `GET /api/routing/v1/nav-criteria` serves: what each navigation criteria requires, with the
+ * IERRCriteria release they came from. A contract with ICT: it is written here, not taken from
+ * `payload-types` (payload decision 0006, ict decisions 0008 and 0017).
  */
 export type PublicNavCriteria = {
   /** The IERRCriteria file they came from; both null before any upload or when not stated. */
@@ -26,11 +27,11 @@ export type PublicCriteria = {
   qualifications: { navClass: string; phase: string; level: number }[]
 }
 
-/** Every criteria. */
+/** ZID's criteria that a file defines. The CMS holds every facility's, which this read never carried. */
 export async function navCriteriaDocument(req: PayloadRequest): Promise<PublicNavCriteria> {
   const data = await req.payload.findGlobal({
     slug: 'adaptation-data',
-    // Past access, for the public read (payload 0005) and the guarded one (payload 0006).
+    // Past access, for the guarded read (payload 0006).
     overrideAccess: true,
     depth: 0,
     select: { ierrcriteria: { releaseVersion: true, releaseDate: true } },
@@ -39,6 +40,7 @@ export async function navCriteriaDocument(req: PayloadRequest): Promise<PublicNa
   const { docs } = await req.payload.find({
     collection: 'nav-criteria',
     overrideAccess: true,
+    where: { and: [{ facility: { equals: V1_CENTER } }, { defined: { equals: true } }] },
     pagination: false,
     sort: 'eramId',
     depth: 0,

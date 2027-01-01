@@ -10,14 +10,16 @@ import {
   fixesDocument,
 } from '@/public/navigation'
 import { adarsDocument, airportsDocument } from './documents'
-import { routingRead } from './read'
+import { routingRead, routingReadV2 } from './read'
 import { scenarioDocument, scenariosDocument } from './scenarios'
+import { adarsV2 } from './v2/adars'
+import { adrsV2 } from './v2/adrs'
+import { aircraftClassesV2 } from './v2/aircraft-classes'
+import { navCriteriaV2 } from './v2/nav-criteria'
 
 /**
- * The guarded reads under `/api/routing/v1/`, each one `routingRead(name, build)` from `./read`
- * (payload decision 0006). All but `airports`, `arrival-procedures` and the two `scenarios` reads,
- * which have no public read, are built by the function their public read uses, so the two can't
- * drift while both are served.
+ * The guarded reads under `/api/routing/v1/` and `/api/routing/v2/`, each one `routingRead` or
+ * `routingReadV2` of its name and build, from `./read` (payload decision 0006).
  */
 export const routingEndpoints: Endpoint[] = [
   routingRead('adars', adarsDocument),
@@ -32,4 +34,8 @@ export const routingEndpoints: Endpoint[] = [
   routingRead('airports', airportsDocument),
   routingRead('scenarios', scenariosDocument),
   routingRead('scenarios/:id', scenarioDocument),
+  routingReadV2('adars', adarsV2),
+  routingReadV2('adrs', adrsV2),
+  routingReadV2('aircraft-classes', aircraftClassesV2),
+  routingReadV2('nav-criteria', navCriteriaV2),
 ]

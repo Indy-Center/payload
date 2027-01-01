@@ -1,11 +1,10 @@
 import type { PayloadRequest } from 'payload'
 
 /**
- * What `GET /api/public/v1/fixes`, `/airways` and `/departure-procedures` serve, with their guarded
- * twins and the guarded-only `/api/routing/v1/arrival-procedures`: navigation data from the FAA's
- * NASR bundle, each with the cycle it was uploaded from. Contracts with apps we don't deploy: they
- * are written here, not taken from `payload-types` (payload decision 0005, ict decisions 0008, 0018,
- * 0020, 0024 and 0027).
+ * What `GET /api/routing/v1/fixes`, `/airways`, `/departure-procedures` and `/arrival-procedures`
+ * serve: navigation data from the FAA's NASR bundle, each with the cycle it was uploaded from.
+ * Contracts with ICT: they are written here, not taken from `payload-types` (payload decision 0006,
+ * ict decisions 0008, 0018, 0020, 0024 and 0027).
  *
  * The collections leave optional some fields the contracts don't. The upload, the only writer,
  * refuses a fix whose position it can't read and keeps none without an id, region and position. It doesn't
@@ -52,7 +51,6 @@ export type PublicDepartureProcedures = {
   }[]
 }
 
-/** Served to ICT alone: there is no public read of arrivals. */
 export type RoutingArrivalProcedures = {
   release: Release
   procedures: {
@@ -72,8 +70,7 @@ async function releaseOf(
 ): Promise<Release> {
   const data = await req.payload.findGlobal({
     slug: 'adaptation-data',
-    // Every read in this file goes past access: for the public reads (payload 0005) and the
-    // guarded ones (payload 0006), `arrival-procedures` being guarded only.
+    // Every read in this file goes past access, for the guarded reads (payload 0006).
     overrideAccess: true,
     depth: 0,
     select: { [group]: { releaseDate: true } },

@@ -24,6 +24,10 @@
           <RouteNavLevel>2</RouteNavLevel>
         </NavQualifyData>
       </NavQualification>
+      <AdvancedNavCapabilityList>
+        <AdvancedNavCapabilityEntry>Q7</AdvancedNavCapabilityEntry>
+        <AdvancedNavCapabilityEntry>Q4</AdvancedNavCapabilityEntry>
+      </AdvancedNavCapabilityList>
     </IERRCriteriaRec>
     <IERRCriteriaRec>
       <IERRCriteriaID>TST-ARRIVE</IERRCriteriaID>

@@ -1,7 +1,6 @@
 import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { resetDatabase, testPayload } from '../courseware/helpers'
-import { readPublic } from '../public/helpers'
 import { readRouting } from './helpers'
 
 let payload: Payload
@@ -20,6 +19,7 @@ const make = (extra: Record<string, unknown> = {}) =>
   payload.create({
     collection: 'adars',
     data: {
+      artcc: 'ZID',
       routeString: 'AAA.BBB.CCC',
       departures: [kxaa],
       arrivals: [kxbb],
@@ -33,10 +33,23 @@ beforeEach(async () => {
   kxaa = (await payload.create({ collection: 'airports', data: { icao: 'KXAA', faa: 'XAA' } })).id
   kxbb = (await payload.create({ collection: 'airports', data: { icao: 'KXBB' } })).id
   faaOnly = (await payload.create({ collection: 'airports', data: { faa: '1X1' } })).id
-  jets = (await payload.create({ collection: 'aircraft-classes', data: { code: 'XJET' } })).id
+  jets = (
+    await payload.create({
+      collection: 'aircraft-classes',
+      data: { code: 'XJET', types: ['B738'] },
+    })
+  ).id
   await payload.updateGlobal({
     slug: 'adaptation-data',
-    data: { adar: { releaseVersion: 'EX-1', releaseDate: '2026-03-12' } },
+    data: {
+      centerReleases: [
+        { artcc: 'ZID', file: 'adar', releaseVersion: 'EX-1', releaseDate: '2026-03-12' },
+      ],
+    },
+  })
+  const criteria = await payload.create({
+    collection: 'nav-criteria',
+    data: { facility: 'ZID', eramId: 'RNAV-DEPARTURE' },
   })
   await make({
     source: 'adar',
@@ -44,7 +57,7 @@ beforeEach(async () => {
     routeString: 'A.TO.B',
     upperAltitude: 240,
     aircraftClasses: [jets],
-    navRequirements: [{ criteria: 'rnav-departure', priority: 1 }],
+    navRequirements: [{ criteria: criteria.id, priority: 1 }],
     faaComment: 'Example FAA comment',
     adminComment: 'Example admin note',
   })
@@ -95,13 +108,16 @@ describe('GET /api/routing/v1/adars', () => {
     })
   })
 
-  it('equals the public routes body with the one key renamed', async () => {
-    for (const query of ['', '?departure=KXAA', '?arrival=1x1', '?departure=KZZZ']) {
-      const { release, routes, ...rest } = (await readPublic(payload, `/public/v1/routes${query}`))
-        .body
-      expect(rest).toEqual({})
-      expect((await read(query)).body, query).toEqual({ release, adars: routes })
-    }
+  it('leaves out a silent route, which has no route string to serve', async () => {
+    const before = (await read()).body
+    await make({
+      source: 'adar',
+      adarId: 'EX-ADAR-2',
+      routeString: null,
+      silentRouteString: '..QQAAA..QQBBB.',
+    })
+
+    expect((await read()).body).toEqual(before)
   })
 
   it('keeps the departure and arrival filters', async () => {

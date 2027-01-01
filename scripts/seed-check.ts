@@ -27,18 +27,26 @@ import { SIMULATORS } from '../src/migrations/20261230_005838_simulators'
 import config from '../src/payload.config'
 import { storedFrom } from '../src/positions/sync'
 import { readPositions } from '../src/positions/vnas'
+import { recordProgress } from '../src/routing/adaptation/progress'
 import { ADAPTATION_UPLOAD } from '../src/routing/edited-since-upload'
 
 /** A record the seed made, and where the admin shows it. */
 export type Made = { id: string; url: string }
 /** The records of one collection, by the short name this file gives each. */
 type MadeIn = Record<string, Made>
-/** Everything the seed made, by collection slug. */
+/** Everything the seed made, by the slug of its collection or Global. */
 export type SeedMap = Record<string, MadeIn>
 
 export const PASSWORD = 'seed-check-password'
 
-export type SeedAccount = { email: string; cid: string; roles: string[]; password: string }
+export type SeedAccount = {
+  email: string
+  cid: string
+  roles: string[]
+  /** The centers a routing editor edits for. */
+  artccs?: string[]
+  password: string
+}
 export type SeedResult = { records: SeedMap; accounts: SeedAccount[] }
 
 const POSITIONS_FIXTURE = path.resolve(
@@ -94,6 +102,28 @@ const ACCOUNTS: SeedAccount[] = [
   {
     email: 'routing@example.test',
     cid: '1000004',
+    roles: ['routing:editor'],
+    artccs: ['ZID'],
+    password: PASSWORD,
+  },
+  // Routing editors of ZYY, a made-up second center, of both, and of none.
+  {
+    email: 'routing-zyy@example.test',
+    cid: '1000010',
+    roles: ['routing:editor'],
+    artccs: ['ZYY'],
+    password: PASSWORD,
+  },
+  {
+    email: 'routing-both@example.test',
+    cid: '1000011',
+    roles: ['routing:editor'],
+    artccs: ['ZID', 'ZYY'],
+    password: PASSWORD,
+  },
+  {
+    email: 'routing-none@example.test',
+    cid: '1000012',
     roles: ['routing:editor'],
     password: PASSWORD,
   },
@@ -797,7 +827,10 @@ async function seedAirports(payload: Payload): Promise<MadeIn> {
   return into
 }
 
-/** Two made-up classes: a short one, and one with a long list of types to fill the form. */
+/**
+ * Five made-up classes: a short one, one with a long list of types to fill the form, one with the
+ * engine and performance filters, one no file defines, and one that only ZYY's records name.
+ */
 async function seedAircraftClasses(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
   await make(payload, into, 'aircraft-classes', 'XJET', {
@@ -815,21 +848,52 @@ async function seedAircraftClasses(payload: Payload): Promise<MadeIn> {
     label: 'Example pistons',
     types: many,
   })
+  await make(payload, into, 'aircraft-classes', 'XENG', {
+    facility: 'ZYY',
+    code: 'XENG',
+    label: 'Example fast turboprops',
+    types: ['DH8D', 'AT76'],
+    engineTypes: ['T'],
+    performance: {
+      climbDescentIndicator: 'CLIMB',
+      referenceAltitude: 150,
+      minAltitudeRate: 1200,
+      minSpeedTas: 260,
+    },
+  })
+  // As an upload makes a class that a record names and no file defines.
+  await make(payload, into, 'aircraft-classes', 'XNONE', {
+    facility: 'ZYY',
+    code: 'XNONE',
+    label: '',
+    defined: false,
+  })
+  await make(payload, into, 'aircraft-classes', 'XZYY', {
+    facility: 'ZYY',
+    code: 'XZYY',
+    label: 'Example class of ZYY’s',
+    types: ['E170'],
+  })
   return into
 }
 
 /**
- * Two made-up navigation criteria: one with every list filled, under an id the upload fixture also
- * has, and one the fixture leaves out.
+ * Four made-up navigation criteria: one with every list filled, under an id the upload fixture also
+ * has; one the fixture leaves out; another center's of the first one's id; and one no file defines,
+ * as an upload makes it for a record that names it.
  */
 async function seedNavCriteria(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
   await make(payload, into, 'nav-criteria', 'full', {
+    facility: 'ZID',
     eramId: 'TST-DEPART',
     group: 'Q9',
+    groupFacility: 'ZYY',
     equipmentAnyOf: ['G', 'I'],
     equipmentAllOf: ['D', 'F'],
     surveillanceAnyOf: ['SBL'],
+    surveillanceList: 'SBL',
+    advancedNavCapabilityList: ['Q7'],
     qualificationJoin: 'any',
     qualifications: [
       { navClass: 'RNV', phase: 'D', level: 1, method: 'GNSS' },
@@ -837,32 +901,55 @@ async function seedNavCriteria(payload: Payload): Promise<MadeIn> {
     ],
   })
   await make(payload, into, 'nav-criteria', 'leftOut', {
+    facility: 'ZID',
     eramId: 'TST-RETIRED',
     group: 'Q8',
     equipmentAllOf: ['W'],
     qualificationJoin: 'all',
   })
+  await make(payload, into, 'nav-criteria', 'otherCenter', {
+    facility: 'ZYY',
+    eramId: 'TST-DEPART',
+    group: 'Q7',
+    equipmentAnyOf: ['R'],
+    qualificationJoin: 'all',
+  })
+  await make(payload, into, 'nav-criteria', 'undefined', {
+    facility: 'ZYY',
+    eramId: 'TST-NOWHERE',
+    defined: false,
+  })
   return into
 }
 
+type RouteParts = { airports: MadeIn; classes: MadeIn; criteria: MadeIn }
+
 /**
- * Three made-up routes between the seeded airports: a permanent manual one, an event one, and one
- * that reads as if it came from the ADAR file, to show its note. All values are invented.
+ * Eight made-up routes between the seeded airports. Six are ZID's: a permanent manual one, one that
+ * excludes a class, an event one, and three that read as if they came from the ADAR file: one to
+ * show its note, one naming a class and a criteria no file defines, and a silent one with every
+ * field only the file fills. Two are ZYY's: a manual one, and one from its ADAR file with the id of
+ * one of ZID's. All values are invented.
  */
-async function seedRoutes(payload: Payload, airports: MadeIn, classes: MadeIn): Promise<MadeIn> {
+async function seedRoutes(
+  payload: Payload,
+  { airports, classes, criteria }: RouteParts,
+): Promise<MadeIn> {
   const into: MadeIn = {}
+  const route = (key: string, data: Record<string, unknown>) =>
+    make(payload, into, 'adars', key, { artcc: 'ZID', ...data })
   const departures = [airports.KXAA.id]
   const arrivals = [airports.XB1.id]
-  await make(payload, into, 'adars', 'permanent', {
+  await route('permanent', {
     routeString: '..AAAAA..BBBBB.CCCC1.',
     departures,
     arrivals,
     aircraftClasses: [classes.XJET.id],
-    navRequirements: [{ criteria: 'rnav-departure', priority: 1 }],
+    navRequirements: [{ criteria: criteria.full.id, priority: 1 }],
     order: 10,
     adminComment: 'Made-up route for checking the form.',
   })
-  await make(payload, into, 'adars', 'event', {
+  await route('event', {
     routeString: '..DDDDD..EEEEE.',
     departures: arrivals,
     arrivals: departures,
@@ -872,7 +959,7 @@ async function seedRoutes(payload: Payload, airports: MadeIn, classes: MadeIn): 
       end: '2027-06-05T21:00:00.000Z',
     },
   })
-  await make(payload, into, 'adars', 'adar', {
+  await route('adar', {
     source: 'adar',
     adarId: 'EXAMPLE-0001',
     routeString: '..FFFFF.GGGG2.',
@@ -884,17 +971,79 @@ async function seedRoutes(payload: Payload, airports: MadeIn, classes: MadeIn): 
     autoRouteLimit: 3,
     faaComment: 'Made-up FAA comment for checking the form.',
   })
+  await route('excludes', {
+    routeString: '..OOOOO..PPPPP.',
+    departures,
+    arrivals,
+    aircraftClasses: [classes.XJET.id],
+    excludedAircraftClasses: [classes.XENG.id],
+    navRequirements: [{ criteria: criteria.otherCenter.id, priority: 1 }],
+    order: 30,
+  })
+  await route('undefined', {
+    source: 'adar',
+    adarId: 'EXAMPLE-0002',
+    routeString: '..QQQQQ..RRRRR.',
+    departures,
+    arrivals,
+    aircraftClasses: [classes.XNONE.id],
+    navRequirements: [{ criteria: criteria.undefined.id, priority: 1 }],
+    order: 40,
+  })
+  await route('silent', {
+    source: 'adar',
+    adarId: 'EXAMPLE-0003',
+    silentRouteString: '..SSSSS..TTTTT.',
+    clearanceText: 'MADE-UP CLEARANCE TEXT',
+    departures,
+    arrivals,
+    order: 50,
+    departureContentCriteria: ['..SSSSS..'],
+    destinationContentCriteria: ['..TTTTT.', '..UUUUU.'],
+    transmittedAltitudes: [
+      {
+        lowerAltitude: 0,
+        upperAltitude: 170,
+        transmittedAltitude: 130,
+        transmittedAltitudeFix: 'TTTTT',
+      },
+      { lowerAltitude: 171, upperAltitude: 999, transmittedAltitude: 270 },
+    ],
+  })
+  await route('zyy', {
+    artcc: 'ZYY',
+    routeString: '..WWWWW..XXXXX.',
+    departures,
+    arrivals,
+    aircraftClasses: [classes.XZYY.id],
+    order: 10,
+  })
+  await route('zyyAdar', {
+    artcc: 'ZYY',
+    source: 'adar',
+    adarId: 'EXAMPLE-0001',
+    routeString: '..YYYYY..ZZZZZ.',
+    departures,
+    arrivals,
+    order: 20,
+  })
   return into
 }
 
 /**
- * Three made-up adapted departure routes from the seeded airports: one with every field filled (each
- * kind of transition fix, a crossing line with a route list and one without), one with only what a
- * record must have, and a silent one.
+ * Five made-up adapted departure routes from the seeded airports. Four are ZID's: one with every
+ * field filled but the excluded classes (each kind of transition fix, a crossing line with a route
+ * list and one without), one with only what a record must have, a silent one, and one that excludes
+ * a class, as its crossing line does. One is ZYY's, with the id of one of ZID's.
  */
-async function seedAdrs(payload: Payload, airports: MadeIn, classes: MadeIn): Promise<MadeIn> {
+async function seedAdrs(
+  payload: Payload,
+  { airports, classes, criteria }: RouteParts,
+): Promise<MadeIn> {
   const into: MadeIn = {}
-  await make(payload, into, 'adrs', 'full', {
+  const adr = (key: string, data: Record<string, unknown>) =>
+    make(payload, into, 'adrs', key, { artcc: 'ZID', ...data })
+  await adr('full', {
     adrId: 'EXAMPLE-ADR-1',
     airports: [airports.KXAA.id, airports.XB1.id],
     lowerAltitude: 0,
@@ -902,9 +1051,10 @@ async function seedAdrs(payload: Payload, airports: MadeIn, classes: MadeIn): Pr
     order: 10,
     autoRouteLimit: 90,
     aircraftClasses: [classes.XJET.id],
-    navRequirements: [{ criteria: 'rnav-departure', priority: 1 }],
+    navRequirements: [{ criteria: criteria.full.id, priority: 1 }],
     routeString: '.HHHH3.IIIII..',
     procedure: 'HHHH3',
+    airways: ['X998', 'X999'],
     protectedAreaOverwrite: 'Prohibit',
     contentCriteria: ['..IIIII..JJJJJ..'],
     faaComment: 'Made-up FAA comment for checking the form.',
@@ -922,7 +1072,7 @@ async function seedAdrs(payload: Payload, airports: MadeIn, classes: MadeIn): Pr
         lowerAltitude: 0,
         upperAltitude: 23000,
         airports: ['KXAA', 'XB1'],
-        aircraftClasses: ['XJET'],
+        classCriteria: [{ facility: 'ZID', code: 'XJET', excluded: false }],
         applicability: 'direct-or-adapted',
         prefersLine: true,
         routeListKind: 'prohibited',
@@ -953,7 +1103,7 @@ async function seedAdrs(payload: Payload, airports: MadeIn, classes: MadeIn): Pr
       },
     ],
   })
-  await make(payload, into, 'adrs', 'plain', {
+  await adr('plain', {
     adrId: 'EXAMPLE-ADR-2',
     airports: [airports.KXAA.id],
     lowerAltitude: 0,
@@ -962,7 +1112,7 @@ async function seedAdrs(payload: Payload, airports: MadeIn, classes: MadeIn): Pr
     routeString: '..LLLLL..',
     transitionFixes: [{ fix: 'LLLLL', region: 'X1', kind: 'explicit', index: 2 }],
   })
-  await make(payload, into, 'adrs', 'silent', {
+  await adr('silent', {
     adrId: 'EXAMPLE-ADR-3',
     airports: [airports.XB1.id],
     lowerAltitude: 0,
@@ -971,7 +1121,94 @@ async function seedAdrs(payload: Payload, airports: MadeIn, classes: MadeIn): Pr
     silentRouteString: '..MMMMM010020..NNNNN..',
     transitionFixes: [{ fix: 'NNNNN', region: 'X1', kind: 'explicit', index: 4 }],
   })
+  await adr('excludes', {
+    adrId: 'EXAMPLE-ADR-4',
+    airports: [airports.KXAA.id],
+    lowerAltitude: 0,
+    upperAltitude: 99900,
+    order: 40,
+    excludedAircraftClasses: [classes.XENG.id],
+    routeString: '..VVVVV..',
+    transitionFixes: [{ fix: 'VVVVV', region: 'X1', kind: 'explicit', index: 2 }],
+    crossingLines: [
+      {
+        lineId: 'EXAMPLE-LINE-3',
+        transitionFix: 'VVVVV',
+        region: 'X1',
+        distance: 70,
+        lowerAltitude: 0,
+        upperAltitude: 99900,
+        airports: ['KXAA'],
+        classCriteria: [
+          { facility: 'ZID', code: 'XJET', excluded: false },
+          { facility: 'ZYY', code: 'XENG', excluded: true },
+        ],
+        applicability: 'adapted',
+        prefersLine: false,
+        points: [
+          { latitude: 38, longitude: -87 },
+          { latitude: 39, longitude: -87 },
+        ],
+      },
+    ],
+  })
+  await adr('zyy', {
+    artcc: 'ZYY',
+    adrId: 'EXAMPLE-ADR-2',
+    airports: [airports.KXAA.id],
+    lowerAltitude: 0,
+    upperAltitude: 23000,
+    order: 20,
+    aircraftClasses: [classes.XZYY.id],
+    routeString: '..WWWWW..',
+    transitionFixes: [{ fix: 'WWWWW', region: 'X1', kind: 'explicit', index: 2 }],
+  })
   return into
+}
+
+/**
+ * What the adaptation upload screen shows of past uploads: a made-up release of one file every
+ * center shares and of each center's ADAR.xml and ADR.xml, and an upload of ZYY's that failed, which
+ * an upload can't be made to do by hand.
+ */
+async function seedAdaptationData(payload: Payload, users: MadeIn): Promise<MadeIn> {
+  const release = (version: string, uploader: Made) => ({
+    releaseVersion: version,
+    releaseDate: '2027-01-15',
+    uploadedAt: '2027-01-16T14:05:00.000Z',
+    uploadedBy: uploader.id,
+  })
+  const zid = users.routing
+  const zyy = users['routing-zyy']
+  const { id } = await payload.updateGlobal({
+    slug: 'adaptation-data',
+    data: {
+      accriteria: release('x100x100', zid),
+      centerReleases: [
+        { artcc: 'ZID', file: 'adar', ...release('x101x101', zid) },
+        { artcc: 'ZID', file: 'adr', ...release('x102x102', zid) },
+        { artcc: 'ZYY', file: 'adar', ...release('x201x201', zyy) },
+        { artcc: 'ZYY', file: 'adr', ...release('x202x202', zyy) },
+      ],
+    },
+    depth: 0,
+    overrideAccess: true,
+  })
+
+  const sender = await payload.findByID({
+    collection: 'users',
+    id: zyy.id,
+    depth: 0,
+    overrideAccess: true,
+  })
+  const attempt = recordProgress(payload, sender, 'upload')
+  await attempt.step('receiving the files')
+  await attempt.step('reading ADAR.xml (2048 bytes)')
+  await attempt.belongsTo({ kind: 'center', artcc: 'ZYY' })
+  await attempt.step('comparing with what is stored')
+  await attempt.end('failed', 'Error: a made-up failure\n    at example (example.ts:1:1)')
+  // The Global's page leads to the upload screen.
+  return { releases: { id: String(id), url: '/admin/globals/adaptation-data' } }
 }
 
 /**
@@ -1783,9 +2020,15 @@ export async function seedCheck(
   await seedGridLessonPlan(payload, records.tasks, records as Courseware)
   await retireDroppedPosition(payload, records.positions)
   records['aircraft-classes'] = await seedAircraftClasses(payload)
-  records.adars = await seedRoutes(payload, records.airports, records['aircraft-classes'])
   records['nav-criteria'] = await seedNavCriteria(payload)
-  records.adrs = await seedAdrs(payload, records.airports, records['aircraft-classes'])
+  const routeParts = {
+    airports: records.airports,
+    classes: records['aircraft-classes'],
+    criteria: records['nav-criteria'],
+  }
+  records.adars = await seedRoutes(payload, routeParts)
+  records.adrs = await seedAdrs(payload, routeParts)
+  records['adaptation-data'] = await seedAdaptationData(payload, records.users)
   records.cdrs = await seedCdrs(payload)
   records.fixes = await seedFixes(payload)
   records.airways = await seedAirways(payload)
@@ -1816,10 +2059,12 @@ async function main() {
     const { records, accounts } = await seedCheck(payload, { reset: args.includes('--reset') })
     console.log(JSON.stringify(records, null, 2))
     console.log('\nAccounts (all with the same password):')
-    for (const account of accounts)
-      console.log(
-        `  ${account.email}  CID ${account.cid}  ${account.roles.join(', ') || 'no role'}  ${account.password}`,
-      )
+    for (const { email, cid, roles, artccs, password } of accounts) {
+      const centers = roles.includes('routing:editor')
+        ? ` for ${artccs?.join(' and ') ?? 'no center'}`
+        : ''
+      console.log(`  ${email}  CID ${cid}  ${roles.join(', ') || 'no role'}${centers}  ${password}`)
+    }
   } catch (error) {
     console.error((error as Error).message)
     process.exitCode = 1

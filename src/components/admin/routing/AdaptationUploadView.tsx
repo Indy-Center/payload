@@ -41,7 +41,13 @@ export async function AdaptationUploadView({
         <h1>Adaptation upload</h1>
         <Releases releases={opening.releases} />
         <AdaptationUploadForm />
-        <LastAttempt attempt={opening.lastAttempt} serverStartedAt={opening.serverStartedAt} />
+        {opening.lastAttempts.map((attempt) => (
+          <LastAttempt
+            key={whatWasSent(attempt)}
+            attempt={attempt}
+            serverStartedAt={opening.serverStartedAt}
+          />
+        ))}
       </Gutter>
     </DefaultTemplate>
   )
@@ -51,8 +57,8 @@ export async function AdaptationUploadView({
 const shortTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
 
 /**
- * The `adaptation-data` Global as it stands: one row for each of ERAM's files and each thing the
- * NASR bundle supplies.
+ * The `adaptation-data` Global as it stands: one row for each of ERAM's shared files and each thing
+ * the NASR bundle supplies, then one for each file of the reader's centers.
  */
 function Releases({ releases }: { releases: CurrentRelease[] }) {
   return (
@@ -68,9 +74,10 @@ function Releases({ releases }: { releases: CurrentRelease[] }) {
           </tr>
         </thead>
         <tbody>
-          {releases.map(({ key, name, version, date, uploadedAt, uploadedBy }) => (
-            <tr key={key} data-file={name}>
+          {releases.map(({ key, name, artcc, version, date, uploadedAt, uploadedBy }) => (
+            <tr key={`${artcc} ${key}`} data-file={name} data-center={artcc}>
               <th scope="row">
+                {artcc && `${artcc} `}
                 <code>{name}</code>
               </th>
               {uploadedAt ? (
@@ -93,23 +100,30 @@ function Releases({ releases }: { releases: CurrentRelease[] }) {
   )
 }
 
+/** "upload" for the shared files, "ZID upload", or "upload by someone@example.com". */
+function whatWasSent({ of, which }: UploadProgress): string {
+  if (of.kind === 'center') return `${of.artcc} ${which}`
+  if (of.kind === 'sender') return `${which} by ${of.email}`
+  return which
+}
+
 /**
- * How far the last check or upload got, for finding where one stopped: each step with the time
+ * How far a last check or upload got, for finding where one stopped: each step with the time
  * since the start and the server's memory. Shown when the page is loaded, so reload to see it.
  */
 function LastAttempt({
   attempt,
   serverStartedAt,
 }: {
-  attempt: UploadProgress | null
+  attempt: UploadProgress
   serverStartedAt: string
 }) {
-  if (!attempt) return null
   const restarted = attempt.serverStartedAt !== serverStartedAt
   return (
     <details className="adaptation-upload__attempt">
       <summary>
-        Last {attempt.which}: {shortTime(attempt.startedAt)}, {attempt.ended ?? 'never answered'}
+        Last {whatWasSent(attempt)}: {shortTime(attempt.startedAt)},{' '}
+        {attempt.ended ?? 'never answered'}
         {restarted && '; the server has restarted since'}
       </summary>
       <ol>
