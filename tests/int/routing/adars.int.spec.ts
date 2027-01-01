@@ -10,6 +10,7 @@ let noRole: User
 let from: string
 let to: string
 let jets: string
+let props: string
 
 beforeAll(async () => {
   payload = await testPayload()
@@ -43,6 +44,7 @@ beforeEach(async () => {
   from = (await payload.create({ collection: 'airports', data: { icao: 'KXAA' } })).id
   to = (await payload.create({ collection: 'airports', data: { icao: 'KXBB' } })).id
   jets = (await payload.create({ collection: 'aircraft-classes', data: { code: 'XJET' } })).id
+  props = (await payload.create({ collection: 'aircraft-classes', data: { code: 'XPRP' } })).id
 })
 
 const route = (extra: Record<string, unknown> = {}) => ({
@@ -52,6 +54,9 @@ const route = (extra: Record<string, unknown> = {}) => ({
   order: 10,
   ...extra,
 })
+
+const makeCriteria = async (facility: string, eramId: string) =>
+  (await payload.create({ collection: 'nav-criteria', data: { facility, eramId } })).id
 
 const create = (extra: Record<string, unknown> = {}, user: User = editor) =>
   payload.create({ collection: 'adars', data: route(extra) as never, ...as(user) })
@@ -165,14 +170,24 @@ describe('a manual route', () => {
   it('takes classes, requirements and an auto-route limit', async () => {
     const made = await create({
       aircraftClasses: [jets],
+      excludedAircraftClasses: [props],
+      // Two facilities' criteria of one id are two criteria.
       navRequirements: [
-        { criteria: 'rnav-departure', priority: 2 },
-        { criteria: 'point-to-point' },
+        { criteria: await makeCriteria('ZID', 'QD-ONE'), priority: 2 },
+        { criteria: await makeCriteria('ZYY', 'QD-ONE') },
       ],
       autoRouteLimit: 5,
     })
-    expect(made.navRequirements).toHaveLength(2)
-    expect(made.autoRouteLimit).toBe(5)
+    const read = await payload.findByID({ collection: 'adars', id: made.id, ...as(editor) })
+    expect(read).toMatchObject({
+      aircraftClasses: [{ code: 'XJET' }],
+      excludedAircraftClasses: [{ code: 'XPRP' }],
+      navRequirements: [
+        { criteria: { title: 'ZID QD-ONE' }, priority: 2 },
+        { criteria: { title: 'ZYY QD-ONE' } },
+      ],
+      autoRouteLimit: 5,
+    })
   })
 })
 
@@ -223,16 +238,15 @@ describe('the refusals', () => {
   })
 
   it('refuses a navigation requirement listed twice', async () => {
+    const criteria = await makeCriteria('ZID', 'QD-ONE')
     expect(
-      await invalid(
-        create({ navRequirements: [{ criteria: 'rnav-arrival' }, { criteria: 'rnav-arrival' }] }),
-      ),
+      await invalid(create({ navRequirements: [{ criteria }, { criteria, priority: 2 }] })),
     ).toContain('Each navigation requirement can be listed once.')
   })
 
-  it('refuses a navigation criteria that is not one of the three', async () => {
-    expect(await invalid(create({ navRequirements: [{ criteria: 'other' }] }))).toEqual([
-      'This field has an invalid selection.',
+  it('refuses a navigation requirement that names no criteria', async () => {
+    expect(await invalid(create({ navRequirements: [{ priority: 1 }] }))).toEqual([
+      'This field is required.',
     ])
   })
 

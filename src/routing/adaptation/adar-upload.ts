@@ -2,23 +2,24 @@ import { ValidationError, type PayloadRequest } from 'payload'
 import type { Adar } from '@/payload-types'
 import { airportsByIdentifier } from '@/routing/airport'
 import { ADAPTATION_UPLOAD, sameValue } from '@/routing/edited-since-upload'
-import {
-  NO_ROUTES_MESSAGE,
-  missingClassMessage,
-  undefinedClassMessage,
-  unsupportedClassMessage,
-  type AdarFault,
-  type AdarFile,
-  type AdarRecord,
-} from './adar'
+import { NO_ROUTES_MESSAGE, type AdarFile, type AdarRecord } from './adar'
 import type { RecordReport } from './form'
+import {
+  addPlaceholders,
+  heldAs,
+  owned,
+  undefinedClassNote,
+  undefinedCriteriaNote,
+  type HeldRecords,
+  type Named,
+} from './named-records'
 
 /**
  * The routes `ADAR.xml` supplies (routing decisions 0001, 0002, 0004, 0005). Matched on `adarId`: a
  * route in the file is created or has every field the file gives replaced, its admin comment and
  * public id kept; an `adar` route missing from the file is deleted. Manual routes are never touched,
- * and no airport or class is deleted. Every write carries the upload's context flag and sets
- * `editedSinceUpload` false.
+ * and no airport or class is deleted. An airport, class or criteria the CMS lacks is made. Every
+ * write carries the upload's context flag and sets `editedSinceUpload` false.
  */
 
 /** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
@@ -37,46 +38,6 @@ export const ids = (list: readonly unknown[] | null | undefined): string[] =>
       String(typeof each === 'object' && each !== null ? (each as { id: unknown }).id : each),
     )
     .sort()
-
-/**
- * The classes of the `ACCriteria.xml` sent with an ADAR or ADR file, by code: those it defines, and
- * of them those a route may name (`kept`), one list of types or of carriers.
- */
-export type ClassesInUpload = { kept: ReadonlySet<string>; defined: ReadonlySet<string> }
-
-/**
- * A fault for each class a record names that the CMS lacks. A class is there if the CMS has it or
- * the upload's `ACCriteria.xml` brings it (routing 0009). `missing` words the fault for a file sent
- * without one.
- */
-export async function lackingClassFaults(
-  req: PayloadRequest,
-  records: readonly { index: number; id: string; aircraftClasses: readonly string[] }[],
-  classesInUpload: ClassesInUpload | undefined,
-  missing: (id: string, code: string) => string,
-): Promise<AdarFault[]> {
-  const { docs } = await req.payload.find({
-    collection: 'aircraft-classes',
-    where: { code: { in: [...new Set(records.flatMap((record) => record.aircraftClasses))] } },
-    pagination: false,
-    depth: 0,
-    select: { code: true },
-    req,
-    overrideAccess: true,
-  })
-  const have = new Set([...docs.map((doc) => doc.code), ...(classesInUpload?.kept ?? [])])
-  const lacking = !classesInUpload
-    ? missing
-    : (id: string, code: string) =>
-        classesInUpload.defined.has(code)
-          ? unsupportedClassMessage(id, code)
-          : undefinedClassMessage(id, code)
-  return records.flatMap(({ index, id, aircraftClasses }) =>
-    aircraftClasses
-      .filter((code) => !have.has(code))
-      .map((code) => ({ index, message: lacking(id, code) })),
-  )
-}
 
 /**
  * The ids of the airports of these codes, creating those the CMS lacks with one identifier and
@@ -121,55 +82,48 @@ export async function airportsNamed(
   return { airports, created }
 }
 
-/** The ids of the classes the records name; a placeholder for one a check hasn't written. */
-export async function classesNamed(
-  req: PayloadRequest,
-  records: readonly { aircraftClasses: readonly string[] }[],
-): Promise<Identifiers> {
-  const { docs } = await req.payload.find({
-    collection: 'aircraft-classes',
-    pagination: false,
-    select: { code: true },
-    req,
-    overrideAccess: true,
-    depth: 0,
-  })
-  const classes: Identifiers = new Map(docs.map((doc) => [doc.code, doc.id]))
-  for (const code of records.flatMap((record) => record.aircraftClasses)) {
-    if (!classes.has(code)) classes.set(code, `new:${code}`)
-  }
-  return classes
-}
-
-/** Throws a refusal listing every fault the file shows, with the classes the CMS lacks. */
-export async function refuseAdarFaults(
-  req: PayloadRequest,
-  file: AdarFile,
-  classesInUpload: ClassesInUpload | undefined,
-) {
+/** Throws a refusal listing every fault the file shows, in its order. */
+export function refuseAdarFaults({ records, faults }: AdarFile) {
   // A file with no records would remove every `adar` route, which no one sends it to do. Where it
   // has records that were only faulty, their faults say more than this does.
-  if (file.records.length === 0 && file.faults.length === 0) {
+  if (records.length === 0 && faults.length === 0) {
     throw new ValidationError({ errors: [{ path: 'ADAR.xml', message: NO_ROUTES_MESSAGE }] })
   }
-  const named = file.records.map(({ index, adarId, aircraftClasses }) => ({
-    index,
-    id: adarId,
-    aircraftClasses,
-  }))
-  const faults = [
-    ...file.faults,
-    ...(await lackingClassFaults(req, named, classesInUpload, missingClassMessage)),
-  ]
   if (faults.length === 0) return
-  faults.sort((a, b) => a.index - b.index)
   throw new ValidationError({
     errors: faults.map(({ message }) => ({ path: 'ADAR.xml', message })),
   })
 }
 
+/** What the CMS holds, once the upload's `ACCriteria.xml` and `IERRCriteria.xml` are in it. */
+type HeldByCms = { classes: HeldRecords; criteria: HeldRecords }
+
+const classesOf = (record: AdarRecord) => [
+  ...record.aircraftClasses,
+  ...record.excludedAircraftClasses,
+]
+const criteriaOf = (record: AdarRecord) => record.navRequirements.map(({ criteria }) => criteria)
+
+/** A line for each class and criteria a record names that no file defines. */
+function undefinedNotes(record: AdarRecord, { classes, criteria }: HeldByCms): string[] {
+  const names = (named: readonly Named[], held: HeldRecords) => [
+    ...new Set(
+      named
+        .filter((each) => !heldAs(held, each)!.defined)
+        .map(({ facility, id }) => owned(facility, id)),
+    ),
+  ]
+  return [
+    ...names(classesOf(record), classes).map((name) => undefinedClassNote(record.adarId, name)),
+    ...names(criteriaOf(record), criteria).map((name) =>
+      undefinedCriteriaNote(record.adarId, name),
+    ),
+  ]
+}
+
 /** The values of the route a record describes, as written to the collection. */
-function valuesOf(record: AdarRecord, airports: Identifiers, classes: Identifiers) {
+function valuesOf(record: AdarRecord, airports: Identifiers, held: HeldByCms) {
+  const classIds = (named: readonly Named[]) => named.map((each) => heldAs(held.classes, each)!.id)
   return {
     routeString: record.routeString,
     lowerAltitude: record.lowerAltitude,
@@ -179,9 +133,10 @@ function valuesOf(record: AdarRecord, airports: Identifiers, classes: Identifier
     faaComment: record.faaComment,
     departures: record.departures.map((code) => airports.get(code)!),
     arrivals: record.arrivals.map((code) => airports.get(code)!),
-    aircraftClasses: record.aircraftClasses.map((code) => classes.get(code)!),
+    aircraftClasses: classIds(record.aircraftClasses),
+    excludedAircraftClasses: classIds(record.excludedAircraftClasses),
     navRequirements: record.navRequirements.map(({ criteria, priority }) => ({
-      criteria,
+      criteria: heldAs(held.criteria, criteria)!.id,
       priority,
     })),
   }
@@ -190,7 +145,7 @@ function valuesOf(record: AdarRecord, airports: Identifiers, classes: Identifier
 /** Whether a stored route already holds these values (the order of its relationships is not one). */
 function sameRoute(stored: Adar, wanted: ReturnType<typeof valuesOf>) {
   const sortedNav = (
-    rows: readonly { criteria?: string | null; priority?: number | null }[] | null | undefined,
+    rows: readonly { criteria: unknown; priority?: number | null }[] | null | undefined,
   ) =>
     (rows ?? [])
       .map(({ criteria, priority }) => ({ criteria, priority }))
@@ -205,6 +160,7 @@ function sameRoute(stored: Adar, wanted: ReturnType<typeof valuesOf>) {
     sameValue(ids(stored.departures), ids(wanted.departures)) &&
     sameValue(ids(stored.arrivals), ids(wanted.arrivals)) &&
     sameValue(ids(stored.aircraftClasses), ids(wanted.aircraftClasses)) &&
+    sameValue(ids(stored.excludedAircraftClasses), ids(wanted.excludedAircraftClasses)) &&
     sameValue(sortedNav(stored.navRequirements), sortedNav(wanted.navRequirements))
   )
 }
@@ -215,11 +171,14 @@ export async function writeRoutes(
   dryRun: boolean,
   /** Airport identifiers the Airport.xml sent with this file adds, which a check hasn't written. */
   airportsFromFile: ReadonlySet<string>,
-): Promise<{ records: RecordReport; airportsCreated: string[] }> {
+  held: HeldByCms,
+): Promise<{ records: RecordReport; airportsCreated: string[]; notes: string[] }> {
   const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
 
   const { airports, created } = await airportsNamed(req, file.airportIds, dryRun, airportsFromFile)
-  const classes = await classesNamed(req, file.records)
+  const { records: inFile } = file
+  await addPlaceholders(req, 'aircraft-classes', inFile.flatMap(classesOf), held.classes, dryRun)
+  await addPlaceholders(req, 'nav-criteria', inFile.flatMap(criteriaOf), held.criteria, dryRun)
 
   const routes = await req.payload.find({
     collection: 'adars',
@@ -249,7 +208,7 @@ export async function writeRoutes(
   for (const record of file.records) {
     const existing = byAdarId.get(record.adarId)
     byAdarId.delete(record.adarId)
-    const wanted = valuesOf(record, airports, classes)
+    const wanted = valuesOf(record, airports, held)
     if (!existing) {
       added.push(record.adarId)
       if (!dryRun) {
@@ -284,5 +243,6 @@ export async function writeRoutes(
     if (!dryRun) await req.payload.delete({ collection: 'adars', id: route.id, ...as })
   }
 
-  return { records, airportsCreated: created }
+  const notes = inFile.flatMap((record) => undefinedNotes(record, held))
+  return { records, airportsCreated: created, notes }
 }

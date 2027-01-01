@@ -847,11 +847,16 @@ async function seedNavCriteria(payload: Payload): Promise<MadeIn> {
   return into
 }
 
+type RouteParts = { airports: MadeIn; classes: MadeIn; criteria: MadeIn }
+
 /**
  * Three made-up routes between the seeded airports: a permanent manual one, an event one, and one
  * that reads as if it came from the ADAR file, to show its note. All values are invented.
  */
-async function seedRoutes(payload: Payload, airports: MadeIn, classes: MadeIn): Promise<MadeIn> {
+async function seedRoutes(
+  payload: Payload,
+  { airports, classes, criteria }: RouteParts,
+): Promise<MadeIn> {
   const into: MadeIn = {}
   const departures = [airports.KXAA.id]
   const arrivals = [airports.XB1.id]
@@ -860,7 +865,7 @@ async function seedRoutes(payload: Payload, airports: MadeIn, classes: MadeIn): 
     departures,
     arrivals,
     aircraftClasses: [classes.XJET.id],
-    navRequirements: [{ criteria: 'rnav-departure', priority: 1 }],
+    navRequirements: [{ criteria: criteria.full.id, priority: 1 }],
     order: 10,
     adminComment: 'Made-up route for checking the form.',
   })
@@ -1785,8 +1790,12 @@ export async function seedCheck(
   await seedGridLessonPlan(payload, records.tasks, records as Courseware)
   await retireDroppedPosition(payload, records.positions)
   records['aircraft-classes'] = await seedAircraftClasses(payload)
-  records.adars = await seedRoutes(payload, records.airports, records['aircraft-classes'])
   records['nav-criteria'] = await seedNavCriteria(payload)
+  records.adars = await seedRoutes(payload, {
+    airports: records.airports,
+    classes: records['aircraft-classes'],
+    criteria: records['nav-criteria'],
+  })
   records.adrs = await seedAdrs(payload, records.airports, records['aircraft-classes'])
   records.cdrs = await seedCdrs(payload)
   records.fixes = await seedFixes(payload)

@@ -26,7 +26,8 @@
       <ADARArrivalList><AirportID>KORD</AirportID></ADARArrivalList>
       <ADARDepartureList><AirportID>KCMH</AirportID></ADARDepartureList>
       <ADARACClassCriteriaList>
-        <AircraftClassCriteriaID>NATJ</AircraftClassCriteriaID>
+        <AircraftClassCriteriaID>NATALL</AircraftClassCriteriaID>
+        <AircraftClassCriteriaFac>NAT</AircraftClassCriteriaFac>
         <IsExcluded>true</IsExcluded>
       </ADARACClassCriteriaList>
     </ADARRecord>

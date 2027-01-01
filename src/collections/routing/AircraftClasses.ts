@@ -1,4 +1,4 @@
-import type { CollectionConfig, NumberField } from 'payload'
+import type { CollectionConfig, NumberField, Where } from 'payload'
 import { routingAccess } from '@/routing/access'
 import { CENTER } from '@/routing/adaptation/center'
 import {
@@ -51,7 +51,9 @@ export const AircraftClasses: CollectionConfig = {
       refuseDeleteWhileUsed(
         'aircraft-classes',
         (found) => found.code,
-        (id) => ({ aircraftClasses: { equals: id } }),
+        (id): Where => ({
+          or: [{ aircraftClasses: { equals: id } }, { excludedAircraftClasses: { equals: id } }],
+        }),
       ),
     ],
   },

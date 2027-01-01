@@ -1303,9 +1303,13 @@ export interface Adar {
    * Leave empty for any aircraft.
    */
   aircraftClasses?: (string | AircraftClass)[] | null;
+  /**
+   * The route is not for an aircraft in any of these.
+   */
+  excludedAircraftClasses?: (string | AircraftClass)[] | null;
   navRequirements?:
     | {
-        criteria: 'rnav-departure' | 'rnav-arrival' | 'point-to-point';
+        criteria: string | NavCriterion;
         priority?: number | null;
         id?: string | null;
       }[]
@@ -1334,33 +1338,11 @@ export interface Adar {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "cdrs".
- */
-export interface Cdr {
-  id: string;
-  code: string;
-  origin: string;
-  destination: string;
-  departureFix?: string | null;
-  routeString: string;
-  departureCenter?: string | null;
-  arrivalCenter?: string | null;
-  traversedCenters?: string | null;
-  coordinationRequired: boolean;
-  play?: string | null;
-  /**
-   * 1 basic navigation, 2 RNAV departure or arrival procedures, 3 Q-routes or pitch and catch points.
-   */
-  navEquipment?: number | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "nav-criteria".
  */
 export interface NavCriterion {
   id: string;
+  title?: string | null;
   /**
    * The center that owns the criteria.
    */
@@ -1393,6 +1375,29 @@ export interface NavCriterion {
         id?: string | null;
       }[]
     | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "cdrs".
+ */
+export interface Cdr {
+  id: string;
+  code: string;
+  origin: string;
+  destination: string;
+  departureFix?: string | null;
+  routeString: string;
+  departureCenter?: string | null;
+  arrivalCenter?: string | null;
+  traversedCenters?: string | null;
+  coordinationRequired: boolean;
+  play?: string | null;
+  /**
+   * 1 basic navigation, 2 RNAV departure or arrival procedures, 3 Q-routes or pitch and catch points.
+   */
+  navEquipment?: number | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2684,6 +2689,7 @@ export interface AdarsSelect<T extends boolean = true> {
   lowerAltitude?: T;
   upperAltitude?: T;
   aircraftClasses?: T;
+  excludedAircraftClasses?: T;
   navRequirements?:
     | T
     | {
@@ -2730,6 +2736,7 @@ export interface CdrsSelect<T extends boolean = true> {
  * via the `definition` "nav-criteria_select".
  */
 export interface NavCriteriaSelect<T extends boolean = true> {
+  title?: T;
   facility?: T;
   eramId?: T;
   defined?: T;

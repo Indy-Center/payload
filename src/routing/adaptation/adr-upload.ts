@@ -1,15 +1,8 @@
 import { ValidationError, type PayloadRequest } from 'payload'
 import type { Adr } from '@/payload-types'
 import { sameValue } from '@/routing/edited-since-upload'
-import {
-  airportsNamed,
-  classesNamed,
-  context,
-  ids,
-  lackingClassFaults,
-  type ClassesInUpload,
-  type Identifiers,
-} from './adar-upload'
+import { airportsNamed, context, ids, type Identifiers } from './adar-upload'
+import type { AdarFault } from './adar'
 import type { AdrFile, AdrRecord } from './adr'
 import type { RecordReport } from './form'
 
@@ -22,6 +15,68 @@ import type { RecordReport } from './form'
 
 const missingClassMessage = (id: string, code: string) =>
   `Record ${id} names aircraft class ${code}, which the CMS doesn't have. Upload ACCriteria.xml in the same upload as ADR.xml.`
+const undefinedClassMessage = (id: string, code: string) =>
+  `Record ${id} names aircraft class ${code}, which the CMS doesn't have and that ACCriteria.xml doesn't define.`
+const unsupportedClassMessage = (id: string, code: string) =>
+  `Record ${id} names aircraft class ${code}, which isn't a list of aircraft types or a list of carriers. Classes like that aren't supported yet.`
+
+/**
+ * The classes of the `ACCriteria.xml` sent with an ADR file, by code: those it defines, and of them
+ * those a record may name (`kept`), one list of types or of carriers.
+ */
+export type ClassesInUpload = { kept: ReadonlySet<string>; defined: ReadonlySet<string> }
+
+/**
+ * A fault for each class a record names that the CMS lacks. A class is there if the CMS has it or
+ * the upload's `ACCriteria.xml` brings it (routing 0009).
+ */
+async function lackingClassFaults(
+  req: PayloadRequest,
+  records: readonly AdrRecord[],
+  classesInUpload: ClassesInUpload | undefined,
+): Promise<AdarFault[]> {
+  const { docs } = await req.payload.find({
+    collection: 'aircraft-classes',
+    where: { code: { in: [...new Set(records.flatMap((record) => record.aircraftClasses))] } },
+    pagination: false,
+    depth: 0,
+    select: { code: true },
+    req,
+    overrideAccess: true,
+  })
+  const have = new Set([...docs.map((doc) => doc.code), ...(classesInUpload?.kept ?? [])])
+  const lacking = !classesInUpload
+    ? missingClassMessage
+    : (id: string, code: string) =>
+        classesInUpload.defined.has(code)
+          ? unsupportedClassMessage(id, code)
+          : undefinedClassMessage(id, code)
+  return records.flatMap(({ index, adrId, aircraftClasses }) =>
+    aircraftClasses
+      .filter((code) => !have.has(code))
+      .map((code) => ({ index, message: lacking(adrId, code) })),
+  )
+}
+
+/** The ids of the classes the records name; a placeholder for one a check hasn't written. */
+async function classesNamed(
+  req: PayloadRequest,
+  records: readonly AdrRecord[],
+): Promise<Identifiers> {
+  const { docs } = await req.payload.find({
+    collection: 'aircraft-classes',
+    pagination: false,
+    select: { code: true },
+    req,
+    overrideAccess: true,
+    depth: 0,
+  })
+  const classes: Identifiers = new Map(docs.map((doc) => [doc.code, doc.id]))
+  for (const code of records.flatMap((record) => record.aircraftClasses)) {
+    if (!classes.has(code)) classes.set(code, `new:${code}`)
+  }
+  return classes
+}
 
 /** The airports the records name. A crossing line's are kept as text and are not among them. */
 export const airportsOfRecords = (file: AdrFile) =>
@@ -33,15 +88,7 @@ export async function refuseAdrFaults(
   file: AdrFile,
   classesInUpload: ClassesInUpload | undefined,
 ) {
-  const named = file.records.map(({ index, adrId, aircraftClasses }) => ({
-    index,
-    id: adrId,
-    aircraftClasses,
-  }))
-  const faults = [
-    ...file.faults,
-    ...(await lackingClassFaults(req, named, classesInUpload, missingClassMessage)),
-  ]
+  const faults = [...file.faults, ...(await lackingClassFaults(req, file.records, classesInUpload))]
   if (faults.length === 0) return
   faults.sort((a, b) => a.index - b.index)
   throw new ValidationError({

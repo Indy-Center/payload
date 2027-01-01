@@ -1,5 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import { routingAccess } from '@/routing/access'
+import { owned } from '@/routing/adaptation/named-records'
 
 /**
  * What each navigation criteria requires of a flight, as ERAM's `IERRCriteria.xml` defines it (ict
@@ -10,7 +11,8 @@ export const NavCriteria: CollectionConfig = {
   slug: 'nav-criteria',
   labels: { singular: 'Navigation criteria', plural: 'Navigation criteria' },
   admin: {
-    useAsTitle: 'eramId',
+    useAsTitle: 'title',
+    listSearchableFields: ['title'],
     defaultColumns: ['eramId', 'facility', 'group', 'defined'],
     group: 'Routing',
   },
@@ -18,6 +20,19 @@ export const NavCriteria: CollectionConfig = {
   indexes: [{ fields: ['facility', 'eramId'], unique: true }],
   access: { ...routingAccess, create: () => false, update: () => false, delete: () => false },
   fields: [
+    // Its name in the admin: the facility tells two centers' criteria of one id apart in a picker.
+    {
+      name: 'title',
+      type: 'text',
+      index: true,
+      admin: { hidden: true },
+      hooks: {
+        beforeChange: [
+          ({ data, originalDoc }) =>
+            owned(data?.facility ?? originalDoc?.facility, data?.eramId ?? originalDoc?.eramId),
+        ],
+      },
+    },
     {
       name: 'facility',
       type: 'text',

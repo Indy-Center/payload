@@ -2,6 +2,7 @@ import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import type { Payload, PayloadRequest } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as migration from '@/migrations/20261227_013500_adars'
+import * as namedRecords from '@/migrations/20270101_080012_adar_named_records'
 import { resetDatabase, testPayload } from '../courseware/helpers'
 
 /**
@@ -41,11 +42,14 @@ const stored = async () =>
 
 /** Runs `down` then `up`, handing the old shape to `between`; the new names are back afterwards. */
 async function migrate(between: () => Promise<void> = async () => {}) {
+  // The later migration that changed the same tables goes first, and comes back last.
+  await namedRecords.down(args())
   await migration.down(args())
   try {
     await between()
   } finally {
     await migration.up(args())
+    await namedRecords.up(args())
   }
 }
 
@@ -58,6 +62,12 @@ describe('the migration from routes to adars', () => {
       .id
     const props = (await payload.create({ collection: 'aircraft-classes', data: { code: 'XPRP' } }))
       .id
+    const criteria = async (eramId: string) =>
+      (await payload.create({ collection: 'nav-criteria', data: { facility: 'ZID', eramId } })).id
+    const navRequirements = [
+      { criteria: await criteria('RNAV-DEPARTURE'), priority: 1 },
+      { criteria: await criteria('POINT-TO-POINT') },
+    ]
     await payload.create({
       collection: 'adars',
       data: {
@@ -68,10 +78,7 @@ describe('the migration from routes to adars', () => {
         arrivals: [kxcc],
         upperAltitude: 240,
         aircraftClasses: [jets, props],
-        navRequirements: [
-          { criteria: 'rnav-departure', priority: 1 },
-          { criteria: 'point-to-point' },
-        ],
+        navRequirements,
         order: 10,
         faaComment: 'Example FAA comment',
         adminComment: 'Example admin note',
@@ -118,10 +125,7 @@ describe('the migration from routes to adars', () => {
       departures: [kxaa, kxbb],
       arrivals: [kxcc],
       aircraftClasses: [jets, props],
-      navRequirements: [
-        { criteria: 'rnav-departure', priority: 1 },
-        { criteria: 'point-to-point' },
-      ],
+      navRequirements,
     })
   })
 

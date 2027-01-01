@@ -249,9 +249,18 @@ describe('checking and uploading IERRCriteria.xml', () => {
   })
 
   it('keeps, as not defined, one the file no longer has that a route or an ADR names', async () => {
-    const departure = changed(fixture, '>TST-DEPART<', '>RNAV-DEPARTURE<')
-    const first = changed(departure, '>TST-ARRIVE<', '>POINT-TO-POINT<')
+    const first = changed(
+      changed(fixture, '>TST-DEPART<', '>RNAV-DEPARTURE<'),
+      '>TST-ARRIVE<',
+      '>POINT-TO-POINT<',
+    )
     await upload(first)
+    const departure = (
+      await payload.find({
+        collection: 'nav-criteria',
+        where: { eramId: { equals: 'RNAV-DEPARTURE' } },
+      })
+    ).docs[0]!
     const airport = (await payload.create({ collection: 'airports', data: { icao: 'KCMH' } })).id
     // One named by a manual route, which no upload rewrites, and one by an ADR.
     await payload.create({
@@ -261,7 +270,7 @@ describe('checking and uploading IERRCriteria.xml', () => {
         departures: [airport],
         arrivals: [airport],
         order: 1,
-        navRequirements: [{ criteria: 'rnav-departure' }],
+        navRequirements: [{ criteria: departure.id }],
       } as never,
     })
     await payload.create({
@@ -287,17 +296,28 @@ describe('checking and uploading IERRCriteria.xml', () => {
       unchanged: ['ZXX TST-ELSEWHERE'],
       removed: ['ZID TST-PLAIN'],
     })
-    expect((await check(without)).body.files.ierrcriteria.records).toEqual(expected)
+    const notes = [
+      'Record ..QQAAA. names criteria ZID RNAV-DEPARTURE, which no uploaded IERRCriteria.xml defines.',
+      'Record QDDEP1 names criteria ZID POINT-TO-POINT, which no uploaded IERRCriteria.xml defines.',
+    ]
+    expect((await check(without)).body.files.ierrcriteria).toMatchObject({
+      records: expected,
+      notes,
+    })
     expect(await kept()).toEqual(before)
-    expect((await upload(without)).body.files.ierrcriteria.records).toEqual(expected)
+    expect((await upload(without)).body.files.ierrcriteria).toMatchObject({
+      records: expected,
+      notes,
+    })
     expect(await kept()).toEqual(before.map((each) => ({ ...each, defined: false })))
-    expect((await upload(without)).body.files.ierrcriteria.records.changed).toEqual([])
+    const again = (await upload(without)).body.files.ierrcriteria
+    expect(again.records.changed).toEqual([])
+    expect(again.notes).toEqual(notes)
 
     // A file that has them again defines them again.
-    expect((await upload(first)).body.files.ierrcriteria.records.changed).toEqual([
-      'ZID RNAV-DEPARTURE',
-      'ZID POINT-TO-POINT',
-    ])
+    const defining = (await upload(first)).body.files.ierrcriteria
+    expect(defining.records.changed).toEqual(['ZID RNAV-DEPARTURE', 'ZID POINT-TO-POINT'])
+    expect(defining.notes).toBeUndefined()
     expect(await kept()).toEqual(before)
   })
 
@@ -320,7 +340,15 @@ describe('checking and uploading IERRCriteria.xml', () => {
       ])
       expect(response.body.files.ierrcriteria.records.added).toHaveLength(4)
     }
-    expect(await stored()).toHaveLength(4)
+    // The file's four, and the two of ZXX's that the routes name and it doesn't have.
+    const after = await stored()
+    expect(after.filter(({ defined }) => defined)).toHaveLength(4)
+    expect(
+      after.filter(({ defined }) => !defined).map(({ facility, eramId }) => [facility, eramId]),
+    ).toEqual([
+      ['ZXX', 'POINT-TO-POINT'],
+      ['ZXX', 'RNAV-DEPARTURE'],
+    ])
     expect((await payload.count({ collection: 'adars' })).totalDocs).toBe(3)
   })
 })

@@ -9,6 +9,9 @@ let editor: User
 let from: string
 let to: string
 let jets: string
+/** Two navigation criteria. */
+let one: string
+let two: string
 
 beforeAll(async () => {
   payload = await testPayload()
@@ -25,6 +28,10 @@ beforeEach(async () => {
   from = (await payload.create({ collection: 'airports', data: { icao: 'KXAA' } })).id
   to = (await payload.create({ collection: 'airports', data: { icao: 'KXBB' } })).id
   jets = (await payload.create({ collection: 'aircraft-classes', data: { code: 'XJET' } })).id
+  const criteria = async (eramId: string) =>
+    (await payload.create({ collection: 'nav-criteria', data: { facility: 'ZID', eramId } })).id
+  one = await criteria('QD-ONE')
+  two = await criteria('QD-TWO')
 })
 
 /** An `adar` route, made the way an upload makes one. */
@@ -40,7 +47,7 @@ const adarRoute = (source: 'adar' | 'manual' = 'adar') =>
       departures: [from],
       arrivals: [to],
       order: 10,
-      navRequirements: [{ criteria: 'rnav-departure', priority: 2 }],
+      navRequirements: [{ criteria: one, priority: 2 }],
       event: {},
     },
     { [ADAPTATION_UPLOAD]: true },
@@ -64,7 +71,8 @@ describe('a route edited since an upload', () => {
     for (const data of [
       { arrivals: [to, from] },
       { aircraftClasses: [jets] },
-      { navRequirements: [{ criteria: 'rnav-arrival' as const }] },
+      { excludedAircraftClasses: [jets] },
+      { navRequirements: [{ criteria: two, priority: 2 }] },
     ]) {
       const made = await adarRoute()
       await payload.update({ collection: 'adars', id: made.id, data, ...as() })
@@ -241,6 +249,19 @@ describe('deleting an airport or class that routes use', () => {
     await expect(
       payload.delete({ collection: 'aircraft-classes', id: jets, ...as() }),
     ).rejects.toThrow('XJET is used by 2 routes. Remove it from them first.')
+  })
+
+  it('refuses a class a route excludes', async () => {
+    await createRoute({
+      routeString: '..OWEBO.',
+      departures: [from],
+      arrivals: [to],
+      order: 1,
+      excludedAircraftClasses: [jets],
+    })
+    await expect(
+      payload.delete({ collection: 'aircraft-classes', id: jets, ...as() }),
+    ).rejects.toThrow('XJET is used by 1 route. Remove it from them first.')
   })
 
   it('deletes an airport or class no route uses', async () => {

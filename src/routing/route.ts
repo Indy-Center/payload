@@ -20,6 +20,7 @@ export const ORDER_MESSAGE =
   "Give a permanent route an order: lower is preferred, and it ranks among ADAR's."
 export const WHOLE_NUMBER_MESSAGE = 'Use a whole number.'
 
+/** The criteria an ADR's requirement may name. */
 export const NAV_CRITERIA = ['rnav-departure', 'rnav-arrival', 'point-to-point'] as const
 
 /** A route string upper-cased and trimmed; anything that is not text is left for the checks. */
@@ -44,8 +45,9 @@ export function altitudeProblem(
   return true
 }
 
+/** `criteria` is whatever tells one from another: its row's id, or its facility and id in a file. */
 export function navRequirementsProblem(
-  value: readonly { criteria?: string | null }[] | null | undefined,
+  value: readonly { criteria?: unknown }[] | null | undefined,
 ): string | true {
   const seen = (value ?? []).map((row) => row?.criteria).filter(Boolean)
   return new Set(seen).size === seen.length ? true : NAV_REPEAT_MESSAGE

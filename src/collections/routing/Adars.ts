@@ -11,7 +11,6 @@ import { editedSinceUploadField, markEdited } from '@/routing/edited-since-uploa
 import {
   ARRIVAL_MESSAGE,
   DEPARTURE_MESSAGE,
-  NAV_CRITERIA,
   WHOLE_NUMBER_MESSAGE,
   altitudeProblem,
   eventOrderProblem,
@@ -172,16 +171,23 @@ export const Adars: CollectionConfig = {
       admin: { description: 'Leave empty for any aircraft.' },
     },
     {
+      name: 'excludedAircraftClasses',
+      type: 'relationship',
+      relationTo: 'aircraft-classes',
+      hasMany: true,
+      admin: { description: 'The route is not for an aircraft in any of these.' },
+    },
+    {
       name: 'navRequirements',
       type: 'array',
       validate: (value: unknown) =>
-        navRequirementsProblem(value as { criteria?: string | null }[] | null | undefined),
+        navRequirementsProblem(value as { criteria?: unknown }[] | null | undefined),
       fields: [
         {
           name: 'criteria',
-          type: 'select',
+          type: 'relationship',
+          relationTo: 'nav-criteria',
           required: true,
-          options: [...NAV_CRITERIA],
         },
         {
           name: 'priority',

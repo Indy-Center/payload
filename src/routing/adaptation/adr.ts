@@ -1,23 +1,29 @@
 import {
+  NAV_CRITERIA,
   WHOLE_NUMBER_MESSAGE,
   altitudeProblem,
   isWhole,
   orderProblem,
   routeStringValue,
 } from '@/routing/route'
-import {
-  ANY_AIRCRAFT,
-  IERR_CRITERIA,
-  airportsOf,
-  excludedClassMessage,
-  numberOf,
-  unknownCriteriaMessage,
-  type AdarFault,
-  type AdarNavRequirement,
-} from './adar'
+import { ANY_AIRCRAFT, airportsOf, numberOf, type AdarFault } from './adar'
 import { parseCoordinate } from './airport'
 import type { Release } from './form'
 import { childOf, childrenOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
+
+type AdrNavRequirement = { criteria: (typeof NAV_CRITERIA)[number]; priority: number | null }
+
+/** The IERR criteria the file may name, as the collection spells them (0005). */
+const IERR_CRITERIA: Record<string, (typeof NAV_CRITERIA)[number]> = {
+  'RNAV-DEPARTURE': 'rnav-departure',
+  'RNAV-ARRIVAL': 'rnav-arrival',
+  'POINT-TO-POINT': 'point-to-point',
+}
+
+const excludedClassMessage = (id: string, code: string) =>
+  `Record ${id} excludes aircraft class ${code}. Excluded classes aren't supported yet.`
+const unknownCriteriaMessage = (id: string, criteria: string) =>
+  `Record ${id} has IERR criteria ${criteria}, which isn't one of RNAV-DEPARTURE, RNAV-ARRIVAL or POINT-TO-POINT.`
 
 /**
  * `ADR.xml`, read for adapted departure routes (ict 0018, 0019). Each `ADRRecord` becomes the
@@ -65,7 +71,7 @@ export type AdrRecord = {
   autoRouteLimit: number | null
   /** Class codes the record names (`NATALL`, which names none, left out). */
   aircraftClasses: string[]
-  navRequirements: AdarNavRequirement[]
+  navRequirements: AdrNavRequirement[]
   /** Null on a silent record, which has `silentRouteString` in its place. */
   routeString: string | null
   silentRouteString: string | null
@@ -225,7 +231,7 @@ function crossingLineOf(line: XmlElement, adrId: string, report: Report): AdrCro
 }
 
 function navRequirementsOf(record: XmlElement, adrId: string, { fault, problem }: Report) {
-  return childrenOf(record, 'ADRIERRCriteria').flatMap((element): AdarNavRequirement[] => {
+  return childrenOf(record, 'ADRIERRCriteria').flatMap((element): AdrNavRequirement[] => {
     const id = textOf(element, 'IERRCriteriaID') ?? ''
     const criteria = IERR_CRITERIA[id.toUpperCase()]
     if (!criteria) {

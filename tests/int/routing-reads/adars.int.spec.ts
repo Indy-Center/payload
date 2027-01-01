@@ -37,13 +37,17 @@ beforeEach(async () => {
     slug: 'adaptation-data',
     data: { adar: { releaseVersion: 'EX-1', releaseDate: '2026-03-12' } },
   })
+  const criteria = await payload.create({
+    collection: 'nav-criteria',
+    data: { facility: 'ZID', eramId: 'RNAV-DEPARTURE' },
+  })
   await make({
     source: 'adar',
     adarId: 'EX-ADAR-1',
     routeString: 'A.TO.B',
     upperAltitude: 240,
     aircraftClasses: [jets],
-    navRequirements: [{ criteria: 'rnav-departure', priority: 1 }],
+    navRequirements: [{ criteria: criteria.id, priority: 1 }],
     faaComment: 'Example FAA comment',
     adminComment: 'Example admin note',
   })

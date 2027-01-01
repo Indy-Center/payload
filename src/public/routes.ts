@@ -1,8 +1,8 @@
 import type { PayloadRequest, Where } from 'payload'
 import { airportCode, type AirportIdentifiers } from '@/routing/airport'
 
-/** Which way a navigation requirement is met (routing decision 0005). */
-export type PublicNavCriteria = 'rnav-departure' | 'rnav-arrival' | 'point-to-point'
+/** The id, in lower case, of the criteria a requirement names, such as rnav-departure. */
+export type PublicNavCriteria = string
 
 /**
  * The routes, with the ADAR release they came from: what `GET /api/routing/v1/adars` serves, there
@@ -85,7 +85,7 @@ export const notEnded = (now: Date): Where => ({
 
 /**
  * Every route but an event route whose end has passed (routing 0007), narrowed by `departure` and
- * `arrival` when given (routing 0008). Airports and classes are populated in the one read, never
+ * `arrival` when given (routing 0008). Airports, classes and criteria are populated in the one read, never
  * one query per route.
  */
 export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes> {
@@ -138,7 +138,11 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
       order: true,
       event: true,
     },
-    populate: { airports: { icao: true, faa: true }, 'aircraft-classes': { code: true } },
+    populate: {
+      airports: { icao: true, faa: true },
+      'aircraft-classes': { code: true },
+      'nav-criteria': { eramId: true },
+    },
     req,
   })
 
@@ -154,7 +158,7 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
       upperAltitude: route.upperAltitude,
       aircraftClasses: classCodes(route.aircraftClasses),
       navRequirements: (route.navRequirements ?? []).map((requirement) => ({
-        criteria: requirement.criteria,
+        criteria: (requirement.criteria as { eramId: string }).eramId.toLowerCase(),
         priority: requirement.priority ?? null,
       })),
       order: route.order ?? null,

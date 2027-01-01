@@ -1,7 +1,6 @@
 import {
   ARRIVAL_MESSAGE,
   DEPARTURE_MESSAGE,
-  NAV_CRITERIA,
   WHOLE_NUMBER_MESSAGE,
   altitudeProblem,
   isWhole,
@@ -11,18 +10,17 @@ import {
   routeStringValue,
 } from '@/routing/route'
 import type { Release } from './form'
-import { childOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
+import { owned, type Named } from './named-records'
+import { childOf, childrenOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
 
 /**
  * `ADAR.xml`, read for routes (routing decisions 0001, 0002, 0004, 0005). Each `ADARRecord` becomes
- * the values of an `adar` route. What the file alone can show wrong is found here, as faults to
- * list together; what needs the CMS (an aircraft class it doesn't have) is found by the upload.
+ * the values of an `adar` route. What is wrong with one is found here, as faults to list together. A
+ * class or criteria the CMS lacks is not a fault (ict 0033).
  */
 
-export type AdarNavRequirement = {
-  criteria: (typeof NAV_CRITERIA)[number]
-  priority: number | null
-}
+/** A criteria's `id` is as the file writes it. */
+export type AdarNavRequirement = { criteria: Named; priority: number | null }
 
 export type AdarRecord = {
   /** The record's place among the file's records. */
@@ -37,8 +35,9 @@ export type AdarRecord = {
   /** Airport identifiers, upper-case, each once. */
   departures: string[]
   arrivals: string[]
-  /** Class codes the record names (`NATALL`, which names none, left out). */
-  aircraftClasses: string[]
+  /** The classes the record includes (`NATALL`, which names none, left out), each once. */
+  aircraftClasses: Named[]
+  excludedAircraftClasses: Named[]
   navRequirements: AdarNavRequirement[]
 }
 
@@ -60,27 +59,17 @@ export type AdarFile = {
   airportIds: Set<string>
 }
 
-/** The IERR criteria the file may name, as the Routes collection spells them (0005). */
-export const IERR_CRITERIA: Record<string, (typeof NAV_CRITERIA)[number]> = {
-  'RNAV-DEPARTURE': 'rnav-departure',
-  'RNAV-ARRIVAL': 'rnav-arrival',
-  'POINT-TO-POINT': 'point-to-point',
-}
-
 /** Any class that means "any aircraft": it adds no class to a route (0002). */
 export const ANY_AIRCRAFT = 'NATALL'
+const NO_AIRCRAFT = 'NATNONE'
 
 export const missingRecordIdMessage = (index: number) => `Record ${index + 1} has no ADAR_ID.`
-export const missingClassMessage = (id: string, code: string) =>
-  `Record ${id} names aircraft class ${code}, which the CMS doesn't have. Upload ACCriteria.xml in the same upload as ADAR.xml.`
-export const undefinedClassMessage = (id: string, code: string) =>
-  `Record ${id} names aircraft class ${code}, which the CMS doesn't have and that ACCriteria.xml doesn't define.`
-export const unsupportedClassMessage = (id: string, code: string) =>
-  `Record ${id} names aircraft class ${code}, which isn't a list of aircraft types or a list of carriers. Classes like that aren't supported yet.`
-export const excludedClassMessage = (id: string, code: string) =>
-  `Record ${id} excludes aircraft class ${code}. Excluded classes aren't supported yet.`
-export const unknownCriteriaMessage = (id: string, criteria: string) =>
-  `Record ${id} has IERR criteria ${criteria}, which isn't one of RNAV-DEPARTURE, RNAV-ARRIVAL or POINT-TO-POINT.`
+/** The files' schema requires the facility: without it there is no telling which one is meant. */
+const noFacilityMessage = (id: string, kind: 'class' | 'criteria', named: string) =>
+  `Record ${id} names ${kind} ${named} without its facility.`
+/** Neither is a class the CMS can hold, and read as no class the record would fit any aircraft. */
+const notAClassMessage = (id: string, code: string, excluded: boolean) =>
+  `Record ${id} ${excluded ? 'excludes' : 'names'} ${code}, which the CMS can't store as a class.`
 export const NO_ROUTES_MESSAGE = 'That ADAR.xml has no routes in it. Nothing was changed.'
 export const repeatedIdMessage = (id: string) => `ADAR_ID ${id} appears twice.`
 
@@ -150,34 +139,48 @@ export async function readAdar(source: XmlSource): Promise<AdarFile> {
       if (departures.length === 0) problem(DEPARTURE_MESSAGE)
       if (arrivals.length === 0) problem(ARRIVAL_MESSAGE)
 
-      const aircraftClasses: string[] = []
-      for (const list of element.children.filter(
-        (child) => child.name === 'ADARACClassCriteriaList',
-      )) {
-        const code = textOf(list, 'AircraftClassCriteriaID')?.toUpperCase()
-        if (!code) continue
-        if (textOf(list, 'IsExcluded')?.toLowerCase() === 'true') {
-          fault(excludedClassMessage(adarId, code))
-        } else if (code !== ANY_AIRCRAFT && !aircraftClasses.includes(code)) {
-          aircraftClasses.push(code)
+      const aircraftClasses = new Map<string, Named>()
+      const excludedAircraftClasses = new Map<string, Named>()
+      for (const list of childrenOf(element, 'ADARACClassCriteriaList')) {
+        const id = textOf(list, 'AircraftClassCriteriaID')?.toUpperCase()
+        if (!id) continue
+        const excluded = textOf(list, 'IsExcluded')?.toLowerCase() === 'true'
+        if (id === ANY_AIRCRAFT && !excluded) continue
+        if (id === ANY_AIRCRAFT || id === NO_AIRCRAFT) {
+          fault(notAClassMessage(adarId, id, excluded))
+          continue
+        }
+        const facility = textOf(list, 'AircraftClassCriteriaFac')?.toUpperCase()
+        if (!facility) fault(noFacilityMessage(adarId, 'class', id))
+        else {
+          const named = excluded ? excludedAircraftClasses : aircraftClasses
+          named.set(owned(facility, id), { facility, id })
         }
       }
 
       const navRequirements: AdarNavRequirement[] = []
-      for (const criteria of element.children.filter(
-        (child) => child.name === 'ADARIERRCriteria',
-      )) {
-        const id = textOf(criteria, 'IERRCriteriaID') ?? ''
-        const known = IERR_CRITERIA[id.toUpperCase()]
-        if (!known) {
-          fault(unknownCriteriaMessage(adarId, id))
+      for (const requirement of childrenOf(element, 'ADARIERRCriteria')) {
+        const id = textOf(requirement, 'IERRCriteriaID')
+        const facility = textOf(requirement, 'IERRFacility')?.toUpperCase()
+        if (!id || !facility) {
+          fault(
+            id
+              ? noFacilityMessage(adarId, 'criteria', id)
+              : `Record ${adarId} has a navigation requirement that names no criteria.`,
+          )
           continue
         }
-        const priority = numberOf(textOf(criteria, 'RoutePriority'))
+        const priority = numberOf(textOf(requirement, 'RoutePriority'))
         if (priority !== null && !isWhole(priority)) problem(WHOLE_NUMBER_MESSAGE)
-        navRequirements.push({ criteria: known, priority })
+        navRequirements.push({ criteria: { facility, id }, priority })
       }
-      problem(navRequirementsProblem(navRequirements))
+      problem(
+        navRequirementsProblem(
+          navRequirements.map(({ criteria: { facility, id } }) => ({
+            criteria: owned(facility, id),
+          })),
+        ),
+      )
 
       records.push({
         index: at,
@@ -190,7 +193,8 @@ export async function readAdar(source: XmlSource): Promise<AdarFile> {
         faaComment: textOf(element, 'UserComment') ?? '',
         departures,
         arrivals,
-        aircraftClasses,
+        aircraftClasses: [...aircraftClasses.values()],
+        excludedAircraftClasses: [...excludedAircraftClasses.values()],
         navRequirements,
       })
     },
