@@ -1,11 +1,10 @@
 import type { Cdr } from '@/payload-types'
-import { CENTER } from './center'
 import { csvLines, readCsv } from './csv'
 import { NotThatFile } from './not-that-file'
 
 /**
- * The FAA's CDR file, read for the CDRs departing Indy Center (ict 0013, 0023): the rows whose
- * `DCNTR` is `ZID`. Other centers' rows and incomplete ones are skipped and counted, and of two
+ * The FAA's CDR file, read for the CDRs departing one center (ict 0013, 0023): the rows whose
+ * `DCNTR` is its id. Other centers' rows and incomplete ones are skipped and counted, and of two
  * rows with one code the last wins. The file names no release. It comes as `codedswap_db.csv`, or
  * as the `CDR.csv` of the NASR bundle, which has the same columns and then `Length`.
  */
@@ -24,12 +23,13 @@ const HEADERS = [HEADER, `${HEADER},Length`]
 
 export const NOT_CDR_FILE_MESSAGE =
   "That isn't the FAA's CDR file: its header is not the one expected."
-export const NO_CDRS_MESSAGE = 'That CDR file has no routes departing ZID. Nothing was changed.'
+export const noCdrsMessage = (center: string) =>
+  `That CDR file has no routes departing ${center}. Nothing was changed.`
 
 const NAV_EQUIPMENT: Record<string, number> = { '1': 1, '2': 2, '3': 3 }
 
-/** The file's CDRs departing ZID, which may be none. Refuses a file with another header. */
-export function cdrsOf(text: string): CdrFile {
+/** The file's CDRs departing the center, which may be none. Refuses a file with another header. */
+export function cdrsOf(text: string, center: string): CdrFile {
   const [header, ...rows] = readCsv(csvLines(text))
   if (!HEADERS.includes((header ?? []).join(','))) throw new NotThatFile(NOT_CDR_FILE_MESSAGE)
 
@@ -48,7 +48,7 @@ export function cdrsOf(text: string): CdrFile {
       play,
       navEquipment = '',
     ] = fields
-    if (departureCenter !== CENTER || !code || !origin || !destination || !routeString) continue
+    if (departureCenter !== center || !code || !origin || !destination || !routeString) continue
     byCode.set(code.toUpperCase(), {
       code: code.toUpperCase(),
       origin: origin.toUpperCase(),
@@ -66,9 +66,9 @@ export function cdrsOf(text: string): CdrFile {
   return { cdrs: [...byCode.values()], skipped: rows.length - byCode.size }
 }
 
-/** The CDR file sent on its own. Refuses one with no route departing ZID. */
-export function readCdrs(text: string): CdrFile {
-  const file = cdrsOf(text)
-  if (file.cdrs.length === 0) throw new NotThatFile(NO_CDRS_MESSAGE)
+/** The CDR file sent on its own. Refuses one with no route departing the center. */
+export function readCdrs(text: string, center: string): CdrFile {
+  const file = cdrsOf(text, center)
+  if (file.cdrs.length === 0) throw new NotThatFile(noCdrsMessage(center))
   return file
 }

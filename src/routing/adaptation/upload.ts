@@ -2,7 +2,7 @@ import { APIError, ValidationError, type Endpoint, type PayloadRequest } from 'p
 import { mayActAs, type RoleHolder } from '@/cms-admin'
 import { inTransaction } from '@/courseware/edition-actions'
 import type { Adr, NavCriterion, User } from '@/payload-types'
-import { keepsCenter, keepsSharedData, ROUTING_EDITOR } from '@/routing/access'
+import { keepsCenter, keepsSharedData, ROUTING_EDITOR, SHARED_DATA_CENTER } from '@/routing/access'
 import { airportCode, airportsByIdentifier } from '@/routing/airport'
 import { notYourFileMessage } from '@/routing/artcc'
 import { sameValue } from '@/routing/edited-since-upload'
@@ -13,7 +13,6 @@ import { context, refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAdr, type AdrFile } from './adr'
 import { refuseAdrFaults, writeAdrs } from './adr-upload'
 import { readAirports, type AirportFile } from './airport'
-import { CENTER } from './center'
 import { readCdrs, type CdrFile } from './cdrs'
 import { writeCdrs } from './cdrs-upload'
 import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
@@ -112,7 +111,7 @@ async function readFiles(req: PayloadRequest, form: FormData, progress: Progress
         await progress.step('unpacking the bundle')
         parsed.nasr = await readNasrInSteps(bytes, (stage) => progress.step(`bundle: ${stage}`))
       }
-      if (key === 'cdrs') parsed.cdrs = readCdrs(await blob.text())
+      if (key === 'cdrs') parsed.cdrs = readCdrs(await blob.text(), SHARED_DATA_CENTER)
     } catch (error) {
       if (!(error instanceof NotThatFile)) throw error
       faults.push({ path: name, message: error.message })
@@ -212,17 +211,17 @@ async function writeAircraftClasses(
     ...file.classes.map(({ facility, code }) => owned(facility, code)),
   ])
   for (const [code, doc] of unowned) {
-    const name = owned(CENTER, code)
+    const name = owned(SHARED_DATA_CENTER, code)
     // The center has one of that code already: the class stays as it is, for an editor to settle.
     if (taken.has(name)) continue
-    held.byName.set(name, heldClass(doc.id, { ...doc, facility: CENTER }))
+    held.byName.set(name, heldClass(doc.id, { ...doc, facility: SHARED_DATA_CENTER }))
     held.unowned.delete(code)
     changed.push(name)
     if (!dryRun) {
       await req.payload.update({
         collection: 'aircraft-classes',
         id: doc.id,
-        data: { facility: CENTER },
+        data: { facility: SHARED_DATA_CENTER },
         ...as,
       })
     }

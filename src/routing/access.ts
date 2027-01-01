@@ -41,11 +41,15 @@ export function keepsCenter(someone: Person, artcc: string): boolean {
   return centers === 'all' || centers.includes(artcc)
 }
 
+/** The center that keeps the data every center shares: Indy Center. */
+export const SHARED_DATA_CENTER = CENTER
+
 /**
  * Whether they keep the data every center shares, such as the airports and the national files: a
  * routing editor of Indy Center's, or the CMS admin.
  */
-export const keepsSharedData = (someone: Person): boolean => keepsCenter(someone, CENTER)
+export const keepsSharedData = (someone: Person): boolean =>
+  keepsCenter(someone, SHARED_DATA_CENTER)
 
 export const sharedDataKeepersOnly: Access = ({ req }) => keepsSharedData(req.user as Person)
 

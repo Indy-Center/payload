@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { readCdrs } from '@/routing/adaptation/cdrs'
+import { readCdrs as readCdrsOf } from '@/routing/adaptation/cdrs'
 import { NotThatFile } from '@/routing/adaptation/not-that-file'
 
 /** The reader of `codedswap_db.csv`, with invented rows. */
+
+const readCdrs = (text: string) => readCdrsOf(text, 'ZID')
 
 const HEADER = 'RCode,Orig,Dest,DepFix,Route String,DCNTR,ACNTR,TCNTRs,CoordReq,Play,NavEqp'
 

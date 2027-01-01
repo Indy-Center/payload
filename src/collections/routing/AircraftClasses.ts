@@ -1,6 +1,5 @@
 import type { CollectionConfig, NumberField, Where } from 'payload'
-import { aircraftClassAccess } from '@/routing/access'
-import { CENTER } from '@/routing/adaptation/center'
+import { aircraftClassAccess, SHARED_DATA_CENTER } from '@/routing/access'
 import {
   editedSinceUploadField,
   markEdited,
@@ -62,7 +61,7 @@ export const AircraftClasses: CollectionConfig = {
       name: 'facility',
       type: 'text',
       index: true,
-      defaultValue: CENTER,
+      defaultValue: SHARED_DATA_CENTER,
       hooks: { beforeValidate: [({ value }) => upperCase(value)] },
       validate: (
         value: string | null | undefined,
