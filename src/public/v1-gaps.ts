@@ -14,7 +14,7 @@ const idOf = (related: unknown) =>
 /**
  * Whether v1 can carry a stored record, judged by the classes and criteria it names; that a route is
  * silent is for the caller, since v1 has a place for a silent ADR. The classes and criteria are read
- * once here, not populated on each record: a national class has nearly two thousand types.
+ * once here, not populated on each record: a class can list very many types.
  */
 export async function v1Carries(req: PayloadRequest): Promise<(record: Naming) => boolean> {
   // Past access, for the guarded reads (payload 0006).
