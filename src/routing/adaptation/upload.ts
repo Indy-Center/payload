@@ -347,7 +347,8 @@ async function namingCriteria(
     navRequirements.map(({ criteria }) => owned(criteria.facility, criteria.id))
   return [
     ...routes.map((route) => ({
-      record: route.adarId || route.routeString,
+      // A route with no ADAR id is not silent: it has a route string.
+      record: route.adarId || route.routeString || '',
       criteria: namesStored(route),
       replaced: adar !== undefined && route.source === 'adar',
     })),

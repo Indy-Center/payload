@@ -93,9 +93,10 @@ export const notEnded = (now: Date): Where => ({
 })
 
 /**
- * Every route but an event route whose end has passed (routing 0007), narrowed by `departure` and
- * `arrival` when given (routing 0008). Airports, classes and criteria are populated in the one read, never
- * one query per route.
+ * Every route but a silent one, which has no route string for this shape to carry, and an event
+ * route whose end has passed (routing 0007); narrowed by `departure` and `arrival` when given
+ * (routing 0008). Airports, classes and criteria are populated in the one read, never one query per
+ * route.
  */
 export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes> {
   const departure = upper(req.query?.departure)
@@ -157,6 +158,7 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
 
   const routes = docs
     .filter((route) => !route.event?.end || !ended(route.event.end, now))
+    .flatMap((route) => (route.routeString ? [{ ...route, routeString: route.routeString }] : []))
     .map((route): PublicRoute => ({
       id: route.adarId || route.publicId || '',
       source: route.source,

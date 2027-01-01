@@ -3,6 +3,7 @@ import type { Payload, PayloadRequest } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as migration from '@/migrations/20261227_013500_adars'
 import * as namedRecords from '@/migrations/20270101_080012_adar_named_records'
+import * as otherFields from '@/migrations/20270101_091913_adar_other_fields'
 import { resetDatabase, testPayload } from '../courseware/helpers'
 
 /**
@@ -42,7 +43,8 @@ const stored = async () =>
 
 /** Runs `down` then `up`, handing the old shape to `between`; the new names are back afterwards. */
 async function migrate(between: () => Promise<void> = async () => {}) {
-  // The later migration that changed the same tables goes first, and comes back last.
+  // The later migrations that changed the same tables go first, and come back last.
+  await otherFields.down(args())
   await namedRecords.down(args())
   await migration.down(args())
   try {
@@ -50,6 +52,7 @@ async function migrate(between: () => Promise<void> = async () => {}) {
   } finally {
     await migration.up(args())
     await namedRecords.up(args())
+    await otherFields.up(args())
   }
 }
 
@@ -118,7 +121,13 @@ describe('the migration from routes to adars', () => {
       expect(await count('routes_nav_requirements')).toBe(2)
     })
 
-    expect(await tables()).toEqual(['adars', 'adars_nav_requirements', 'adars_rels'])
+    expect(await tables()).toEqual([
+      'adars',
+      'adars_nav_requirements',
+      'adars_rels',
+      'adars_texts',
+      'adars_transmitted_altitudes',
+    ])
     expect(await stored()).toEqual(before)
     const adar = (await stored()).find((route) => route.adarId === 'EX-ADAR-1')
     expect(adar).toMatchObject({

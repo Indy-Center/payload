@@ -9,6 +9,7 @@ export const MAX_ALTITUDE = 99900
 
 export const ROUTE_STRING_MESSAGE =
   "A route string is written in ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5., using letters, digits, dots, / and +."
+export const SILENT_MESSAGE = 'A silent route has a silent route string in place of a route string.'
 export const DEPARTURE_MESSAGE = 'Give the route at least one departure airport.'
 export const ARRIVAL_MESSAGE = 'Give the route at least one arrival airport.'
 export const ALTITUDE_MESSAGE = 'Altitudes are between 0 and 99,900 feet.'
@@ -26,6 +27,15 @@ export const routeStringValue = (value: unknown): unknown =>
 
 export const routeStringProblem = (value: string | null | undefined): string | true =>
   value && ROUTE_STRING_PATTERN.test(value) ? true : ROUTE_STRING_MESSAGE
+
+/** A route from ADAR.xml may be silent: a silent route string, in place of the route string. */
+export function storedRouteStringProblem(
+  value: string | null | undefined,
+  { source, silentRouteString }: { source?: string | null; silentRouteString?: string | null },
+): string | true {
+  if (source !== 'adar' || !silentRouteString) return routeStringProblem(value)
+  return value ? SILENT_MESSAGE : true
+}
 
 export const hasEntries = (value: unknown): boolean => Array.isArray(value) && value.length > 0
 

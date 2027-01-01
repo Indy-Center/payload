@@ -380,6 +380,130 @@ describe('uploading ADAR.xml', () => {
     })
   })
 
+  describe('a silent record and the rest of what a record holds', () => {
+    const shown = '<RouteString>..ZZXXX.</RouteString>'
+    const silent = `<ClearanceSupportAlphas>INVENTED TEXT</ClearanceSupportAlphas>
+      <SilentRouteString>..zzqqq..ZZRRR.</SilentRouteString>`
+    const band = (lower: string, upper: string, altitude: string, fix = '') =>
+      `<SubstituteCoordinationData>
+        <LowerAltitude>${lower}</LowerAltitude><UpperAltitude>${upper}</UpperAltitude>
+        <TransmittedAltitude>${altitude}</TransmittedAltitude>${fix}
+      </SubstituteCoordinationData>`
+    const content = `<DepartureContentCriteria>
+        <ContentCriteria>..zzsss..</ContentCriteria><ContentCriteria>..ZZTTT.ZZUU7..</ContentCriteria>
+      </DepartureContentCriteria>
+      <DestinationContentCriteria><ContentCriteria>..ZZVVV.</ContentCriteria></DestinationContentCriteria>`
+    const bands =
+      band('0', '175', '135', '<TransmittedAltitudeFix>ZZWWW</TransmittedAltitudeFix>') +
+      band('176', '999', '285')
+    /** An ADAR file of one record, TSTX, with these alphas and these elements at its end. */
+    const fileOf = (alphas: string, rest = '') => ({
+      text: anyAircraft.text
+        .replace(shown, alphas)
+        .replace('</ADARRecord>', `${rest}</ADARRecord>`),
+    })
+    const full = fileOf(silent, content + bands)
+
+    it('stores each, and says the route is unchanged when it comes again', async () => {
+      const answer = await upload({ adar: full })
+
+      expect(answer.status).toBe(200)
+      expect(adarOf(answer).notes).toBeUndefined()
+      const route = await routeNamed('TSTX')
+      expect(route).toMatchObject({
+        routeString: null,
+        silentRouteString: '..ZZQQQ..ZZRRR.',
+        clearanceText: 'INVENTED TEXT',
+        departureContentCriteria: ['..ZZSSS..', '..ZZTTT.ZZUU7..'],
+        destinationContentCriteria: ['..ZZVVV.'],
+        transmittedAltitudes: [
+          {
+            lowerAltitude: 0,
+            upperAltitude: 175,
+            transmittedAltitude: 135,
+            transmittedAltitudeFix: 'ZZWWW',
+          },
+          {
+            lowerAltitude: 176,
+            upperAltitude: 999,
+            transmittedAltitude: 285,
+            transmittedAltitudeFix: null,
+          },
+        ],
+      })
+      expect(adarOf(await upload({ adar: full })).records).toMatchObject({
+        changed: [],
+        unchanged: ['TSTX'],
+      })
+    })
+
+    it.each([
+      ['silent route string', 'ZZRRR', 'ZZRR2'],
+      ['clearance text', 'INVENTED TEXT', 'OTHER TEXT'],
+      ['departure content criteria', 'ZZTTT', 'ZZTT2'],
+      ['destination content criteria', 'ZZVVV', 'ZZVV2'],
+      ['transmitted altitude', '>285<', '>290<'],
+      ['transmitted altitude’s fix', 'ZZWWW', 'ZZWW2'],
+    ])('says a route changed when its %s does', async (_, from, to) => {
+      await upload({ adar: full })
+
+      const answer = await upload({ adar: { text: full.text.replace(from, to) } })
+
+      expect(adarOf(answer).records.changed).toEqual(['TSTX'])
+    })
+
+    it('takes a record from silent to not, and empties what it no longer has', async () => {
+      await upload({ adar: full })
+      const { id } = await routeNamed('TSTX')
+      await payload.update({ collection: 'adars', id, data: { order: 9 } })
+
+      const answer = await upload({ adar: anyAircraft })
+
+      // An edited silent route is named by its silent route string.
+      expect(adarOf(answer).records).toMatchObject({
+        changed: ['TSTX'],
+        editedByHand: ['TSTX: ..ZZQQQ..ZZRRR.'],
+      })
+      const route = await routeNamed('TSTX')
+      expect(route).toMatchObject({
+        routeString: '..ZZXXX.',
+        silentRouteString: null,
+        clearanceText: null,
+      })
+      expect(route.departureContentCriteria ?? []).toEqual([])
+      expect(route.destinationContentCriteria ?? []).toEqual([])
+      expect(route.transmittedAltitudes ?? []).toEqual([])
+    })
+
+    it.each([
+      [
+        'no route string of either kind',
+        fileOf(''),
+        'Record TSTX has neither a route string nor a silent route string.',
+      ],
+      [
+        'both route strings',
+        fileOf(shown + silent),
+        'Record TSTX has both a route string and a silent route string.',
+      ],
+      ...[
+        ['a transmitted altitude that is not a number', band('0', '999', 'high')],
+        ['a transmitted altitude out of range', band('0', '999', '1000')],
+        ['a transmitted altitude with no altitudes it applies at', band('', '', '285')],
+      ].map(([name, rest]): [string, { text: string }, string] => [
+        name!,
+        fileOf(shown, rest),
+        "Record TSTX has a transmitted altitude, or altitudes it applies at, that can't be read.",
+      ]),
+    ])('refuses %s', async (_, adar, message) => {
+      const answer = await upload({ adar })
+
+      expect(answer.status).toBe(400)
+      expect(answer.body).toEqual({ errors: [{ message }] })
+      expect(await routes()).toEqual([])
+    })
+  })
+
   describe('what the records name', () => {
     const classFile = (...classes: [facility: string, code: string][]) => ({
       text: `<ACCriteria_Records>${classes

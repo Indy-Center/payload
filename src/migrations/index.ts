@@ -66,6 +66,7 @@ import * as migration_20261230_140222_book_revisions from './20261230_140222_boo
 import * as migration_20270101_065447_class_and_criteria_facilities from './20270101_065447_class_and_criteria_facilities';
 import * as migration_20270101_080012_adar_named_records from './20270101_080012_adar_named_records';
 import * as migration_20270101_084159_adr_named_records from './20270101_084159_adr_named_records';
+import * as migration_20270101_091913_adar_other_fields from './20270101_091913_adar_other_fields';
 
 export const migrations = [
   {
@@ -406,6 +407,11 @@ export const migrations = [
   {
     up: migration_20270101_084159_adr_named_records.up,
     down: migration_20270101_084159_adr_named_records.down,
-    name: '20270101_084159_adr_named_records'
+    name: '20270101_084159_adr_named_records',
+  },
+  {
+    up: migration_20270101_091913_adar_other_fields.up,
+    down: migration_20270101_091913_adar_other_fields.down,
+    name: '20270101_091913_adar_other_fields'
   },
 ];

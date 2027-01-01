@@ -19,8 +19,8 @@ import {
   isWhole,
   navRequirementsProblem,
   orderProblem,
-  routeStringProblem,
   routeStringValue,
+  storedRouteStringProblem,
   type EventParts,
 } from '@/routing/route'
 
@@ -34,7 +34,19 @@ const NOT_AN_EDIT = [
 ]
 const countsAsEdit = (field: string) => !NOT_AN_EDIT.includes(field)
 
-type Sibling = { lowerAltitude?: number | null; upperAltitude?: number | null; event?: EventParts }
+type Sibling = {
+  lowerAltitude?: number | null
+  upperAltitude?: number | null
+  event?: EventParts
+  source?: string | null
+  silentRouteString?: string | null
+}
+
+/** A field only ADAR.xml fills: shown on its routes, and not for editing. */
+const fromFileOnly = {
+  readOnly: true,
+  condition: (data: { source?: string | null } | undefined) => data?.source === 'adar',
+}
 
 const altitude = (name: 'lowerAltitude' | 'upperAltitude', defaultValue: number): NumberField => ({
   name,
@@ -66,7 +78,7 @@ export const Adars: CollectionConfig = {
   admin: {
     useAsTitle: 'routeString',
     defaultColumns: ['routeString', 'source', 'departures', 'arrivals', 'order'],
-    listSearchableFields: ['routeString'],
+    listSearchableFields: ['routeString', 'silentRouteString'],
     group: 'Routing',
     components: {
       edit: {
@@ -138,13 +150,23 @@ export const Adars: CollectionConfig = {
       },
     },
     {
+      // Required but on a silent route.
       name: 'routeString',
       type: 'text',
-      required: true,
       hooks: { beforeValidate: [({ value }) => routeStringValue(value)] },
-      validate: (value: string | null | undefined) => routeStringProblem(value),
+      validate: (value: string | null | undefined, { siblingData }: { siblingData: Sibling }) =>
+        storedRouteStringProblem(value, siblingData),
       admin: { description: "In ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5." },
     },
+    {
+      name: 'silentRouteString',
+      type: 'text',
+      admin: {
+        ...fromFileOnly,
+        description: 'Set in place of the route string on a silent route.',
+      },
+    },
+    { name: 'clearanceText', type: 'text', admin: fromFileOnly },
     {
       name: 'departures',
       type: 'relationship',
@@ -211,11 +233,24 @@ export const Adars: CollectionConfig = {
         value == null || isWhole(value) ? true : WHOLE_NUMBER_MESSAGE,
       admin: { description: "ADAR's AutoRouteLimit. Not published." },
     },
+    { name: 'departureContentCriteria', type: 'text', hasMany: true, admin: fromFileOnly },
+    { name: 'destinationContentCriteria', type: 'text', hasMany: true, admin: fromFileOnly },
     {
-      name: 'faaComment',
-      type: 'textarea',
-      admin: { readOnly: true, condition: (data) => data?.source === 'adar' },
+      name: 'transmittedAltitudes',
+      type: 'array',
+      admin: {
+        ...fromFileOnly,
+        description:
+          'The altitude sent to the next center for a flight between the two altitudes. In hundreds of feet, as ERAM writes them.',
+      },
+      fields: [
+        { name: 'lowerAltitude', type: 'number', required: true },
+        { name: 'upperAltitude', type: 'number', required: true },
+        { name: 'transmittedAltitude', type: 'number', required: true },
+        { name: 'transmittedAltitudeFix', type: 'text' },
+      ],
     },
+    { name: 'faaComment', type: 'textarea', admin: fromFileOnly },
     { name: 'adminComment', type: 'textarea' },
     {
       name: 'event',

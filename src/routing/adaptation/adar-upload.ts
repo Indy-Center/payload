@@ -91,6 +91,11 @@ export function refuseAdarFaults({ records, faults }: AdarFile) {
 function valuesOf(record: AdarRecord, airports: Identifiers, held: HeldByCms) {
   return {
     routeString: record.routeString,
+    silentRouteString: record.silentRouteString,
+    clearanceText: record.clearanceText,
+    departureContentCriteria: record.departureContentCriteria,
+    destinationContentCriteria: record.destinationContentCriteria,
+    transmittedAltitudes: record.transmittedAltitudes,
     lowerAltitude: record.lowerAltitude,
     upperAltitude: record.upperAltitude,
     order: record.order,
@@ -112,6 +117,11 @@ function sameRoute(stored: Adar, wanted: ReturnType<typeof valuesOf>) {
       .sort((a, b) => String(a.criteria).localeCompare(String(b.criteria)))
   return (
     sameValue(stored.routeString, wanted.routeString) &&
+    sameValue(stored.silentRouteString, wanted.silentRouteString) &&
+    sameValue(stored.clearanceText, wanted.clearanceText) &&
+    sameValue(stored.departureContentCriteria, wanted.departureContentCriteria) &&
+    sameValue(stored.destinationContentCriteria, wanted.destinationContentCriteria) &&
+    sameValue(stored.transmittedAltitudes, wanted.transmittedAltitudes) &&
     sameValue(stored.lowerAltitude, wanted.lowerAltitude) &&
     sameValue(stored.upperAltitude, wanted.upperAltitude) &&
     sameValue(stored.order, wanted.order) &&
@@ -160,8 +170,8 @@ export async function writeRoutes(
     removed,
     skipped: 0,
   }
-  const byHand = (id: string, routeString: string | null | undefined) =>
-    records.editedByHand.push(`${id}: ${routeString ?? ''}`)
+  const byHand = (id: string, { routeString, silentRouteString }: Adar) =>
+    records.editedByHand.push(`${id}: ${routeString || silentRouteString || ''}`)
 
   for (const record of file.records) {
     const existing = byAdarId.get(record.adarId)
@@ -182,7 +192,7 @@ export async function writeRoutes(
     if (same) unchanged.push(record.adarId)
     else {
       changed.push(record.adarId)
-      if (existing.editedSinceUpload) byHand(record.adarId, existing.routeString)
+      if (existing.editedSinceUpload) byHand(record.adarId, existing)
     }
     if (!dryRun && (!same || existing.editedSinceUpload)) {
       await req.payload.update({
@@ -197,7 +207,7 @@ export async function writeRoutes(
   // What is left was not in the file.
   for (const [adarId, route] of byAdarId) {
     removed.push(adarId)
-    if (route.editedSinceUpload) byHand(adarId, route.routeString)
+    if (route.editedSinceUpload) byHand(adarId, route)
     if (!dryRun) await req.payload.delete({ collection: 'adars', id: route.id, ...as })
   }
 

@@ -202,6 +202,13 @@ describe('the refusals', () => {
     },
   )
 
+  it('refuses a manual route with no route string, a silent one sent or not', async () => {
+    expect(await invalid(create({ routeString: null }))).toEqual([routeStringMessage])
+    expect(
+      await invalid(create({ routeString: null, silentRouteString: '..QQAAA..QQBBB.' })),
+    ).toEqual([routeStringMessage])
+  })
+
   it('accepts a route string of 97 characters with / and +', async () => {
     expect((await create({ routeString: `${'A'.repeat(94)}./+` })).routeString).toHaveLength(97)
   })
@@ -334,5 +341,36 @@ describe('a route from the ADAR file', () => {
     expect(updated.order).toBe(2)
     expect(updated.adarId).toBe('X-2')
     expect(updated.source).toBe('adar')
+  })
+
+  const fromFile = (extra: Record<string, unknown>) =>
+    payload.create({
+      collection: 'adars',
+      data: route({ source: 'adar', adarId: 'X-4', ...extra }) as never,
+      overrideAccess: true,
+    })
+
+  it('may be silent, and is edited without a route string', async () => {
+    const made = await fromFile({ routeString: null, silentRouteString: '..QQAAA..QQBBB.' })
+    const updated = await payload.update({
+      collection: 'adars',
+      id: made.id,
+      data: { adminComment: 'Example note' },
+      ...as(editor),
+    })
+    expect(updated).toMatchObject({ routeString: null, silentRouteString: '..QQAAA..QQBBB.' })
+  })
+
+  it('refuses a route string on a silent one, and neither on any', async () => {
+    const made = await fromFile({ routeString: null, silentRouteString: '..QQAAA..QQBBB.' })
+    const edit = (data: Record<string, unknown>) =>
+      invalid(payload.update({ collection: 'adars', id: made.id, data, ...as(editor) }))
+
+    expect(await edit({ routeString: '..QQCCC.' })).toEqual([
+      'A silent route has a silent route string in place of a route string.',
+    ])
+    expect(await edit({ silentRouteString: null })).toEqual([
+      "A route string is written in ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5., using letters, digits, dots, / and +.",
+    ])
   })
 })

@@ -1,16 +1,12 @@
-import {
-  WHOLE_NUMBER_MESSAGE,
-  altitudeProblem,
-  isWhole,
-  orderProblem,
-  routeStringValue,
-} from '@/routing/route'
+import { WHOLE_NUMBER_MESSAGE, altitudeProblem, isWhole, orderProblem } from '@/routing/route'
 import {
   airportsOf,
   classesIn,
+  contentCriteriaIn,
   navRequirementsIn,
   numberOf,
   recordClassesIn,
+  routeStringsIn,
   type AdarFault,
   type Report,
 } from './adar'
@@ -217,14 +213,7 @@ function adrOf(record: XmlElement, index: number, adrId: string, report: Report)
   const { fault, problem } = report
   const alphas = childOf(record, 'ADRAutoRouteAlphas')
   const alpha = (name: string) => (alphas ? textOf(alphas, name) : null)
-  const routeString = routeStringValue(alpha('RouteString')) as string | null
-  const silentRouteString = routeStringValue(alpha('SilentRouteString')) as string | null
-  if (!routeString && !silentRouteString) {
-    fault(`Record ${adrId} has neither a route string nor a silent route string.`)
-  }
-  if (routeString && silentRouteString) {
-    fault(`Record ${adrId} has both a route string and a silent route string.`)
-  }
+  const routeStrings = routeStringsIn(alphas, adrId, report)
 
   const altitudes = altitudesOf(record, report)
   const order = numberOf(textOf(record, 'Order'))
@@ -246,19 +235,14 @@ function adrOf(record: XmlElement, index: number, adrId: string, report: Report)
     autoRouteLimit,
     ...recordClassesIn(record, 'ADRACClassCriteriaList', adrId, report),
     navRequirements: navRequirementsIn(record, 'ADRIERRCriteria', adrId, report),
-    routeString,
-    silentRouteString,
-    clearanceText: alpha('ClearanceSupportAlphas'),
+    ...routeStrings,
     procedure: alpha('DP_ID'),
     airways: (alphas ? childrenOf(alphas, 'Airways') : [])
       .flatMap((each) => childrenOf(each, 'AirwayID'))
       .map((each) => each.text.trim().toUpperCase())
       .filter(Boolean),
     protectedAreaOverwrite: alpha('ProtectedAreaOverwrite'),
-    contentCriteria: childrenOf(record, 'DepartureContentCriteria')
-      .flatMap((each) => childrenOf(each, 'ContentCriteria'))
-      .map((each) => routeStringValue(each.text) as string)
-      .filter(Boolean),
+    contentCriteria: contentCriteriaIn(record, 'DepartureContentCriteria'),
     faaComment: textOf(record, 'UserComment') ?? '',
     transitionFixes,
     crossingLines: childrenOf(record, 'ADRCrossingLine').flatMap(

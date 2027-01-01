@@ -98,6 +98,18 @@ describe('GET /api/routing/v1/adars', () => {
     })
   })
 
+  it('leaves out a silent route, which has no route string to serve', async () => {
+    const before = (await read()).body
+    await make({
+      source: 'adar',
+      adarId: 'EX-ADAR-2',
+      routeString: null,
+      silentRouteString: '..QQAAA..QQBBB.',
+    })
+
+    expect((await read()).body).toEqual(before)
+  })
+
   it('keeps the departure and arrival filters', async () => {
     expect(strings((await read('?departure=KXAA')).body)).toEqual(['A.TO.B', 'A.TO.F', 'EVENT.NOW'])
     expect(strings((await read('?arrival=kxaa')).body)).toEqual(['B.TO.A'])

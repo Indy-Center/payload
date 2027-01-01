@@ -1288,7 +1288,12 @@ export interface Adar {
   /**
    * In ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5.
    */
-  routeString: string;
+  routeString?: string | null;
+  /**
+   * Set in place of the route string on a silent route.
+   */
+  silentRouteString?: string | null;
+  clearanceText?: string | null;
   departures: (string | Airport)[];
   arrivals: (string | Airport)[];
   /**
@@ -1322,6 +1327,20 @@ export interface Adar {
    * ADAR's AutoRouteLimit. Not published.
    */
   autoRouteLimit?: number | null;
+  departureContentCriteria?: string[] | null;
+  destinationContentCriteria?: string[] | null;
+  /**
+   * The altitude sent to the next center for a flight between the two altitudes. In hundreds of feet, as ERAM writes them.
+   */
+  transmittedAltitudes?:
+    | {
+        lowerAltitude: number;
+        upperAltitude: number;
+        transmittedAltitude: number;
+        transmittedAltitudeFix?: string | null;
+        id?: string | null;
+      }[]
+    | null;
   faaComment?: string | null;
   adminComment?: string | null;
   /**
@@ -2699,6 +2718,8 @@ export interface AdarsSelect<T extends boolean = true> {
   adarId?: T;
   publicId?: T;
   routeString?: T;
+  silentRouteString?: T;
+  clearanceText?: T;
   departures?: T;
   arrivals?: T;
   lowerAltitude?: T;
@@ -2714,6 +2735,17 @@ export interface AdarsSelect<T extends boolean = true> {
       };
   order?: T;
   autoRouteLimit?: T;
+  departureContentCriteria?: T;
+  destinationContentCriteria?: T;
+  transmittedAltitudes?:
+    | T
+    | {
+        lowerAltitude?: T;
+        upperAltitude?: T;
+        transmittedAltitude?: T;
+        transmittedAltitudeFix?: T;
+        id?: T;
+      };
   faaComment?: T;
   adminComment?: T;
   event?:

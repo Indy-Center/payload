@@ -23,11 +23,23 @@ export type AdarRecord = NamingRecord & {
   /** The record's place among the file's records. */
   index: number
   adarId: string
-  routeString: string
+  /** Null on a silent record, which has `silentRouteString` in its place. */
+  routeString: string | null
+  silentRouteString: string | null
+  clearanceText: string | null
   lowerAltitude: number
   upperAltitude: number
   order: number
   autoRouteLimit: number | null
+  departureContentCriteria: string[]
+  destinationContentCriteria: string[]
+  /** What is sent to the next center, in hundreds of feet as the file writes them. */
+  transmittedAltitudes: {
+    lowerAltitude: number
+    upperAltitude: number
+    transmittedAltitude: number
+    transmittedAltitudeFix: string | null
+  }[]
   faaComment: string
   /** Airport identifiers, upper-case, each once. */
   departures: string[]
@@ -146,6 +158,55 @@ export const navRequirementsIn = (
     return [{ criteria: { facility, id }, priority }]
   })
 
+/** A record's route string or its silent one, whichever it has, and its clearance text. */
+export function routeStringsIn(alphas: XmlElement | undefined, id: string, { fault }: Report) {
+  const alpha = (name: string) => (alphas ? textOf(alphas, name) : null)
+  const routeString = routeStringValue(alpha('RouteString')) as string | null
+  const silentRouteString = routeStringValue(alpha('SilentRouteString')) as string | null
+  if (!routeString && !silentRouteString) {
+    fault(`Record ${id} has neither a route string nor a silent route string.`)
+  }
+  if (routeString && silentRouteString) {
+    fault(`Record ${id} has both a route string and a silent route string.`)
+  }
+  return { routeString, silentRouteString, clearanceText: alpha('ClearanceSupportAlphas') }
+}
+
+/** The route strings in a record's list of content criteria. */
+export const contentCriteriaIn = (
+  record: XmlElement,
+  list: 'DepartureContentCriteria' | 'DestinationContentCriteria',
+): string[] =>
+  childrenOf(record, list)
+    .flatMap((each) => childrenOf(each, 'ContentCriteria'))
+    .map((each) => routeStringValue(each.text) as string)
+    .filter(Boolean)
+
+/** The schema's highest altitude in hundreds of feet. */
+const MAX_HUNDREDS = 999
+
+const transmittedAltitudesIn = (
+  record: XmlElement,
+  id: string,
+  { fault }: Report,
+): AdarRecord['transmittedAltitudes'] =>
+  childrenOf(record, 'SubstituteCoordinationData').map((element) => {
+    const altitude = (name: string) => numberOf(textOf(element, name)) ?? NaN
+    const altitudes = {
+      lowerAltitude: altitude('LowerAltitude'),
+      upperAltitude: altitude('UpperAltitude'),
+      transmittedAltitude: altitude('TransmittedAltitude'),
+    }
+    if (
+      !Object.values(altitudes).every((each) => isWhole(each) && each >= 0 && each <= MAX_HUNDREDS)
+    ) {
+      fault(
+        `Record ${id} has a transmitted altitude, or altitudes it applies at, that can't be read.`,
+      )
+    }
+    return { ...altitudes, transmittedAltitudeFix: textOf(element, 'TransmittedAltitudeFix') }
+  })
+
 export async function readAdar(source: XmlSource): Promise<AdarFile> {
   const records: AdarRecord[] = []
   const faults: AdarFault[] = []
@@ -185,11 +246,14 @@ export async function readAdar(source: XmlSource): Promise<AdarFile> {
       const upperAltitude = numberOf(textOf(element, 'UpperAltitude'))
       const order = numberOf(textOf(element, 'Order'))
       const autoRouteLimit = numberOf(textOf(element, 'AutoRouteLimit'))
-      const routeString = routeStringValue(
-        textOf(childOf(element, 'ADARAutoRouteAlphas') ?? element, 'RouteString') ?? '',
-      ) as string
+      const report = { fault, problem }
+      const routeStrings = routeStringsIn(
+        childOf(element, 'ADARAutoRouteAlphas') ?? element,
+        adarId,
+        report,
+      )
 
-      problem(routeStringProblem(routeString))
+      if (routeStrings.routeString) problem(routeStringProblem(routeStrings.routeString))
       // The order of the two is reported once, with the upper one.
       problem(altitudeProblem(lowerAltitude))
       problem(altitudeProblem(upperAltitude, { lower: lowerAltitude, upper: upperAltitude }))
@@ -198,7 +262,6 @@ export async function readAdar(source: XmlSource): Promise<AdarFile> {
       if (departures.length === 0) problem(DEPARTURE_MESSAGE)
       if (arrivals.length === 0) problem(ARRIVAL_MESSAGE)
 
-      const report = { fault, problem }
       const classes = recordClassesIn(element, 'ADARACClassCriteriaList', adarId, report)
       const navRequirements = navRequirementsIn(element, 'ADARIERRCriteria', adarId, report)
       problem(
@@ -212,11 +275,14 @@ export async function readAdar(source: XmlSource): Promise<AdarFile> {
       records.push({
         index: at,
         adarId,
-        routeString,
+        ...routeStrings,
         lowerAltitude: lowerAltitude ?? NaN,
         upperAltitude: upperAltitude ?? NaN,
         order: order ?? NaN,
         autoRouteLimit,
+        departureContentCriteria: contentCriteriaIn(element, 'DepartureContentCriteria'),
+        destinationContentCriteria: contentCriteriaIn(element, 'DestinationContentCriteria'),
+        transmittedAltitudes: transmittedAltitudesIn(element, adarId, report),
         faaComment: textOf(element, 'UserComment') ?? '',
         departures,
         arrivals,
