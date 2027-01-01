@@ -1,5 +1,5 @@
 import type { CollectionConfig, NumberField, Where } from 'payload'
-import { routingAccess } from '@/routing/access'
+import { aircraftClassAccess } from '@/routing/access'
 import { CENTER } from '@/routing/adaptation/center'
 import {
   editedSinceUploadField,
@@ -40,7 +40,7 @@ export const AircraftClasses: CollectionConfig = {
     group: 'Routing',
   },
   indexes: [{ fields: ['facility', 'code'], unique: true }],
-  access: routingAccess,
+  access: aircraftClassAccess,
   hooks: {
     beforeChange: [
       ({ data, originalDoc, operation, context }) =>

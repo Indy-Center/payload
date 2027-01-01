@@ -211,7 +211,7 @@ export interface User {
    */
   cid?: string | null;
   /**
-   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports; airports:editor edits simulators and what airports tell pilots; books:editor makes books, names their editors and publishes them.
+   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits the routes of their centers, and with ZID among them aircraft classes and airports; airports:editor edits simulators and what airports tell pilots; books:editor makes books, names their editors and publishes them.
    */
   roles?:
     | (
@@ -225,7 +225,7 @@ export interface User {
       )[]
     | null;
   /**
-   * The centers whose ADAR routes and ADRs a routing:editor keeps, each by its id, such as ZID.
+   * The centers whose ADAR routes and ADRs a routing:editor keeps, each by its id, such as ZID. ZID’s editors also keep what every center shares: aircraft classes, airports and the national files.
    */
   artccs?: string[] | null;
   updatedAt: string;

@@ -5,7 +5,9 @@
  * - ADAR routes: a routing editor makes, reads, changes and deletes those of the centers in their
  *   `artccs`, and the CMS admin every center's.
  * - ADRs: read by the same rule. Only an upload writes them, past access.
- * - Aircraft classes and the rest: both do everything the collection allows.
+ * - Aircraft classes: every routing editor reads them. Every center shares them, so only those who
+ *   hold ZID, and the CMS admin, make, change and delete them.
+ * - The rest: every routing editor reads them, and only an upload writes them, past access.
  *
  * Airports have rules of their own, in `src/airports/access.ts`.
  */
@@ -40,6 +42,15 @@ export function centersKept(someone: Person): 'all' | string[] {
 export function keepsSharedData(someone: Person): boolean {
   const centers = centersKept(someone)
   return centers === 'all' || centers.includes(CENTER)
+}
+
+export const sharedDataKeepersOnly: Access = ({ req }) => keepsSharedData(req.user as Person)
+
+export const aircraftClassAccess: CollectionConfig['access'] = {
+  read: editorsOnly,
+  create: sharedDataKeepersOnly,
+  update: sharedDataKeepersOnly,
+  delete: sharedDataKeepersOnly,
 }
 
 /** The records of their centers; refused with none, so that the admin offers them no empty list. */

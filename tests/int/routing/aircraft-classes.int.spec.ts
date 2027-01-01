@@ -12,10 +12,14 @@ beforeAll(async () => {
   payload = await testPayload()
 })
 
-async function account(email: string, roles: User['roles'] = []): Promise<User> {
+async function account(
+  email: string,
+  roles: User['roles'] = [],
+  artccs: string[] = [],
+): Promise<User> {
   return payload.create({
     collection: 'users',
-    data: { email, password: 'example-password', roles },
+    data: { email, password: 'example-password', roles, artccs },
   })
 }
 
@@ -35,7 +39,7 @@ async function forbidden(promise: Promise<unknown>): Promise<string> {
 
 beforeEach(async () => {
   await resetDatabase(payload)
-  editor = await account('editor@example.com', ['routing:editor'])
+  editor = await account('editor@example.com', ['routing:editor'], ['ZID'])
   noRole = await account('nobody@example.com')
 })
 
