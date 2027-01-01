@@ -74,6 +74,16 @@ Every route, in brief. Each family's wiki page has the request, the statuses and
 
 No collection may take the slug `public`, `routing`, `pilots` or `library`, or it would take those routes; tests guard each.
 
+## Whose the routing data is
+
+Each ADAR route and ADR belongs to a center (ARTCC), and an account lists the centers it edits for, as **Centers** (`artccs`), set by those who set its roles. [Accounts and roles](https://github.com/Indy-Center/payload/wiki/Accounts-and-roles) has the rest. The CMS admin may do all of this for every center.
+
+- **A center's own.** A routing editor reads, changes and deletes the ADAR routes of their centers, and reads their ADRs; another center's are refused. A route made by hand takes its maker's center, and a maker who has several chooses one. The center can't be changed afterwards.
+- **What every center shares.** Every routing editor reads airports, aircraft classes and navigation criteria. Only those who hold ZID make, change and delete aircraft classes, make and delete airports, change an airport's routing fields, fill airports' missing details, and upload the files every center shares: any but `ADAR.xml` and `ADR.xml`.
+- **An `ADAR.xml` or `ADR.xml` belongs to the center its header names** (`Local SITE ID`). It is refused when it names none, or one its uploader doesn't hold. It matches, replaces and deletes that center's records alone, so two centers may each have a record with one id.
+- **Releases.** The release of `ADAR.xml` and of `ADR.xml` is kept for each center, and the upload screen shows a person their own centers', beside those of the shared data.
+- **The last check or upload** is kept for finding where one stopped. One of shared files alone, from someone who may send them, is shown to every routing editor; one with a center's own files, to that center's editors; any other, such as one refused for its center or one with two centers' files, to its sender. The CMS admin is shown them all.
+
 ## What the adaptation upload stores
 
 The CMS stores ERAM's records as the files have them; what a record means for a flight is for the app that reads it. [Adaptation upload](https://github.com/Indy-Center/payload/wiki/Adaptation-upload) and [Routing data](https://github.com/Indy-Center/payload/wiki/Routing-data) have the rest.
