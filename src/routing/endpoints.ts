@@ -10,12 +10,13 @@ import {
   fixesDocument,
 } from '@/public/navigation'
 import { adarsDocument, airportsDocument } from './documents'
-import { routingRead } from './read'
+import { routingRead, routingReadV2 } from './read'
 import { scenarioDocument, scenariosDocument } from './scenarios'
+import { adarsV2 } from './v2/adars'
 
 /**
- * The guarded reads under `/api/routing/v1/`, each one `routingRead(name, build)` from `./read`
- * (payload decision 0006).
+ * The guarded reads under `/api/routing/v1/` and `/api/routing/v2/`, each one `routingRead` or
+ * `routingReadV2` of its name and build, from `./read` (payload decision 0006).
  */
 export const routingEndpoints: Endpoint[] = [
   routingRead('adars', adarsDocument),
@@ -30,4 +31,5 @@ export const routingEndpoints: Endpoint[] = [
   routingRead('airports', airportsDocument),
   routingRead('scenarios', scenariosDocument),
   routingRead('scenarios/:id', scenarioDocument),
+  routingReadV2('adars', adarsV2),
 ]
