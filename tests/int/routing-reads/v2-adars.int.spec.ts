@@ -4,7 +4,16 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { User } from '@/payload-types'
 import { resetDatabase, testPayload } from '../courseware/helpers'
 import { readRouting } from './helpers'
-import { adarFile, makeEditor, readV2, upload, type AdarInFile } from './v2-files'
+import {
+  adarFile,
+  adrFile,
+  classFile,
+  makeEditor,
+  readV2,
+  upload,
+  type AdarInFile,
+  type ClassRef,
+} from './v2-files'
 
 let payload: Payload
 let editor: User
@@ -149,6 +158,29 @@ describe('GET /routing/v2/adars', () => {
       classCriteria: [{ facility: 'ZYY', id: 'QYNOWHERE', isExcluded: false }],
       ierrCriteria: [{ facility: 'ZYY', id: 'QY-NOWHERE', routePriority: null }],
     })
+  })
+
+  it('serves a route and an ADR naming a class with an engine filter, and v1 neither', async () => {
+    const classes: ClassRef[] = [['ZYY', 'QYENGINE']]
+    await upload(payload, editor, {
+      'ACCriteria.xml': classFile([{ facility: 'ZYY', id: 'QYENGINE', engines: ['T'] }]),
+      'ADAR.xml': adarFile('ZID', { QDENGINE: { classes }, QDROUTE: {} }),
+      'ADR.xml': adrFile('ZID', { QDENGINEDEP: { classes }, QDDEP: {} }),
+    })
+
+    const classCriteria = [{ facility: 'ZYY', id: 'QYENGINE', isExcluded: false }]
+    expect(await routeOf('QDENGINE')).toMatchObject({ classCriteria })
+    const { adrs } = await readV2(payload, 'adrs')
+    expect(adrs.find(({ id }: Served) => id === 'QDENGINEDEP')).toMatchObject({ classCriteria })
+    expect((await readV2(payload, 'aircraft-classes')).classes).toMatchObject([
+      { facility: 'ZYY', id: 'QYENGINE', defined: true, engineTypes: ['T'] },
+    ])
+
+    // v1's shape can't carry either.
+    const v1 = async (name: 'adars' | 'adrs') =>
+      (await readRouting(payload, `/routing/v1/${name}`)).body[name].map(({ id }: Served) => id)
+    expect(await v1('adars')).toEqual(['QDROUTE'])
+    expect(await v1('adrs')).toEqual(['QDDEP'])
   })
 
   it('serves a null facility for a class stored before classes had one', async () => {

@@ -109,9 +109,14 @@ describe('the v1 reads of records that have what only v2 serves', () => {
       const { status, body } = await readRouting(payload, `/routing/v1/${name}`)
       expect(status).toBe(200)
       const served = namesIn(body)
-      // The record is in it: an empty body would have none of them either.
+      // A record is in it, by a name only a record has: an empty body would have none of them either.
       expect(served).toContain(
-        { adars: 'id', adrs: 'id', 'aircraft-classes': 'code', 'nav-criteria': 'criteria' }[name],
+        {
+          adars: 'id',
+          adrs: 'id',
+          'aircraft-classes': 'code',
+          'nav-criteria': 'equipmentAnyOf',
+        }[name],
       )
       expect(
         served.filter((each) => [...V2_NAMES, ...STORED_NAMES].includes(each)),
