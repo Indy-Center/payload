@@ -54,6 +54,13 @@ export const Adrs: CollectionConfig = {
       type: 'text',
       admin: { readOnly: true, description: 'The departure procedure the route string uses.' },
     },
+    {
+      // The file's own ids: one creates no airway.
+      name: 'airways',
+      type: 'text',
+      hasMany: true,
+      admin: { readOnly: true, description: 'The airways the route string uses.' },
+    },
     { name: 'lowerAltitude', type: 'number', required: true, admin: readOnly },
     { name: 'upperAltitude', type: 'number', required: true, admin: readOnly },
     {

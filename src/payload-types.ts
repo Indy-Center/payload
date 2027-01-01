@@ -1425,6 +1425,10 @@ export interface Adr {
    * The departure procedure the route string uses.
    */
   procedure?: string | null;
+  /**
+   * The airways the route string uses.
+   */
+  airways?: string[] | null;
   lowerAltitude: number;
   upperAltitude: number;
   /**
@@ -2779,6 +2783,7 @@ export interface AdrsSelect<T extends boolean = true> {
   silentRouteString?: T;
   clearanceText?: T;
   procedure?: T;
+  airways?: T;
   lowerAltitude?: T;
   upperAltitude?: T;
   order?: T;

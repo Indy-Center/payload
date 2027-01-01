@@ -160,6 +160,7 @@ describe('uploading ADR.xml', () => {
       silentRouteString: null,
       clearanceText: 'INVENTED TEXT',
       procedure: 'ZZPP4',
+      airways: ['X902', 'X901'],
       protectedAreaOverwrite: 'Prohibit',
       contentCriteria: ['..ZZRRR..ZZUUU..', '..ZZVVV..'],
       faaComment: 'Invented comment for the first test ADR.',

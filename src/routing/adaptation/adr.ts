@@ -67,6 +67,8 @@ export type AdrRecord = NamingRecord & {
   silentRouteString: string | null
   clearanceText: string | null
   procedure: string | null
+  /** The ids of the airways its route string uses. */
+  airways: string[]
   protectedAreaOverwrite: string | null
   contentCriteria: string[]
   faaComment: string
@@ -248,6 +250,10 @@ function adrOf(record: XmlElement, index: number, adrId: string, report: Report)
     silentRouteString,
     clearanceText: alpha('ClearanceSupportAlphas'),
     procedure: alpha('DP_ID'),
+    airways: (alphas ? childrenOf(alphas, 'Airways') : [])
+      .flatMap((each) => childrenOf(each, 'AirwayID'))
+      .map((each) => each.text.trim().toUpperCase())
+      .filter(Boolean),
     protectedAreaOverwrite: alpha('ProtectedAreaOverwrite'),
     contentCriteria: childrenOf(record, 'DepartureContentCriteria')
       .flatMap((each) => childrenOf(each, 'ContentCriteria'))
