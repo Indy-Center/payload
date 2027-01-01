@@ -166,18 +166,7 @@ describe('the guarded routing reads', () => {
 
   it('leave every public read answering as before, with no token', async () => {
     expect(publicEndpoints.map(({ path }) => path)).toEqual(
-      [
-        'credentials',
-        'positions',
-        'routes',
-        'aircraft-classes',
-        'nav-criteria',
-        'adrs',
-        'cdrs',
-        'fixes',
-        'airways',
-        'departure-procedures',
-      ].map((name) => `/public/v1/${name}`),
+      ['credentials', 'positions'].map((name) => `/public/v1/${name}`),
     )
     for (const { path } of publicEndpoints) {
       const { status, headers } = await readPublic(payload, path)

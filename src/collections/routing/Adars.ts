@@ -59,7 +59,7 @@ const eventOrder: DateFieldValidation = (_, { siblingData }) =>
  * A route (routing decisions 0001, 0005, 0006, 0007): one route string, the airports it leaves
  * and the airports it arrives at. Edited by hand, or filled from an upload. Named `adars`, beside
  * the ADRs and CDRs, though RMT, manual and event routes are in it too, told apart by `source`
- * (payload decision 0006). The public read keeps the name `routes`.
+ * (payload decision 0006).
  */
 export const Adars: CollectionConfig = {
   slug: 'adars',
@@ -124,7 +124,7 @@ export const Adars: CollectionConfig = {
       },
     },
     {
-      // What the public endpoint serves as `id` for a route with no `adarId`.
+      // What the adars read serves as `id` for a route with no `adarId`.
       name: 'publicId',
       type: 'text',
       unique: true,

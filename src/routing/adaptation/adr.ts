@@ -186,7 +186,7 @@ function crossingLineOf(line: XmlElement, adrId: string, report: Report): AdrCro
 
   const altitudes = altitudesOf(line, report)
   const distance = numberOf(textOf(line, 'TransitionLineDistance'))
-  // Required, unlike the other whole numbers here: the public read serves it as a number.
+  // Required, unlike the other whole numbers here: the adrs read serves it as a number.
   problem(isWhole(distance) ? true : WHOLE_NUMBER_MESSAGE)
 
   const rule = childOf(line, 'CrossingLineApplicability')
