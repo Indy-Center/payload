@@ -108,6 +108,41 @@ const head = (kind: 'ADAR' | 'ADR', id: string, record: Shared, alphas: Elements
   },
 })
 
+export type AdrInFile = Shared & {
+  procedure?: string
+  /** `ADRTransitionFix` elements; one that appends QQFIX unless given. */
+  fixes?: Elements[]
+  /** What each line has beside a span of two points, all altitudes and a distance of 50. */
+  lines?: { id: string; classes?: ClassRef[]; elements?: Elements }[]
+}
+
+const point = (Latitude: string) => ({ Latitude, Longitude: '020300000W' })
+
+/** An ADR.xml of records for KCMH, by id. */
+export const adrFile = (site: string, records: Record<string, AdrInFile>, header: Header = {}) =>
+  headed(
+    'ADR_Records',
+    site,
+    header,
+    xml({
+      ADRRecord: Object.entries(records).map(([id, record]) => ({
+        ...head('ADR', id, record, { DP_ID: record.procedure }),
+        ADRTransitionFix: record.fixes ?? [{ FixName: 'QQFIX', TFixType: 'Append' }],
+        ADRAirportList: { AirportID: 'KCMH' },
+        ADRCrossingLine: (record.lines ?? []).map((line) => ({
+          CrossingLineID: line.id,
+          UpperAltitude: 99900,
+          LowerAltitude: 0,
+          CrossingLineApplicability: { ApplicabilityType: 'Direct_Route' },
+          TransitionLineDistance: 50,
+          ADRLineCoordinates: [point('10000000N'), point('11150000N')],
+          ADRLineACCCriteriaList: classRefs(line.classes),
+          ...line.elements,
+        })),
+      })),
+    }),
+  )
+
 export type AdarInFile = Shared & { destinationContent?: string[] }
 
 /** An ADAR.xml of routes from KCMH to KIND, by id. */

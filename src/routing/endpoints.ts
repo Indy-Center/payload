@@ -13,6 +13,7 @@ import { adarsDocument, airportsDocument } from './documents'
 import { routingRead, routingReadV2 } from './read'
 import { scenarioDocument, scenariosDocument } from './scenarios'
 import { adarsV2 } from './v2/adars'
+import { adrsV2 } from './v2/adrs'
 
 /**
  * The guarded reads under `/api/routing/v1/` and `/api/routing/v2/`, each one `routingRead` or
@@ -32,4 +33,5 @@ export const routingEndpoints: Endpoint[] = [
   routingRead('scenarios', scenariosDocument),
   routingRead('scenarios/:id', scenarioDocument),
   routingReadV2('adars', adarsV2),
+  routingReadV2('adrs', adrsV2),
 ]
