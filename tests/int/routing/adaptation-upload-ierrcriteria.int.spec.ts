@@ -55,12 +55,14 @@ const upload = (text: string) => send('/routing/adaptation-upload', { 'IERRCrite
 async function stored() {
   const { docs } = await payload.find({
     collection: 'nav-criteria',
-    sort: 'eramId',
+    sort: ['eramId', 'facility'],
     depth: 0,
     pagination: false,
   })
   return docs.map((doc) => ({
+    facility: doc.facility,
     eramId: doc.eramId,
+    defined: doc.defined,
     group: doc.group,
     equipmentAnyOf: doc.equipmentAnyOf ?? [],
     equipmentAllOf: doc.equipmentAllOf ?? [],
@@ -81,7 +83,7 @@ const records = (counts: Record<string, unknown>) => ({
   unchanged: [],
   editedByHand: [],
   removed: [],
-  skipped: 1,
+  skipped: 0,
   ...counts,
 })
 
@@ -93,7 +95,7 @@ function changed(text: string, from: string | RegExp, to: string) {
 }
 
 describe('checking and uploading IERRCriteria.xml', () => {
-  it('checks without writing, then writes ZID’s criteria with their groups’ equipment', async () => {
+  it('checks without writing, then writes every criteria with its group’s equipment', async () => {
     const checked = await check(fixture)
 
     expect(checked.status).toBe(200)
@@ -102,7 +104,9 @@ describe('checking and uploading IERRCriteria.xml', () => {
       files: {
         ierrcriteria: {
           release: { version: 't401a401', date: '2027-01-15' },
-          records: records({ added: ['TST-DEPART', 'TST-ARRIVE', 'TST-PLAIN'] }),
+          records: records({
+            added: ['ZID TST-DEPART', 'ZID TST-ARRIVE', 'ZID TST-PLAIN', 'ZXX TST-ELSEWHERE'],
+          }),
         },
       },
     })
@@ -117,7 +121,9 @@ describe('checking and uploading IERRCriteria.xml', () => {
     expect(uploaded.body).toEqual({ ...checked.body, dryRun: false })
     expect(await stored()).toEqual([
       {
+        facility: 'ZID',
         eramId: 'TST-ARRIVE',
+        defined: true,
         group: 'Q2',
         equipmentAnyOf: ['W'],
         equipmentAllOf: [],
@@ -126,7 +132,9 @@ describe('checking and uploading IERRCriteria.xml', () => {
         qualifications: [{ navClass: 'RNV', phase: 'A', level: 1, method: 'Unspecified' }],
       },
       {
+        facility: 'ZID',
         eramId: 'TST-DEPART',
+        defined: true,
         group: 'Q1',
         equipmentAnyOf: ['G', 'I', 'R'],
         equipmentAllOf: ['D', 'F'],
@@ -138,7 +146,21 @@ describe('checking and uploading IERRCriteria.xml', () => {
         ],
       },
       {
+        facility: 'ZXX',
+        eramId: 'TST-ELSEWHERE',
+        defined: true,
+        // The group of that id its own facility has, not ZID's.
+        group: 'Q1',
+        equipmentAnyOf: ['Y', 'Z'],
+        equipmentAllOf: [],
+        surveillanceAnyOf: [],
+        qualificationJoin: 'all',
+        qualifications: [],
+      },
+      {
+        facility: 'ZID',
         eramId: 'TST-PLAIN',
+        defined: true,
         group: 'Q3',
         equipmentAnyOf: [],
         equipmentAllOf: ['S', 'G'],
@@ -160,29 +182,123 @@ describe('checking and uploading IERRCriteria.xml', () => {
     await upload(fixture)
     const again = await upload(fixture)
     expect(again.body.files.ierrcriteria.records).toEqual(
-      records({ unchanged: ['TST-DEPART', 'TST-ARRIVE', 'TST-PLAIN'] }),
+      records({
+        unchanged: ['ZID TST-DEPART', 'ZID TST-ARRIVE', 'ZID TST-PLAIN', 'ZXX TST-ELSEWHERE'],
+      }),
     )
 
-    // TST-DEPART's second level moves, and TST-PLAIN goes to another facility.
+    // TST-DEPART's second level moves, and TST-PLAIN goes to another facility: another criteria.
     const second = changed(
       changed(fixture, '<RouteNavLevel>2<', '<RouteNavLevel>4<'),
       /(TST-PLAIN<\/IERRCriteriaID>\s*<OwningFacility>)ZID/,
       '$1ZXX',
     )
     const expected = records({
-      changed: ['TST-DEPART'],
-      unchanged: ['TST-ARRIVE'],
-      removed: ['TST-PLAIN'],
-      skipped: 2,
+      added: ['ZXX TST-PLAIN'],
+      changed: ['ZID TST-DEPART'],
+      unchanged: ['ZID TST-ARRIVE', 'ZXX TST-ELSEWHERE'],
+      removed: ['ZID TST-PLAIN'],
     })
 
     expect((await check(second)).body.files.ierrcriteria.records).toEqual(expected)
-    expect(await stored()).toHaveLength(3)
+    expect((await stored()).map(({ facility }) => facility)).toEqual(['ZID', 'ZID', 'ZXX', 'ZID'])
 
     expect((await upload(second)).body.files.ierrcriteria.records).toEqual(expected)
     const after = await stored()
-    expect(after.map(({ eramId }) => eramId)).toEqual(['TST-ARRIVE', 'TST-DEPART'])
+    expect(after.map(({ facility, eramId }) => `${facility} ${eramId}`)).toEqual([
+      'ZID TST-ARRIVE',
+      'ZID TST-DEPART',
+      'ZXX TST-ELSEWHERE',
+      'ZXX TST-PLAIN',
+    ])
     expect(after[1].qualifications.map(({ level }) => level)).toEqual([1, 4])
+  })
+
+  it('loads two facilities’ criteria of one id, each with its own contents', async () => {
+    const text = changed(fixture, '>TST-ELSEWHERE<', '>TST-DEPART<')
+
+    expect((await upload(text)).body.files.ierrcriteria.records.added).toEqual([
+      'ZID TST-DEPART',
+      'ZID TST-ARRIVE',
+      'ZID TST-PLAIN',
+      'ZXX TST-DEPART',
+    ])
+    expect(
+      (await stored())
+        .filter(({ eramId }) => eramId === 'TST-DEPART')
+        .map(({ facility, equipmentAnyOf }) => [facility, equipmentAnyOf]),
+    ).toEqual([
+      ['ZID', ['G', 'I', 'R']],
+      ['ZXX', ['Y', 'Z']],
+    ])
+  })
+
+  it('stores a level in hundredths of a mile and an id as the file writes it', async () => {
+    const text = changed(
+      changed(fixture, '<RouteNavLevel>2<', '<RouteNavLevel>0.25<'),
+      '>TST-PLAIN<',
+      '>tst Plain 2<',
+    )
+
+    expect((await upload(text)).status).toBe(200)
+    const after = await stored()
+    expect(
+      after.find(({ eramId }) => eramId === 'TST-DEPART')!.qualifications.map(({ level }) => level),
+    ).toEqual([1, 0.25])
+    expect(after.map(({ eramId }) => eramId)).toContain('tst Plain 2')
+  })
+
+  it('keeps, as not defined, one the file no longer has that a route or an ADR names', async () => {
+    const departure = changed(fixture, '>TST-DEPART<', '>RNAV-DEPARTURE<')
+    const first = changed(departure, '>TST-ARRIVE<', '>POINT-TO-POINT<')
+    await upload(first)
+    const airport = (await payload.create({ collection: 'airports', data: { icao: 'KCMH' } })).id
+    // One named by a manual route, which no upload rewrites, and one by an ADR.
+    await payload.create({
+      collection: 'adars',
+      data: {
+        routeString: '..QQAAA.',
+        departures: [airport],
+        arrivals: [airport],
+        order: 1,
+        navRequirements: [{ criteria: 'rnav-departure' }],
+      } as never,
+    })
+    await payload.create({
+      collection: 'adrs',
+      data: {
+        adrId: 'QDDEP1',
+        airports: [airport],
+        lowerAltitude: 0,
+        upperAltitude: 99900,
+        order: 1,
+        navRequirements: [{ criteria: 'point-to-point' }],
+      } as never,
+    })
+    const kept = async () => (await stored()).filter(({ eramId }) => /^(RNAV|POINT)/.test(eramId))
+    const before = await kept()
+    expect(before).toHaveLength(2)
+
+    // The fixture as it is has neither; nor TST-PLAIN here, which nothing names.
+    const without = changed(fixture, '>TST-PLAIN<', '>TST-OTHER<')
+    const expected = records({
+      added: ['ZID TST-DEPART', 'ZID TST-ARRIVE', 'ZID TST-OTHER'],
+      changed: ['ZID POINT-TO-POINT', 'ZID RNAV-DEPARTURE'],
+      unchanged: ['ZXX TST-ELSEWHERE'],
+      removed: ['ZID TST-PLAIN'],
+    })
+    expect((await check(without)).body.files.ierrcriteria.records).toEqual(expected)
+    expect(await kept()).toEqual(before)
+    expect((await upload(without)).body.files.ierrcriteria.records).toEqual(expected)
+    expect(await kept()).toEqual(before.map((each) => ({ ...each, defined: false })))
+    expect((await upload(without)).body.files.ierrcriteria.records.changed).toEqual([])
+
+    // A file that has them again defines them again.
+    expect((await upload(first)).body.files.ierrcriteria.records.changed).toEqual([
+      'ZID RNAV-DEPARTURE',
+      'ZID POINT-TO-POINT',
+    ])
+    expect(await kept()).toEqual(before)
   })
 
   it('goes in one upload with the other three files', async () => {
@@ -202,9 +318,9 @@ describe('checking and uploading IERRCriteria.xml', () => {
         'ierrcriteria',
         'adar',
       ])
-      expect(response.body.files.ierrcriteria.records.added).toHaveLength(3)
+      expect(response.body.files.ierrcriteria.records.added).toHaveLength(4)
     }
-    expect(await stored()).toHaveLength(3)
+    expect(await stored()).toHaveLength(4)
     expect((await payload.count({ collection: 'adars' })).totalDocs).toBe(3)
   })
 })
@@ -230,14 +346,10 @@ describe('refusals of IERRCriteria.xml', () => {
     ])
   })
 
-  it('refuses a file with no criteria owned by ZID', async () => {
-    await refused(
-      fixture.replaceAll(
-        '<OwningFacility>ZID</OwningFacility>',
-        '<OwningFacility>ZXX</OwningFacility>',
-      ),
-      ['That IERRCriteria.xml has no criteria owned by ZID. Nothing was changed.'],
-    )
+  it('refuses a file with no criteria in it', async () => {
+    await refused(fixture.replace(/<IERRCriteriaRec>[^]*<\/IERRCriteriaRec>/, ''), [
+      'That IERRCriteria.xml has no records. Nothing was changed.',
+    ])
   })
 
   it('refuses a group the file doesn’t define for the facility named', async () => {
@@ -247,16 +359,16 @@ describe('refusals of IERRCriteria.xml', () => {
       '<GroupFacility>ZID</GroupFacility>',
     )
     await refused(text, [
-      "Criteria TST-ARRIVE names equipment group Q2 of ZID, which that IERRCriteria.xml doesn't define.",
+      "Criteria ZID TST-ARRIVE names equipment group Q2 of ZID, which that IERRCriteria.xml doesn't define.",
     ])
   })
 
-  it('refuses a conjunction other than AND or OR, and a level that is not whole', async () => {
+  it('refuses a conjunction other than AND or OR, and a level that is not a number', async () => {
     const text = changed(
       changed(fixture, '<Conjunction>OR<', '<Conjunction>XOR<'),
       '<RouteNavLevel>2<',
-      '<RouteNavLevel>1.5<',
+      '<RouteNavLevel>two<',
     )
-    await refused(text, [unreadable('TST-DEPART'), unreadable('TST-ARRIVE')])
+    await refused(text, [unreadable('ZID TST-DEPART'), unreadable('ZID TST-ARRIVE')])
   })
 })

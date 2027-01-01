@@ -4,12 +4,14 @@ import { inTransaction } from '@/courseware/edition-actions'
 import type { NavCriterion } from '@/payload-types'
 import { ROUTING_EDITOR } from '@/routing/access'
 import { airportCode, airportsByIdentifier } from '@/routing/airport'
-import { keptClasses, readAcCriteria, type AcCriteriaFile, type KeptClasses } from './accriteria'
-import { readAdar, type AdarFile } from './adar'
+import { sameValue } from '@/routing/edited-since-upload'
+import { isOneList, readAcCriteria, type AcCriteriaFile } from './accriteria'
+import { IERR_CRITERIA, readAdar, type AdarFile } from './adar'
 import { context, refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAdr, type AdrFile } from './adr'
 import { refuseAdrFaults, writeAdrs } from './adr-upload'
 import { readAirports, type AirportFile } from './airport'
+import { CENTER } from './center'
 import { readCdrs, type CdrFile } from './cdrs'
 import { writeCdrs } from './cdrs-upload'
 import { readIerrCriteria, type IerrCriteriaFile } from './ierrcriteria'
@@ -99,45 +101,35 @@ const sorted = (list: readonly string[] | null | undefined) => [...(list ?? [])]
 const sameList = (a: readonly string[] | null | undefined, b: readonly string[]) =>
   JSON.stringify(sorted(a)) === JSON.stringify(sorted(b))
 
-/**
- * The classes of the file an upload keeps (routing 0009): the national ones, and any class an ADAR
- * or ADR record of this upload names (`named`) or whose code is already a class in the CMS.
- */
-async function classesToKeep(
-  req: PayloadRequest,
-  file: AcCriteriaFile,
-  named: readonly string[],
-): Promise<KeptClasses> {
-  const { docs } = await req.payload.find({
-    collection: 'aircraft-classes',
-    pagination: false,
-    depth: 0,
-    select: { code: true },
-    req,
-    overrideAccess: true,
-  })
-  return keptClasses(file, new Set([...named, ...docs.map((doc) => doc.code)]))
-}
+/** A class or criteria as a report names it: a code or id is unique only within its facility. */
+const owned = (facility: string, id: string) => `${facility} ${id}`
 
 /**
- * The kept classes: matched on code, a new one created with an empty label, an existing one's
- * types and carriers replaced and its label kept (routing 0002, 0004, 0009). No class is deleted,
- * whether hand-added or missing from the file. A class whose lists are unchanged but which is
- * marked as edited is written too, to clear the marker.
+ * The file's classes, every facility's: matched on facility and code, a new one created with an
+ * empty label, an existing one's filters replaced and its label kept (routing 0002, 0004). No class
+ * is deleted, whether hand-added or missing from the file. A class whose filters are unchanged but
+ * which is marked as edited is written too, to clear the marker.
+ *
+ * A stored class with no facility is from before classes had one. It is matched on its code alone
+ * and takes the facility of the file's; one the file doesn't have was made by hand here, and becomes
+ * the CMS's own center's.
  */
 async function writeAircraftClasses(
   req: PayloadRequest,
-  file: KeptClasses,
+  file: AcCriteriaFile,
   dryRun: boolean,
 ): Promise<RecordReport> {
   const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
   const { docs: stored } = await req.payload.find({
     collection: 'aircraft-classes',
-    where: { code: { in: file.classes.map(({ code }) => code) } },
     pagination: false,
+    sort: 'code',
     ...as,
   })
-  const byCode = new Map(stored.map((doc) => [doc.code, doc]))
+  const byKey = new Map(
+    stored.flatMap((doc) => (doc.facility ? [[owned(doc.facility, doc.code), doc] as const] : [])),
+  )
+  const unowned = new Map(stored.flatMap((doc) => (doc.facility ? [] : [[doc.code, doc] as const])))
   const added: string[] = []
   const changed: string[] = []
   const unchanged: string[] = []
@@ -149,30 +141,53 @@ async function writeAircraftClasses(
     skipped: file.skipped,
   }
 
-  for (const { code, types, carriers } of file.classes) {
-    const existing = byCode.get(code)
+  for (const record of file.classes) {
+    const name = owned(record.facility, record.code)
+    const data = { ...record, defined: true, editedSinceUpload: false }
+    let existing = byKey.get(name)
     if (!existing) {
-      added.push(code)
+      existing = unowned.get(record.code)
+      unowned.delete(record.code)
+    }
+    if (!existing) {
+      added.push(name)
       if (!dryRun) {
         await req.payload.create({
           collection: 'aircraft-classes',
-          data: { code, label: '', types, carriers, editedSinceUpload: false },
+          data: { ...data, label: '' },
           ...as,
         })
       }
       continue
     }
-    const same = sameList(existing.types, types) && sameList(existing.carriers, carriers)
-    if (same) unchanged.push(code)
-    else {
-      changed.push(code)
-      if (existing.editedSinceUpload) report.editedByHand.push(code)
-    }
+    const sameFilters =
+      sameList(existing.types, record.types) &&
+      sameList(existing.carriers, record.carriers) &&
+      sameList(existing.engineTypes, record.engineTypes) &&
+      sameValue(existing.performance, record.performance)
+    const same = sameFilters && existing.facility === record.facility && existing.defined === true
+    if (same) unchanged.push(name)
+    else changed.push(name)
+    if (!sameFilters && existing.editedSinceUpload) report.editedByHand.push(name)
     if (!dryRun && (!same || existing.editedSinceUpload)) {
+      await req.payload.update({ collection: 'aircraft-classes', id: existing.id, data, ...as })
+    }
+  }
+
+  const taken = new Set([
+    ...byKey.keys(),
+    ...file.classes.map(({ facility, code }) => owned(facility, code)),
+  ])
+  for (const [code, doc] of unowned) {
+    const name = owned(CENTER, code)
+    // The center has one of that code already: the class stays as it is, for an editor to settle.
+    if (taken.has(name)) continue
+    changed.push(name)
+    if (!dryRun) {
       await req.payload.update({
         collection: 'aircraft-classes',
-        id: existing.id,
-        data: { types, carriers, editedSinceUpload: false },
+        id: doc.id,
+        data: { facility: CENTER },
         ...as,
       })
     }
@@ -280,10 +295,32 @@ const sameQualifications = (
     given.map(({ navClass, phase, level, method }) => [navClass, phase, level, method]),
   )
 
+/** The criteria the routes and ADRs name, each as `owned` writes it. They name ZID's alone. */
+async function criteriaNamed(req: PayloadRequest): Promise<ReadonlySet<string>> {
+  const as = { select: { navRequirements: true }, pagination: false, depth: 0, req } as const
+  const { docs: routes } = await req.payload.find({
+    collection: 'adars',
+    overrideAccess: true,
+    ...as,
+  })
+  const { docs: adrs } = await req.payload.find({ collection: 'adrs', overrideAccess: true, ...as })
+  const named = new Set(
+    [...routes, ...adrs].flatMap(({ navRequirements }) =>
+      (navRequirements ?? []).map(({ criteria }) => criteria),
+    ),
+  )
+  return new Set(
+    Object.entries(IERR_CRITERIA).flatMap(([id, criteria]) =>
+      named.has(criteria) ? [owned(CENTER, id)] : [],
+    ),
+  )
+}
+
 /**
- * The navigation criteria (ict 0017): matched on `eramId`, a new one created, a stored one's every
- * field replaced, and one the file no longer has deleted. Nothing points at one by relationship.
- * The collection refuses every write through access, so these are made below it.
+ * The navigation criteria (ict 0017), every facility's: matched on facility and `eramId`, a new one
+ * created and a stored one's every field replaced. One the file no longer has is deleted, unless a
+ * route or an ADR names it: that one stays as it was, marked as not defined. The collection refuses
+ * every write through access, so these are made below it.
  */
 async function writeNavCriteria(
   req: PayloadRequest,
@@ -294,10 +331,10 @@ async function writeNavCriteria(
   const { docs: stored } = await req.payload.find({
     collection: 'nav-criteria',
     pagination: false,
-    sort: 'eramId',
+    sort: ['facility', 'eramId'],
     ...as,
   })
-  const byId = new Map(stored.map((doc) => [doc.eramId, doc]))
+  const byKey = new Map(stored.map((doc) => [owned(doc.facility, doc.eramId), doc]))
   const added: string[] = []
   const changed: string[] = []
   const unchanged: string[] = []
@@ -312,14 +349,17 @@ async function writeNavCriteria(
   }
 
   for (const record of file.criteria) {
-    const existing = byId.get(record.eramId)
-    byId.delete(record.eramId)
+    const name = owned(record.facility, record.eramId)
+    const data = { ...record, defined: true }
+    const existing = byKey.get(name)
+    byKey.delete(name)
     if (!existing) {
-      added.push(record.eramId)
-      if (!dryRun) await req.payload.create({ collection: 'nav-criteria', data: record, ...as })
+      added.push(name)
+      if (!dryRun) await req.payload.create({ collection: 'nav-criteria', data, ...as })
       continue
     }
     const same =
+      existing.defined === true &&
       existing.group === record.group &&
       sameList(existing.equipmentAnyOf, record.equipmentAnyOf) &&
       sameList(existing.equipmentAllOf, record.equipmentAllOf) &&
@@ -327,19 +367,32 @@ async function writeNavCriteria(
       existing.qualificationJoin === record.qualificationJoin &&
       sameQualifications(existing.qualifications, record.qualifications)
     if (same) {
-      unchanged.push(record.eramId)
+      unchanged.push(name)
       continue
     }
-    changed.push(record.eramId)
+    changed.push(name)
     if (!dryRun) {
-      await req.payload.update({ collection: 'nav-criteria', id: existing.id, data: record, ...as })
+      await req.payload.update({ collection: 'nav-criteria', id: existing.id, data, ...as })
     }
   }
 
   // What is left was not in the file.
-  for (const [eramId, doc] of byId) {
-    removed.push(eramId)
-    if (!dryRun) await req.payload.delete({ collection: 'nav-criteria', id: doc.id, ...as })
+  const named = await criteriaNamed(req)
+  for (const [name, { id, defined }] of byKey) {
+    if (!named.has(name)) {
+      removed.push(name)
+      if (!dryRun) await req.payload.delete({ collection: 'nav-criteria', id, ...as })
+    } else if (defined) {
+      changed.push(name)
+      if (!dryRun) {
+        await req.payload.update({
+          collection: 'nav-criteria',
+          id,
+          data: { defined: false },
+          ...as,
+        })
+      }
+    } else unchanged.push(name)
   }
   return report
 }
@@ -414,15 +467,10 @@ async function checkOrUpload(
     })
   }
   // The ADAR and ADR files' faults are all found before anything is written.
-  const namedClasses = [...(parsed.adar?.records ?? []), ...(parsed.adr?.records ?? [])].flatMap(
-    (record) => record.aircraftClasses,
-  )
-  const classes = parsed.accriteria && (await classesToKeep(req, parsed.accriteria, namedClasses))
-  const classesInUpload = parsed.accriteria &&
-    classes && {
-      kept: new Set(classes.classes.map(({ code }) => code)),
-      defined: new Set(parsed.accriteria.defined.keys()),
-    }
+  const classesInUpload = parsed.accriteria && {
+    kept: new Set(parsed.accriteria.classes.filter(isOneList).map(({ code }) => code)),
+    defined: new Set(parsed.accriteria.classes.map(({ code }) => code)),
+  }
   if (parsed.adar) await refuseAdarFaults(req, parsed.adar, classesInUpload)
   if (parsed.adr) await refuseAdrFaults(req, parsed.adr, classesInUpload)
   if (parsed.nasr?.faults.length) {
@@ -440,10 +488,10 @@ async function checkOrUpload(
     }
     if (!dryRun) await recordRelease(req, 'airport', parsed.airport.release)
   }
-  if (parsed.accriteria && classes) {
+  if (parsed.accriteria) {
     result.files.accriteria = {
       release: parsed.accriteria.release,
-      records: await writeAircraftClasses(req, classes, dryRun),
+      records: await writeAircraftClasses(req, parsed.accriteria, dryRun),
     }
     if (!dryRun) await recordRelease(req, 'accriteria', parsed.accriteria.release)
   }

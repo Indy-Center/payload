@@ -78,12 +78,26 @@ async function classes() {
   }))
 }
 
+/** The two classes of the first file that no test here changes, as `classes` gives them. */
+const NATC = { code: 'NATC', label: null, types: [], editedSinceUpload: false }
+const XXJETS = { code: 'XXJETS', label: null, types: ['B738'], editedSinceUpload: false }
+
+const classRecord = (facility: string, code: string, filters: string) => `
+  <AircraftClassCriteria>
+    <AircraftClassCriteriaID>${code}</AircraftClassCriteriaID>
+    <OwningFacility>${facility}</OwningFacility>${filters}
+  </AircraftClassCriteria>`
+const acCriteria = (...records: string[]) => ({
+  text: `<ACCriteria_Records>${records.join('')}</ACCriteria_Records>`,
+})
+const TYPES = `<ACCAircraftTypeFilter><AircraftType>C172</AircraftType></ACCAircraftTypeFilter>`
+
 const classNamed = async (code: string) =>
   (await payload.find({ collection: 'aircraft-classes', where: { code: { equals: code } } }))
     .docs[0]
 
 describe('checking and uploading ACCriteria.xml', () => {
-  it('checks without writing, then uploads the national classes and records the release', async () => {
+  it('checks without writing, then uploads every facility’s classes and records the release', async () => {
     const checked = await check('accriteria-first.xml')
 
     expect(checked.status).toBe(200)
@@ -93,11 +107,11 @@ describe('checking and uploading ACCriteria.xml', () => {
         accriteria: {
           release: { version: 't101a101', date: '2027-01-15' },
           records: {
-            added: ['NATJ', 'NATK', 'NATP'],
+            added: ['NAT NATJ', 'NAT NATK', 'NAT NATP', 'NAT NATC', 'ZXX XXJETS'],
             changed: [],
             unchanged: [],
             editedByHand: [],
-            skipped: 4,
+            skipped: 2,
           },
         },
       },
@@ -111,9 +125,11 @@ describe('checking and uploading ACCriteria.xml', () => {
     expect(uploaded.status).toBe(200)
     expect(uploaded.body).toEqual({ ...checked.body, dryRun: false })
     expect(await classes()).toEqual([
+      NATC,
       { code: 'NATJ', label: null, types: ['A320', 'B738', 'E170'], editedSinceUpload: false },
       { code: 'NATK', label: null, types: ['BE20', 'DH8D'], editedSinceUpload: false },
       { code: 'NATP', label: null, types: ['C172', 'PA28'], editedSinceUpload: false },
+      XXJETS,
     ])
     const after = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
     expect(after.accriteria).toMatchObject({
@@ -139,12 +155,20 @@ describe('checking and uploading ACCriteria.xml', () => {
 
     expect(second.body.files.accriteria).toEqual({
       release: { version: 't102a102', date: '2027-02-12' },
-      records: { added: [], changed: ['NATJ'], unchanged: ['NATK'], editedByHand: [], skipped: 1 },
+      records: {
+        added: [],
+        changed: ['NAT NATJ'],
+        unchanged: ['NAT NATK'],
+        editedByHand: [],
+        skipped: 1,
+      },
     })
     expect(await classes()).toEqual([
+      NATC,
       { code: 'NATJ', label: 'Jets', types: ['A320', 'B738', 'B39M'], editedSinceUpload: false },
       { code: 'NATK', label: null, types: ['BE20', 'DH8D'], editedSinceUpload: false },
       { code: 'NATP', label: 'Pistons', types: ['C172', 'PA28'], editedSinceUpload: false },
+      XXJETS,
     ])
     const data = await payload.findGlobal({ slug: 'adaptation-data' })
     expect(data.accriteria?.releaseVersion).toBe('t102a102')
@@ -164,8 +188,8 @@ describe('checking and uploading ACCriteria.xml', () => {
 
     const checked = await check('accriteria-second.xml')
     expect(checked.body.files.accriteria.records).toMatchObject({
-      changed: ['NATJ'],
-      editedByHand: ['NATJ'],
+      changed: ['NAT NATJ'],
+      editedByHand: ['NAT NATJ'],
     })
     expect((await classNamed('NATJ')).editedSinceUpload).toBe(true)
 
@@ -179,29 +203,138 @@ describe('checking and uploading ACCriteria.xml', () => {
   it('leaves a hand-added class untouched', async () => {
     await payload.create({
       collection: 'aircraft-classes',
-      data: { code: 'NATX', label: 'Hand-made', types: ['C150'] },
+      // ZID's, so not the class of the same code the file has of another facility.
+      data: { code: 'XXJETS', facility: 'ZID', label: 'Hand-made', types: ['C150'] },
       user: editor,
       overrideAccess: false,
     })
 
     const uploaded = await upload('accriteria-first.xml')
 
-    expect(uploaded.body.files.accriteria.records.added).toEqual(['NATJ', 'NATK', 'NATP'])
-    expect(await classNamed('NATX')).toMatchObject({
+    expect(uploaded.body.files.accriteria.records).toMatchObject({
+      added: expect.arrayContaining(['ZXX XXJETS']),
+      changed: [],
+    })
+    const { docs } = await payload.find({
+      collection: 'aircraft-classes',
+      where: { code: { equals: 'XXJETS' } },
+      sort: 'facility',
+    })
+    expect(docs.map(({ facility }) => facility)).toEqual(['ZID', 'ZXX'])
+    expect(docs[0]).toMatchObject({
       label: 'Hand-made',
       types: ['C150'],
       editedSinceUpload: false,
     })
   })
 
-  it('skips other facilities’ classes, NATALL, NATNONE and a class with only a carrier filter', async () => {
-    const uploaded = await upload('accriteria-first.xml')
-    expect(uploaded.status).toBe(200)
-    expect(uploaded.body.files.accriteria.records.skipped).toBe(4)
-    const codes = (await classes()).map(({ code }) => code)
-    for (const skipped of ['NATALL', 'NATNONE', 'NATC', 'XXJETS']) {
-      expect(codes).not.toContain(skipped)
+  it('keeps every filter of every facility’s class, and no class for NATALL or NATNONE', async () => {
+    const file = acCriteria(
+      classRecord('NAT', 'NATALL', TYPES),
+      classRecord('NAT', 'NATNONE', TYPES),
+      classRecord('NAT', 'NATQQ', TYPES),
+      classRecord(
+        'ZYY',
+        'QYTURBO',
+        `${TYPES}<ACCEngineTypeFilter><EngineType>T</EngineType><EngineType>P</EngineType></ACCEngineTypeFilter>`,
+      ),
+      classRecord(
+        'ZXX',
+        'QXCLIMB',
+        `<ACCPerformanceFilter>
+          <ClimbDescentIndicator>CLIMB</ClimbDescentIndicator>
+          <ReferenceAltitude>150</ReferenceAltitude>
+          <PerfFilterOptional>
+            <MinAltitudeRate>1200</MinAltitudeRate><MaxAltitudeRate>3400</MaxAltitudeRate>
+            <MinSpeedTAS>210</MinSpeedTAS><MaxSpeedTAS>380</MaxSpeedTAS>
+          </PerfFilterOptional>
+        </ACCPerformanceFilter>`,
+      ),
+      classRecord(
+        'ZXX',
+        'QXBOTH',
+        `${TYPES}<ACCCarrierIdFilter><CarrierId>QQA</CarrierId></ACCCarrierIdFilter>`,
+      ),
+      classRecord('ZXX', 'QXEMPTY', ''),
+    )
+
+    expect((await upload(file)).body.files.accriteria.records).toMatchObject({
+      added: ['NAT NATQQ', 'ZYY QYTURBO', 'ZXX QXCLIMB', 'ZXX QXBOTH', 'ZXX QXEMPTY'],
+      skipped: 2,
+    })
+
+    const { docs } = await payload.find({ collection: 'aircraft-classes', sort: 'code', depth: 0 })
+    const none = {
+      climbDescentIndicator: null,
+      referenceAltitude: null,
+      minAltitudeRate: null,
+      maxAltitudeRate: null,
+      minSpeedTas: null,
+      maxSpeedTas: null,
     }
+    expect(
+      docs.map(({ facility, code, types, carriers, engineTypes, performance, defined }) => ({
+        name: `${facility} ${code}`,
+        types,
+        carriers,
+        engineTypes,
+        performance,
+        defined,
+      })),
+    ).toEqual(
+      [
+        { name: 'NAT NATQQ', types: ['C172'] },
+        { name: 'ZXX QXBOTH', types: ['C172'], carriers: ['QQA'] },
+        {
+          name: 'ZXX QXCLIMB',
+          performance: {
+            climbDescentIndicator: 'CLIMB',
+            referenceAltitude: 150,
+            minAltitudeRate: 1200,
+            maxAltitudeRate: 3400,
+            minSpeedTas: 210,
+            maxSpeedTas: 380,
+          },
+        },
+        { name: 'ZXX QXEMPTY' },
+        { name: 'ZYY QYTURBO', types: ['C172'], engineTypes: ['T', 'P'] },
+      ].map((each) => ({
+        types: [],
+        carriers: [],
+        engineTypes: [],
+        performance: none,
+        defined: true,
+        ...each,
+      })),
+    )
+
+    // Sent again it changes nothing, and a filter the file drops is emptied.
+    expect((await upload(file)).body.files.accriteria.records).toMatchObject({
+      added: [],
+      changed: [],
+    })
+    const without = acCriteria(
+      classRecord('ZYY', 'QYTURBO', TYPES),
+      classRecord('ZXX', 'QXCLIMB', TYPES),
+    )
+    expect((await upload(without)).body.files.accriteria.records.changed).toEqual([
+      'ZYY QYTURBO',
+      'ZXX QXCLIMB',
+    ])
+    expect(await classNamed('QYTURBO')).toMatchObject({ engineTypes: [], types: ['C172'] })
+    expect(await classNamed('QXCLIMB')).toMatchObject({ performance: none, types: ['C172'] })
+  })
+
+  it('defines a class the CMS holds as not defined', async () => {
+    await payload.create({
+      collection: 'aircraft-classes',
+      data: { facility: 'ZYY', code: 'QYEMPTY', defined: false },
+    })
+
+    const uploaded = await upload(acCriteria(classRecord('ZYY', 'QYEMPTY', '')))
+
+    expect(uploaded.body.files.accriteria.records.changed).toEqual(['ZYY QYEMPTY'])
+    expect((await classNamed('QYEMPTY')).defined).toBe(true)
   })
 
   it('accepts a file without a release in its header, recording the release as unknown', async () => {
@@ -209,7 +342,7 @@ describe('checking and uploading ACCriteria.xml', () => {
 
     expect(uploaded.status).toBe(200)
     expect(uploaded.body.files.accriteria.release).toEqual({ version: null, date: null })
-    expect(uploaded.body.files.accriteria.records.added).toEqual(['NATL'])
+    expect(uploaded.body.files.accriteria.records.added).toEqual(['NAT NATL'])
     const data = await payload.findGlobal({ slug: 'adaptation-data' })
     expect(data.accriteria?.releaseVersion ?? null).toBeNull()
     expect(data.accriteria?.releaseDate ?? null).toBeNull()
@@ -238,6 +371,18 @@ describe('refusals', () => {
       expect(messages(response.body)).toEqual([
         "That isn't an ACCriteria file: its root element is <Airport_Records>.",
       ])
+    }
+  })
+
+  it('refuses a file with no class in it', async () => {
+    for (const file of [acCriteria(), acCriteria(classRecord('NAT', 'NATALL', TYPES))]) {
+      for (const call of [check, upload]) {
+        const response = await call(file)
+        expect(response.status).toBe(400)
+        expect(messages(response.body)).toEqual([
+          'That ACCriteria.xml has no records. Nothing was changed.',
+        ])
+      }
     }
   })
 

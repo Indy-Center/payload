@@ -1,4 +1,5 @@
 import type { PayloadRequest } from 'payload'
+import { notEnded } from './routes'
 
 /**
  * An aircraft class as `GET /api/routing/v1/aircraft-classes` serves it (routing decision 0008). A
@@ -12,27 +13,53 @@ export type PublicAircraftClass = {
   /** The ICAO aircraft types in the class. */
   types: string[]
   /**
-   * The three-letter airline designators in the class (routing decision 0009). A flight fits the
-   * class if its type is in `types` or its airline is in `carriers`.
+   * The carriers in the class, airline designators (routing decision 0009). A flight fits the class
+   * if its type is in `types` or its airline is in `carriers`.
    */
   carriers: string[]
 }
 
-/** Every class. */
+/**
+ * The national classes, and any a served route or an ADR names; one that only a crossing line names
+ * is not served. The CMS holds every facility's, which this read never carried. Nor is one this
+ * shape can't carry: a class nobody has defined, or one with an engine or performance filter.
+ */
 export async function aircraftClassesDocument(req: PayloadRequest): Promise<PublicAircraftClass[]> {
+  // Past access, for the guarded read (payload 0006).
+  const as = { overrideAccess: true, pagination: false, depth: 0, req } as const
+  const { docs: routes } = await req.payload.find({
+    collection: 'adars',
+    where: notEnded(new Date()),
+    select: { aircraftClasses: true },
+    ...as,
+  })
+  const { docs: adrs } = await req.payload.find({
+    collection: 'adrs',
+    select: { aircraftClasses: true },
+    ...as,
+  })
+  const named = [...routes, ...adrs].flatMap((record) => (record.aircraftClasses ?? []) as string[])
+
   const { docs } = await req.payload.find({
     collection: 'aircraft-classes',
-    // Past access, for the guarded read (payload 0006).
-    overrideAccess: true,
-    pagination: false,
+    where: {
+      and: [
+        { defined: { equals: true } },
+        { or: [{ facility: { equals: 'NAT' } }, { id: { in: [...new Set(named)] } }] },
+      ],
+    },
     sort: 'code',
-    depth: 0,
-    req,
+    ...as,
   })
-  return docs.map((aircraftClass) => ({
-    code: aircraftClass.code,
-    label: aircraftClass.label ?? '',
-    types: aircraftClass.types ?? [],
-    carriers: aircraftClass.carriers ?? [],
-  }))
+  return docs
+    .filter(
+      ({ engineTypes, performance }) =>
+        !engineTypes?.length && Object.values(performance ?? {}).every((value) => value == null),
+    )
+    .map((aircraftClass) => ({
+      code: aircraftClass.code,
+      label: aircraftClass.label ?? '',
+      types: aircraftClass.types ?? [],
+      carriers: aircraftClass.carriers ?? [],
+    }))
 }

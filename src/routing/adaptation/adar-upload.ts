@@ -38,7 +38,10 @@ export const ids = (list: readonly unknown[] | null | undefined): string[] =>
     )
     .sort()
 
-/** The classes of the `ACCriteria.xml` sent with an ADAR or ADR file: those it defines, those kept. */
+/**
+ * The classes of the `ACCriteria.xml` sent with an ADAR or ADR file, by code: those it defines, and
+ * of them those a route may name (`kept`), one list of types or of carriers.
+ */
 export type ClassesInUpload = { kept: ReadonlySet<string>; defined: ReadonlySet<string> }
 
 /**
@@ -62,8 +65,6 @@ export async function lackingClassFaults(
     overrideAccess: true,
   })
   const have = new Set([...docs.map((doc) => doc.code), ...(classesInUpload?.kept ?? [])])
-  // A class the records name is asked for, so one the file defines and doesn't keep is one the
-  // CMS can't hold.
   const lacking = !classesInUpload
     ? missing
     : (id: string, code: string) =>

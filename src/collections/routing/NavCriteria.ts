@@ -2,27 +2,43 @@ import type { CollectionConfig } from 'payload'
 import { routingAccess } from '@/routing/access'
 
 /**
- * What each of ZID's navigation criteria requires of a flight, as ERAM's `IERRCriteria.xml` defines
- * it (ict 0017). Routing editors read them; only the adaptation upload writes them, below access.
+ * What each navigation criteria requires of a flight, as ERAM's `IERRCriteria.xml` defines it (ict
+ * 0017), every facility's. Routing editors read them; only the adaptation upload writes them, below
+ * access.
  */
 export const NavCriteria: CollectionConfig = {
   slug: 'nav-criteria',
   labels: { singular: 'Navigation criteria', plural: 'Navigation criteria' },
   admin: {
     useAsTitle: 'eramId',
-    defaultColumns: ['eramId', 'group'],
+    defaultColumns: ['eramId', 'facility', 'group', 'defined'],
     group: 'Routing',
   },
+  // An id is unique only within its facility: two centers' files may each have one.
+  indexes: [{ fields: ['facility', 'eramId'], unique: true }],
   access: { ...routingAccess, create: () => false, update: () => false, delete: () => false },
   fields: [
+    {
+      name: 'facility',
+      type: 'text',
+      required: true,
+      index: true,
+      admin: { readOnly: true, description: 'The center that owns the criteria.' },
+    },
     {
       name: 'eramId',
       label: 'ERAM ID',
       type: 'text',
       required: true,
-      unique: true,
       index: true,
       admin: { readOnly: true },
+    },
+    {
+      // False for one a route names that the last IERRCriteria.xml didn't have.
+      name: 'defined',
+      type: 'checkbox',
+      defaultValue: true,
+      admin: { readOnly: true, description: 'Defined by the last uploaded IERRCriteria.xml.' },
     },
     {
       name: 'group',

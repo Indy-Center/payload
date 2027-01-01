@@ -262,7 +262,7 @@ describe('uploading ADAR.xml', () => {
       source: 'manual',
     })
     expect(await airportCodes()).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD', 'S12', 'XYZ'])
-    expect((await payload.find({ collection: 'aircraft-classes', depth: 0 })).docs).toHaveLength(3)
+    expect((await payload.find({ collection: 'aircraft-classes', depth: 0 })).docs).toHaveLength(5)
     const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
     expect(global.adar).toMatchObject({ releaseVersion: 't302a302' })
   })
@@ -382,13 +382,13 @@ describe('uploading ADAR.xml', () => {
       text: anyAircraft.text.replace('TSTX', 'TSTF').replace('NATALL', code),
     })
 
-    it('keeps a class that is a list of carriers when the two files come together', async () => {
+    it('points the route at a class that is a list of carriers when the two files come together', async () => {
       const checked = await check(carriers)
 
       expect(checked.status).toBe(200)
       expect((checked.body as AdaptationReport).files.accriteria!.records).toMatchObject({
-        added: ['NATJ', 'XXLINES'],
-        skipped: 3,
+        added: ['NAT NATJ', 'ZXX XXLINES', 'ZXX XXPROPS', 'ZXX XXMIXED', 'ZXX XXENGINE'],
+        skipped: 0,
       })
       expect(await classes()).toEqual([])
 
@@ -397,45 +397,44 @@ describe('uploading ADAR.xml', () => {
       expect(uploaded.status).toBe(200)
       expect(await classes()).toEqual([
         { code: 'NATJ', types: ['A320', 'B738'], carriers: [] },
+        { code: 'XXENGINE', types: [], carriers: [] },
         { code: 'XXLINES', types: [], carriers: ['QQA', 'QQB'] },
+        { code: 'XXMIXED', types: ['B738'], carriers: ['QQA'] },
+        { code: 'XXPROPS', types: ['C172'], carriers: [] },
       ])
       expect(codesOf((await routeNamed('TSTE')).aircraftClasses)).toEqual(['NATJ', 'XXLINES'])
     })
 
-    it('skips that class when ACCriteria.xml comes alone, until the CMS has it', async () => {
-      const alone = await upload({ accriteria: 'accriteria-carriers.xml' })
-      expect((alone.body as AdaptationReport).files.accriteria!.records).toMatchObject({
-        added: ['NATJ'],
-        skipped: 4,
-      })
-
-      // Added by hand with other contents: the file's list replaces them.
+    it('replaces the lists of a class added by hand for that facility, and keeps its label', async () => {
       await payload.create({
         collection: 'aircraft-classes',
-        data: { code: 'XXLINES', label: 'Airlines', types: ['B738'], carriers: ['QQZ'] },
+        data: {
+          facility: 'ZXX',
+          code: 'XXLINES',
+          label: 'Airlines',
+          types: ['B738'],
+          carriers: ['QQZ'],
+        },
         user: editor,
         overrideAccess: false,
       })
-      const again = await upload({ accriteria: 'accriteria-carriers.xml' })
+      const answer = await upload({ accriteria: 'accriteria-carriers.xml' })
 
-      expect((again.body as AdaptationReport).files.accriteria!.records).toMatchObject({
-        changed: ['XXLINES'],
-        unchanged: ['NATJ'],
-        skipped: 3,
+      expect((answer.body as AdaptationReport).files.accriteria!.records).toMatchObject({
+        added: ['NAT NATJ', 'ZXX XXPROPS', 'ZXX XXMIXED', 'ZXX XXENGINE'],
+        changed: ['ZXX XXLINES'],
       })
       const { docs } = await payload.find({
         collection: 'aircraft-classes',
         where: { code: { equals: 'XXLINES' } },
       })
+      expect(docs).toHaveLength(1)
       expect(docs[0]).toMatchObject({ label: 'Airlines', types: [], carriers: ['QQA', 'QQB'] })
     })
 
-    it('keeps a class of another facility that is a list of types', async () => {
+    it('points the route at a class of another facility that is a list of types', async () => {
       await upload({ accriteria: 'accriteria-carriers.xml', adar: naming('XXPROPS') })
-      expect(await classes()).toEqual([
-        { code: 'NATJ', types: ['A320', 'B738'], carriers: [] },
-        { code: 'XXPROPS', types: ['C172'], carriers: [] },
-      ])
+      expect(codesOf((await routeNamed('TSTF')).aircraftClasses)).toEqual(['XXPROPS'])
     })
 
     it.each([
@@ -465,24 +464,12 @@ describe('uploading ADAR.xml', () => {
       expect(await routes()).toEqual([])
     })
 
-    it('accepts a class the CMS already has as it is stored, whatever the file makes of it', async () => {
-      await payload.create({
-        collection: 'aircraft-classes',
-        data: { code: 'XXMIXED', types: ['E170'] },
-        user: editor,
-        overrideAccess: false,
-      })
+    it('accepts a class the CMS already has, whatever its filters', async () => {
+      await upload({ accriteria: 'accriteria-carriers.xml' })
 
-      const answer = await upload({
-        accriteria: 'accriteria-carriers.xml',
-        adar: naming('XXMIXED'),
-      })
+      const answer = await upload({ adar: naming('XXMIXED') })
 
       expect(answer.status).toBe(200)
-      expect(await classes()).toEqual([
-        { code: 'NATJ', types: ['A320', 'B738'], carriers: [] },
-        { code: 'XXMIXED', types: ['E170'], carriers: [] },
-      ])
       expect(codesOf((await routeNamed('TSTF')).aircraftClasses)).toEqual(['XXMIXED'])
     })
   })

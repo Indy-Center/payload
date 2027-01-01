@@ -825,6 +825,7 @@ async function seedAircraftClasses(payload: Payload): Promise<MadeIn> {
 async function seedNavCriteria(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
   await make(payload, into, 'nav-criteria', 'full', {
+    facility: 'ZID',
     eramId: 'TST-DEPART',
     group: 'Q9',
     equipmentAnyOf: ['G', 'I'],
@@ -837,6 +838,7 @@ async function seedNavCriteria(payload: Payload): Promise<MadeIn> {
     ],
   })
   await make(payload, into, 'nav-criteria', 'leftOut', {
+    facility: 'ZID',
     eramId: 'TST-RETIRED',
     group: 'Q8',
     equipmentAllOf: ['W'],

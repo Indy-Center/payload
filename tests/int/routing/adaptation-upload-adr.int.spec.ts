@@ -365,14 +365,13 @@ describe('the airports ADR.xml names', () => {
 })
 
 describe('the aircraft classes ADR.xml names', () => {
-  it('keeps another facility’s class that a record names, from an ACCriteria.xml sent with it', async () => {
+  it('finds another facility’s class in an ACCriteria.xml sent with it', async () => {
     const answer = await upload({
       accriteria: texts['accriteria-carriers.xml'],
       adr: changed(texts['adr-first.xml'], '>NATK<', '>XXLINES<'),
     })
 
     expect(answer.status).toBe(200)
-    expect(await codesIn('aircraft-classes')).toEqual(['NATJ', 'XXLINES'])
     expect(codesOf((await adrNamed('MADEUP1')).aircraftClasses)).toEqual(['NATJ', 'XXLINES'])
   })
 })

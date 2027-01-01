@@ -78,6 +78,11 @@ export const classCodes = (classes: unknown): string[] =>
 
 const ended = (end: string, now: Date) => new Date(end).getTime() < now.getTime()
 
+/** The routes to serve: every one but an event route whose end has passed (routing 0007). */
+export const notEnded = (now: Date): Where => ({
+  or: [{ 'event.end': { exists: false } }, { 'event.end': { greater_than_equal: now } }],
+})
+
 /**
  * Every route but an event route whose end has passed (routing 0007), narrowed by `departure` and
  * `arrival` when given (routing 0008). Airports and classes are populated in the one read, never
@@ -101,9 +106,7 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
   }
 
   const now = new Date()
-  const and: Where[] = [
-    { or: [{ 'event.end': { exists: false } }, { 'event.end': { greater_than_equal: now } }] },
-  ]
+  const and: Where[] = [notEnded(now)]
   for (const [field, code] of [
     ['departures', departure],
     ['arrivals', arrival],

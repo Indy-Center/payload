@@ -1,37 +1,47 @@
+import { numberOf } from './adar'
 import type { Release } from './form'
-import { readRecords, textOf, type XmlElement, type XmlSource } from './xml'
+import { NotThatFile, noRecordsMessage } from './not-that-file'
+import { childOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
 
 /**
- * `ACCriteria.xml`, read for aircraft classes (routing decisions 0002, 0009). Every
- * `AircraftClassCriteria` is read; `keptClasses` says which an upload keeps: the national classes
- * (owned by `NAT`, with a list of aircraft types), and any facility's class the upload asks for,
- * if it is one list of aircraft types or one list of carriers.
+ * `ACCriteria.xml`, read for aircraft classes: every `AircraftClassCriteria`, whatever facility owns
+ * it, with each of its filters as the file writes it. What a class means for a flight is for the
+ * reader to work out.
  */
 
-export type AircraftClassRecord = { code: string; types: string[]; carriers: string[] }
-
-/** A class as the file defines it. */
-export type DefinedClass = AircraftClassRecord & {
-  /** Owned by `NAT` with a list of aircraft types: kept whoever asks, its types alone. */
-  national: boolean
-  /** One list of aircraft types or one of carriers, and no other filter. */
-  oneList: boolean
+/** A class as the file defines it. A filter it doesn't have is an empty list, or nulls. */
+export type AircraftClassRecord = {
+  /** `NAT`, or the center that owns the class. */
+  facility: string
+  code: string
+  types: string[]
+  carriers: string[]
+  engineTypes: EngineType[]
+  performance: {
+    climbDescentIndicator: 'CLIMB' | 'DESCENT' | null
+    /** Hundreds of feet, as the file writes it. */
+    referenceAltitude: number | null
+    /** Feet per minute. */
+    minAltitudeRate: number | null
+    maxAltitudeRate: number | null
+    /** Knots, true. */
+    minSpeedTas: number | null
+    maxSpeedTas: number | null
+  }
 }
+
+type EngineType = 'P' | 'T' | 'J'
 
 export type AcCriteriaFile = {
   release: Release
-  /** The file's classes by code, without `NATALL` and `NATNONE`. */
-  defined: Map<string, DefinedClass>
-  /** How many `AircraftClassCriteria` the file has. */
-  total: number
+  /** In file order. */
+  classes: AircraftClassRecord[]
+  /** How many of the file's records are not classes: `NATALL`, `NATNONE`, or one with no id. */
+  skipped: number
 }
 
 /** Not classes a route can name: `NATALL` is any aircraft, `NATNONE` none (0002). */
 const NOT_CLASSES = new Set(['NATALL', 'NATNONE'])
-
-const TYPES = 'ACCAircraftTypeFilter'
-const CARRIERS = 'ACCCarrierIdFilter'
-const FILTER = /^ACC.*Filter$/
 
 /** The upper-cased texts of every `item` in the record's filters of this name, each once. */
 const listed = (record: XmlElement, filter: string, item: string) => [
@@ -45,52 +55,55 @@ const listed = (record: XmlElement, filter: string, item: string) => [
   ),
 ]
 
+function performanceOf(record: XmlElement): AircraftClassRecord['performance'] {
+  const filter = childOf(record, 'ACCPerformanceFilter')
+  const limits = filter && childOf(filter, 'PerfFilterOptional')
+  const limit = (name: string) => (limits ? numberOf(textOf(limits, name)) : null)
+  return {
+    // A value the schema doesn't have is refused by the field when it is written.
+    climbDescentIndicator: (filter ? textOf(filter, 'ClimbDescentIndicator') : null) as
+      'CLIMB' | 'DESCENT' | null,
+    referenceAltitude: filter ? numberOf(textOf(filter, 'ReferenceAltitude')) : null,
+    minAltitudeRate: limit('MinAltitudeRate'),
+    maxAltitudeRate: limit('MaxAltitudeRate'),
+    minSpeedTas: limit('MinSpeedTAS'),
+    maxSpeedTas: limit('MaxSpeedTAS'),
+  }
+}
+
+/** Refuses, as `NotThatFile`, a file with no class in it. */
 export async function readAcCriteria(source: XmlSource): Promise<AcCriteriaFile> {
-  const defined = new Map<string, DefinedClass>()
-  let total = 0
+  const classes: AircraftClassRecord[] = []
+  let skipped = 0
 
   const release = await readRecords(
     source,
     { root: 'ACCriteria_Records', kind: 'an ACCriteria file' },
     (record) => {
       if (record.name !== 'AircraftClassCriteria') return
-      total += 1
+      const facility = textOf(record, 'OwningFacility')
       const code = textOf(record, 'AircraftClassCriteriaID')?.toUpperCase()
-      if (!code || NOT_CLASSES.has(code)) return
-      const types = listed(record, TYPES, 'AircraftType')
-      const carriers = listed(record, CARRIERS, 'CarrierId')
-      const filters = record.children.filter((child) => FILTER.test(child.name))
-      defined.set(code, {
+      if (!facility || !code || NOT_CLASSES.has(code)) {
+        skipped += 1
+        return
+      }
+      classes.push({
+        facility,
         code,
-        types,
-        carriers,
-        national:
-          textOf(record, 'OwningFacility') === 'NAT' &&
-          filters.some((filter) => filter.name === TYPES),
-        oneList: filters.length === 1 && types.length + carriers.length > 0,
+        types: listed(record, 'ACCAircraftTypeFilter', 'AircraftType'),
+        carriers: listed(record, 'ACCCarrierIdFilter', 'CarrierId'),
+        engineTypes: listed(record, 'ACCEngineTypeFilter', 'EngineType') as EngineType[],
+        performance: performanceOf(record),
       })
     },
   )
 
-  return { release, defined, total }
+  if (classes.length === 0) throw new NotThatFile(noRecordsMessage('ACCriteria.xml'))
+  return { release, classes, skipped }
 }
 
-export type KeptClasses = {
-  classes: AircraftClassRecord[]
-  /** How many of the file's classes are not kept. */
-  skipped: number
-}
-
-/**
- * The classes an upload keeps (0009): every national class, with its types and no carriers, and
- * each class in `wanted` (a class an ADAR record of the upload names, or one the CMS already has)
- * that is one list. The rest are skipped.
- */
-export function keptClasses(file: AcCriteriaFile, wanted: ReadonlySet<string>): KeptClasses {
-  const classes: AircraftClassRecord[] = []
-  for (const { code, types, carriers, national, oneList } of file.defined.values()) {
-    if (national) classes.push({ code, types, carriers: [] })
-    else if (wanted.has(code) && oneList) classes.push({ code, types, carriers })
-  }
-  return { classes, skipped: file.total - classes.length }
-}
+/** Whether a class is one list of aircraft types or one of carriers, with no other filter. */
+export const isOneList = ({ types, carriers, engineTypes, performance }: AircraftClassRecord) =>
+  types.length > 0 !== carriers.length > 0 &&
+  engineTypes.length === 0 &&
+  Object.values(performance).every((value) => value === null)

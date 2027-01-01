@@ -63,6 +63,7 @@ import * as migration_20261230_060539_airport_pages from './20261230_060539_airp
 import * as migration_20261230_104037_books from './20261230_104037_books';
 import * as migration_20261230_110848_book_pages from './20261230_110848_book_pages';
 import * as migration_20261230_140222_book_revisions from './20261230_140222_book_revisions';
+import * as migration_20270101_065447_class_and_criteria_facilities from './20270101_065447_class_and_criteria_facilities';
 
 export const migrations = [
   {
@@ -388,6 +389,11 @@ export const migrations = [
   {
     up: migration_20261230_140222_book_revisions.up,
     down: migration_20261230_140222_book_revisions.down,
-    name: '20261230_140222_book_revisions'
+    name: '20261230_140222_book_revisions',
+  },
+  {
+    up: migration_20270101_065447_class_and_criteria_facilities.up,
+    down: migration_20270101_065447_class_and_criteria_facilities.down,
+    name: '20270101_065447_class_and_criteria_facilities'
   },
 ];

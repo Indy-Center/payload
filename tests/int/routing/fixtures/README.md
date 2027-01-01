@@ -2,7 +2,7 @@
 
 These files follow the layout of ERAM's adaptation files so the upload can be tested. Airport codes, the positions of the real airports (some rounded; S12's is made up) and the example route string in the route-string message are public aeronautical data. Everything else in them (the `ADAR_ID`s and `ADR_ID`s, procedures, fixes, crossing lines, comments, releases, class contents, criteria ids and equipment groups) is invented, and none of it comes from real adaptation data, which is not published here. ICAO aircraft types are real names used as examples.
 
-- `accriteria-first.xml`: release `t101a101` of 2027-01-15. Three national classes with types (NATJ, NATK, NATP), and four skipped: `NATALL` and `NATNONE` (skipped by code, though each lists a type), a national class with only a carrier filter (NATC), and another facility's class.
+- `accriteria-first.xml`: release `t101a101` of 2027-01-15. Three national classes with types (NATJ, NATK, NATP), a national class with only a carrier filter (NATC), another facility's class (XXJETS), and two skipped: `NATALL` and `NATNONE` (skipped by code, though each lists a type).
 - `accriteria-second.xml`: release `t102a102` of 2027-02-12. NATJ's types changed, NATK's the same, NATP left out.
 - `accriteria-carriers.xml`: release `t103a103` of 2027-03-12. NATJ, and four classes of another facility: XXLINES (carriers QQA and QQB, QQA twice), XXPROPS (types), XXMIXED (types and carriers) and XXENGINE (an engine filter only). The carrier codes are invented.
 - `adar-carriers.xml`: release `t304a304` of 2027-03-12. One route, TSTE, for NATJ and XXLINES.

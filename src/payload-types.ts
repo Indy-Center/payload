@@ -1219,6 +1219,10 @@ export interface AirportPage {
 export interface AircraftClass {
   id: string;
   /**
+   * Who owns the class: NAT for a national one, else a center.
+   */
+  facility?: string | null;
+  /**
    * Upper-case letters and digits, such as NATJ.
    */
   code: string;
@@ -1231,9 +1235,40 @@ export interface AircraftClass {
    */
   types?: string[] | null;
   /**
-   * Three-letter airline codes, such as DAL. A flight fits the class by its type or by its carrier.
+   * Airline codes, such as DAL.
    */
   carriers?: string[] | null;
+  engineTypes?: ('P' | 'T' | 'J')[] | null;
+  /**
+   * How fast the aircraft climbs, descends or flies.
+   */
+  performance?: {
+    climbDescentIndicator?: ('CLIMB' | 'DESCENT') | null;
+    /**
+     * Hundreds of feet.
+     */
+    referenceAltitude?: number | null;
+    /**
+     * Feet per minute.
+     */
+    minAltitudeRate?: number | null;
+    /**
+     * Feet per minute.
+     */
+    maxAltitudeRate?: number | null;
+    /**
+     * Knots.
+     */
+    minSpeedTas?: number | null;
+    /**
+     * Knots.
+     */
+    maxSpeedTas?: number | null;
+  };
+  /**
+   * Defined by an uploaded file, or made by an editor.
+   */
+  defined?: boolean | null;
   editedSinceUpload?: boolean | null;
   updatedAt: string;
   createdAt: string;
@@ -1326,7 +1361,15 @@ export interface Cdr {
  */
 export interface NavCriterion {
   id: string;
+  /**
+   * The center that owns the criteria.
+   */
+  facility: string;
   eramId: string;
+  /**
+   * Defined by the last uploaded IERRCriteria.xml.
+   */
+  defined?: boolean | null;
   group?: string | null;
   /**
    * Item 10a letters.
@@ -2606,10 +2649,23 @@ export interface AirportPagesSelect<T extends boolean = true> {
  * via the `definition` "aircraft-classes_select".
  */
 export interface AircraftClassesSelect<T extends boolean = true> {
+  facility?: T;
   code?: T;
   label?: T;
   types?: T;
   carriers?: T;
+  engineTypes?: T;
+  performance?:
+    | T
+    | {
+        climbDescentIndicator?: T;
+        referenceAltitude?: T;
+        minAltitudeRate?: T;
+        maxAltitudeRate?: T;
+        minSpeedTas?: T;
+        maxSpeedTas?: T;
+      };
+  defined?: T;
   editedSinceUpload?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2674,7 +2730,9 @@ export interface CdrsSelect<T extends boolean = true> {
  * via the `definition` "nav-criteria_select".
  */
 export interface NavCriteriaSelect<T extends boolean = true> {
+  facility?: T;
   eramId?: T;
+  defined?: T;
   group?: T;
   equipmentAnyOf?: T;
   equipmentAllOf?: T;

@@ -105,9 +105,42 @@ describe('an aircraft class code', () => {
     )
   })
 
-  it('is not shared by two classes, whatever the case', async () => {
+  it('is not shared by two classes of a facility, whatever the case, and may be by two facilities’', async () => {
     await create({ code: 'XJET' })
     expect(await invalid(create({ code: 'xjet' }))).toEqual(['Value must be unique'])
+    expect(await create({ code: 'XJET', facility: 'zyy' })).toMatchObject({ facility: 'ZYY' })
+  })
+})
+
+describe('an aircraft class facility', () => {
+  it('is ZID’s on a new class unless the editor says otherwise', async () => {
+    expect((await create({ code: 'XJET' })).facility).toBe('ZID')
+  })
+
+  it.each(['', 'ZI', 'ZIDX', '1ID', 'Z-D'])('refuses %j on a new class', async (facility) => {
+    expect(await invalid(create({ code: 'XJET', facility }))).toEqual([
+      'A facility is three letters or digits, such as NAT or ZID.',
+    ])
+  })
+})
+
+describe('whether an aircraft class is defined', () => {
+  it('is true for one an editor makes, and the list can be filtered on it', async () => {
+    expect((await create({ code: 'XJET' })).defined).toBe(true)
+    await payload.create({
+      collection: 'aircraft-classes',
+      data: { code: 'XNONE', facility: 'ZYY', defined: false },
+    })
+    const listed = async (defined: boolean) =>
+      (
+        await payload.find({
+          collection: 'aircraft-classes',
+          where: { defined: { equals: defined } },
+          ...as(editor),
+        })
+      ).docs.map(({ code }) => code)
+    expect(await listed(false)).toEqual(['XNONE'])
+    expect(await listed(true)).toEqual(['XJET'])
   })
 })
 
@@ -135,9 +168,14 @@ describe('an aircraft class types', () => {
     expect(made).toMatchObject({ types: ['B738'], carriers: ['QQA', 'QQB'] })
   })
 
-  it.each([['QQ'], ['QQAB'], ['Q1A'], ['']])('refuse a carrier %j', async (carrier) => {
+  it('take a carrier of one to seven letters, as the files’ schema does', async () => {
+    const made = await create({ code: 'XLINE', carriers: ['Q', 'QQABCDE'] })
+    expect(made.carriers).toEqual(['Q', 'QQABCDE'])
+  })
+
+  it.each([['QQABCDEF'], ['Q1A'], ['']])('refuse a carrier %j', async (carrier) => {
     expect(await invalid(create({ code: 'XLINE', carriers: ['QQA', carrier] }))).toContain(
-      'Carriers are three-letter airline codes, such as DAL.',
+      'Carriers are one to seven letters, such as DAL.',
     )
   })
 
@@ -164,4 +202,18 @@ describe('edited since upload', () => {
   it('starts false', async () => {
     expect((await create({ code: 'XJET' })).editedSinceUpload).toBe(false)
   })
+
+  it.each([{ engineTypes: ['T'] }, { performance: { minSpeedTas: 210 } }])(
+    'is set by an edit of %j',
+    async (data) => {
+      const made = await create({ code: 'XJET' })
+      const saved = await payload.update({
+        collection: 'aircraft-classes',
+        id: made.id,
+        data: data as never,
+        ...as(editor),
+      })
+      expect(saved).toMatchObject({ ...data, editedSinceUpload: true })
+    },
+  )
 })
