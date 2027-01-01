@@ -69,10 +69,14 @@ export const markEdited = ({ data, originalDoc, operation, context, counts }: Ar
   return changed ? { ...data, editedSinceUpload: true } : data
 }
 
-/** How many routes match, each counted once however many of its fields point at the record. */
-export const routesUsing = async (req: PayloadRequest, where: Where): Promise<number> => {
+/** How many records match, each counted once however many of its fields point at the record. */
+const countUsing = async (
+  req: PayloadRequest,
+  collection: 'adars' | 'adrs',
+  where: Where,
+): Promise<number> => {
   const found = await req.payload.find({
-    collection: 'adars',
+    collection,
     where,
     depth: 0,
     pagination: false,
@@ -80,11 +84,17 @@ export const routesUsing = async (req: PayloadRequest, where: Where): Promise<nu
     req,
     overrideAccess: true,
   })
-  return new Set(found.docs.map((route) => route.id)).size
+  return new Set(found.docs.map(({ id }) => id)).size
 }
 
-const usedMessage = (code: string, count: number) =>
-  `${code} is used by ${count} ${count === 1 ? 'route' : 'routes'}. Remove it from them first.`
+/** Nobody edits an ADR, so the message doesn't tell an editor to take the record off one. */
+function usedMessage(code: string, routes: number, adrs: number) {
+  const counted = (count: number, one: string) =>
+    count > 0 ? [`${count} ${count === 1 ? one : `${one}s`}`] : []
+  const users = [...counted(routes, 'route'), ...counted(adrs, 'ADR')].join(' and ')
+  const next = adrs > 0 ? 'Only an upload of ADR.xml changes an ADR.' : 'Remove it from them first.'
+  return `${code} is used by ${users}. ${next}`
+}
 
 /** Refuses to delete an airport or class that routes use, naming it by `codeOf`. */
 export const refuseDeleteWhileUsed =
@@ -92,6 +102,8 @@ export const refuseDeleteWhileUsed =
     collection: Slug,
     codeOf: (doc: DataFromCollectionSlug<Slug>) => string,
     where: (id: number | string) => Where,
+    /** The ADRs that use it, where they count too. */
+    whereAdr?: (id: number | string) => Where,
   ): CollectionBeforeDeleteHook =>
   async ({ id, req }) => {
     const doc = await req.payload.findByID({
@@ -101,10 +113,11 @@ export const refuseDeleteWhileUsed =
       req,
       overrideAccess: true,
     })
-    const used = await routesUsing(req, where(id))
-    if (used > 0)
+    const routes = await countUsing(req, 'adars', where(id))
+    const adrs = whereAdr ? await countUsing(req, 'adrs', whereAdr(id)) : 0
+    if (routes + adrs > 0)
       throw new APIError(
-        usedMessage(codeOf(doc as DataFromCollectionSlug<Slug>), used),
+        usedMessage(codeOf(doc as DataFromCollectionSlug<Slug>), routes, adrs),
         400,
         undefined,
         true,

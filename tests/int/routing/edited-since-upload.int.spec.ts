@@ -264,6 +264,33 @@ describe('deleting an airport or class that routes use', () => {
     ).rejects.toThrow('XJET is used by 1 route. Remove it from them first.')
   })
 
+  it('refuses a class an ADR includes or excludes, counted beside the routes', async () => {
+    const adr = (adrId: string, data: Record<string, unknown>) =>
+      payload.create({
+        collection: 'adrs',
+        data: {
+          adrId,
+          airports: [from],
+          lowerAltitude: 0,
+          upperAltitude: 99900,
+          order: 1,
+          ...data,
+        },
+      })
+    const remove = () => payload.delete({ collection: 'aircraft-classes', id: jets, ...as() })
+
+    await adr('QDDEP1', { excludedAircraftClasses: [jets] })
+    await expect(remove()).rejects.toThrow(
+      'XJET is used by 1 ADR. Only an upload of ADR.xml changes an ADR.',
+    )
+
+    await adr('QDDEP2', { aircraftClasses: [jets] })
+    await useBoth()
+    await expect(remove()).rejects.toThrow(
+      'XJET is used by 2 routes and 2 ADRs. Only an upload of ADR.xml changes an ADR.',
+    )
+  })
+
   it('deletes an airport or class no route uses', async () => {
     await useBoth()
     const spare = await payload.create({ collection: 'airports', data: { icao: 'KXCC' } })

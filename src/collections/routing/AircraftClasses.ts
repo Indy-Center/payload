@@ -22,6 +22,11 @@ const limit = (name: string, label: string, description: string): NumberField =>
   admin: { description },
 })
 
+/** The routes, or the ADRs, that include or exclude the class. */
+const namingClass = (id: number | string): Where => ({
+  or: [{ aircraftClasses: { equals: id } }, { excludedAircraftClasses: { equals: id } }],
+})
+
 /**
  * A group of aircraft ERAM's records name by facility and code (routing decisions 0002, 0009),
  * edited by hand or filled from an upload, which stores every facility's. It holds the four filters
@@ -48,13 +53,7 @@ export const AircraftClasses: CollectionConfig = {
         }),
     ],
     beforeDelete: [
-      refuseDeleteWhileUsed(
-        'aircraft-classes',
-        (found) => found.code,
-        (id): Where => ({
-          or: [{ aircraftClasses: { equals: id } }, { excludedAircraftClasses: { equals: id } }],
-        }),
-      ),
+      refuseDeleteWhileUsed('aircraft-classes', (found) => found.code, namingClass, namingClass),
     ],
   },
   fields: [
