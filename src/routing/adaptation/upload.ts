@@ -1,8 +1,8 @@
 import { APIError, ValidationError, type Endpoint, type PayloadRequest } from 'payload'
 import { mayActAs, type RoleHolder } from '@/cms-admin'
 import { inTransaction } from '@/courseware/edition-actions'
-import type { Adr, NavCriterion } from '@/payload-types'
-import { ROUTING_EDITOR } from '@/routing/access'
+import type { Adr, NavCriterion, User } from '@/payload-types'
+import { keepsSharedData, ROUTING_EDITOR } from '@/routing/access'
 import { airportCode, airportsByIdentifier } from '@/routing/airport'
 import { sameValue } from '@/routing/edited-since-upload'
 import { classGap, leftOutOf } from '@/routing/v1'
@@ -21,11 +21,13 @@ import {
   ADAPTATION_ENDPOINTS,
   ADAPTATION_FILES,
   fieldOf,
+  FILL_DETAILS_MESSAGE,
   NASR_PARTS,
   NO_FILE_MESSAGE,
   NOT_ALLOWED_MESSAGE,
   REQUEST_LIMIT_BYTES,
   REQUEST_TOO_LARGE_MESSAGE,
+  sharedFilesMessage,
   sizeRefusal,
   type AdaptationReport,
   type DetailsReport,
@@ -75,13 +77,20 @@ type Parsed = {
   cdrs?: CdrFile
 }
 
-/** Each chosen file, read; or a refusal naming every file that is not what it was sent as. */
-async function readFiles(form: FormData, progress: Progress): Promise<Parsed> {
-  const chosen = ADAPTATION_FILES.flatMap(({ key, name }) => {
+/**
+ * Each chosen file, read; or a refusal naming every file that is not what it was sent as. Shared
+ * files from someone who doesn't keep them are refused before any file is read.
+ */
+async function readFiles(req: PayloadRequest, form: FormData, progress: Progress): Promise<Parsed> {
+  const chosen = ADAPTATION_FILES.flatMap(({ key, name, shared }) => {
     const entry = form.get(name)
-    return entry instanceof Blob && entry.size > 0 ? [{ key, name, blob: entry }] : []
+    return entry instanceof Blob && entry.size > 0 ? [{ key, name, shared, blob: entry }] : []
   })
   if (chosen.length === 0) throw new APIError(NO_FILE_MESSAGE, 400)
+  const shared = chosen.filter((file) => file.shared).map(({ name }) => name)
+  if (shared.length > 0 && !keepsSharedData(req.user as User)) {
+    throw new APIError(sharedFilesMessage(shared), 403)
+  }
   const tooLarge = sizeRefusal(chosen.map(({ blob }) => blob.size))
   if (tooLarge) throw new APIError(tooLarge, 413)
 
@@ -501,8 +510,9 @@ function requireEditor(req: PayloadRequest) {
 
 /**
  * Checks or runs an upload of the form, as the signed-in person. Only a routing editor (or the CMS
- * admin) may; anyone else is refused before the form is read. Files are processed in the order of
- * `ADAPTATION_FILES` (routing 0004).
+ * admin) may; anyone else is refused before the form is read. The files every center shares are
+ * taken only from Indy Center's. Files are processed in the order of `ADAPTATION_FILES` (routing
+ * 0004).
  */
 export async function adaptationUpload(
   req: PayloadRequest,
@@ -535,7 +545,7 @@ async function checkOrUpload(
   const form = await req.formData?.().catch(() => null)
   if (!form) throw new APIError(NO_FILE_MESSAGE, 400)
 
-  const parsed = await readFiles(form, progress)
+  const parsed = await readFiles(req, form, progress)
   await progress.step('comparing with what is stored')
   if (parsed.ierrcriteria?.faults.length) {
     throw new ValidationError({
@@ -709,6 +719,8 @@ export const adaptationEndpoints: Endpoint[] = [
     handler: (req) =>
       answer(async () => {
         requireEditor(req)
+        // It writes what an airport holds, which every center shares.
+        if (!keepsSharedData(req.user as User)) throw new APIError(FILL_DETAILS_MESSAGE, 403)
         return fillAirportDetails(req)
       }),
   },

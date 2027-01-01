@@ -12,6 +12,7 @@
 import type { Access, CollectionConfig } from 'payload'
 import { mayActAs, type RoleHolder } from '@/cms-admin'
 import type { User } from '@/payload-types'
+import { CENTER } from '@/routing/adaptation/center'
 
 export const ROUTING_EDITOR = 'routing:editor'
 
@@ -30,6 +31,15 @@ type Person = Pick<User, 'roles' | 'artccs'> | null | undefined
 export function centersKept(someone: Person): 'all' | string[] {
   if (mayActAs(someone)) return 'all'
   return mayActAs(someone, ROUTING_EDITOR) ? (someone?.artccs ?? []) : []
+}
+
+/**
+ * Whether they keep the data every center shares, such as the airports and the national files: a
+ * routing editor of Indy Center's, or the CMS admin.
+ */
+export function keepsSharedData(someone: Person): boolean {
+  const centers = centersKept(someone)
+  return centers === 'all' || centers.includes(CENTER)
 }
 
 /** The records of their centers; refused with none, so that the admin offers them no empty list. */

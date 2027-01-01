@@ -24,16 +24,17 @@ const XML = '.xml,text/xml,application/xml'
  * (routing 0004). `name` is what
  * the screen calls the file, and the name of its form field: the file's own name, but for `nasr`,
  * the FAA's NASR CSV bundle, whose zip is named for its cycle (ict 0024). `accept` is the kinds of file its
- * input offers.
+ * input offers. A `shared` file is one for every center, which only Indy Center's routing editors
+ * upload (ict 0033); the others are each a center's own.
  */
 export const ADAPTATION_FILES = [
-  { key: 'airport', name: 'Airport.xml', accept: XML },
-  { key: 'accriteria', name: 'ACCriteria.xml', accept: XML },
-  { key: 'ierrcriteria', name: 'IERRCriteria.xml', accept: XML },
-  { key: 'adar', name: 'ADAR.xml', accept: XML },
-  { key: 'adr', name: 'ADR.xml', accept: XML },
-  { key: 'nasr', name: 'NASR CSV bundle (.zip)', accept: '.zip,application/zip' },
-  { key: 'cdrs', name: 'codedswap_db.csv', accept: '.csv,text/csv' },
+  { key: 'airport', name: 'Airport.xml', accept: XML, shared: true },
+  { key: 'accriteria', name: 'ACCriteria.xml', accept: XML, shared: true },
+  { key: 'ierrcriteria', name: 'IERRCriteria.xml', accept: XML, shared: true },
+  { key: 'adar', name: 'ADAR.xml', accept: XML, shared: false },
+  { key: 'adr', name: 'ADR.xml', accept: XML, shared: false },
+  { key: 'nasr', name: 'NASR CSV bundle (.zip)', accept: '.zip,application/zip', shared: true },
+  { key: 'cdrs', name: 'codedswap_db.csv', accept: '.csv,text/csv', shared: true },
 ] as const
 
 /**
@@ -95,6 +96,11 @@ export const RELEASES = [
 export type ReleaseKey = (typeof RELEASES)[number]['key']
 
 export const NOT_ALLOWED_MESSAGE = 'Only a routing editor may upload adaptation data.'
+/** Why someone may not upload these shared files. */
+export const sharedFilesMessage = (names: readonly string[]) =>
+  `Only Indy Center's routing editors upload ${new Intl.ListFormat('en-GB').format(names)}.`
+export const FILL_DETAILS_MESSAGE =
+  "Only Indy Center's routing editors fill airports' missing details."
 export const NO_FILE_MESSAGE = 'Choose at least one file.'
 
 /** A file's release, from its header comment; null where the header doesn't say. */

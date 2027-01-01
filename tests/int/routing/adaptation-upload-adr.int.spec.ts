@@ -47,7 +47,12 @@ beforeEach(async () => {
   await resetDatabase(payload)
   editor = await payload.create({
     collection: 'users',
-    data: { email: 'editor@example.com', password: 'example-password', roles: ['routing:editor'] },
+    data: {
+      email: 'editor@example.com',
+      password: 'example-password',
+      roles: ['routing:editor'],
+      artccs: ['ZID'],
+    },
   })
   // Nor about the fixes the ADRs name: with each one stored, no report notes one that isn't.
   for (const fixId of ['ZZOOO', 'ZZQQQ', 'ZZSSS', 'ZZTTT', 'ZZWWW', 'ZZXYZ', 'ZZYYY']) {

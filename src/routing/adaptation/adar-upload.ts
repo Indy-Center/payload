@@ -50,7 +50,8 @@ export const ids = (list: readonly unknown[] | null | undefined): string[] =>
 
 /**
  * The ids of the airports of these codes, creating those the CMS lacks with one identifier and
- * nothing else. In a check nothing is written, so an airport not there yet has a placeholder.
+ * nothing else. In a check nothing is written, so an airport not there yet has a placeholder. Made
+ * below access: the upload makes them whoever may create airports.
  */
 export async function airportsNamed(
   req: PayloadRequest,
@@ -59,7 +60,7 @@ export async function airportsNamed(
   /** Codes an earlier step of this upload adds, which a check hasn't written. */
   alreadyAdded: ReadonlySet<string>,
 ): Promise<{ airports: Identifiers; created: string[] }> {
-  const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
+  const as = { req, user: req.user, overrideAccess: true, depth: 0, context } as const
   const stored = await req.payload.find({
     collection: 'airports',
     pagination: false,

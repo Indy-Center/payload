@@ -24,10 +24,14 @@ beforeEach(async () => {
   await resetDatabase(payload)
 })
 
-async function account(email: string, roles: User['roles'] = []): Promise<User> {
+async function account(
+  email: string,
+  roles: User['roles'] = [],
+  artccs: string[] = [],
+): Promise<User> {
   return payload.create({
     collection: 'users',
-    data: { email, password: 'example-password', roles },
+    data: { email, password: 'example-password', roles, artccs },
   })
 }
 
@@ -80,7 +84,7 @@ describe('the current release', () => {
   })
 
   it('shows the release last uploaded, when and by whom, to another editor too', async () => {
-    const uploader = await account('uploader@example.com', ['routing:editor'])
+    const uploader = await account('uploader@example.com', ['routing:editor'], ['ZID'])
     const other = await account('other-editor@example.com', ['routing:editor'])
     const formData = new FormData()
     const text = await readFile(path.join(fixtures, 'accriteria-first.xml'), 'utf8')
