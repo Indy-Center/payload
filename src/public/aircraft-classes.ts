@@ -1,5 +1,5 @@
 import type { PayloadRequest } from 'payload'
-import { classGap, v1Filters } from '@/routing/v1'
+import { classGap, ofV1Center, v1Filters } from '@/routing/v1'
 import { notEnded } from './routes'
 import { v1Carries } from './v1-gaps'
 
@@ -22,9 +22,9 @@ export type PublicAircraftClass = {
 }
 
 /**
- * The national classes, and any a served route or ADR names; one that only a crossing line names is
- * not served. The CMS holds every facility's, which this read never carried. Nor is one this shape
- * can't carry (`src/routing/v1.ts`).
+ * The national classes, and any a route or ADR v1 serves names, whichever facility's it is; one that
+ * only a crossing line names is not served. The CMS holds every facility's, which this read never
+ * carried. Nor is one this shape can't carry (`src/routing/v1.ts`).
  */
 export async function aircraftClassesDocument(req: PayloadRequest): Promise<PublicAircraftClass[]> {
   // Past access, for the guarded read (payload 0006).
@@ -36,11 +36,16 @@ export async function aircraftClassesDocument(req: PayloadRequest): Promise<Publ
   } as const
   const { docs: routes } = await req.payload.find({
     collection: 'adars',
-    where: notEnded(new Date()),
+    where: { and: [ofV1Center(), notEnded(new Date())] },
     select: { ...names, routeString: true },
     ...as,
   })
-  const { docs: adrs } = await req.payload.find({ collection: 'adrs', select: names, ...as })
+  const { docs: adrs } = await req.payload.find({
+    collection: 'adrs',
+    where: ofV1Center(),
+    select: names,
+    ...as,
+  })
   const carried = await v1Carries(req)
   const named = [
     ...routes.filter((route) => route.routeString && carried(route)),

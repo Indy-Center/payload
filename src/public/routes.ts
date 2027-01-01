@@ -1,7 +1,7 @@
 import type { PayloadRequest, Where } from 'payload'
-import { CENTER } from '@/routing/adaptation/center'
 import type { CenterFileKey } from '@/routing/adaptation/form'
 import { airportCode, type AirportIdentifiers } from '@/routing/airport'
+import { ofV1Center, V1_CENTER } from '@/routing/v1'
 import { v1Carries } from './v1-gaps'
 
 /** `criteria` is the id, in lower case, of the criteria it names, such as rnav-departure. */
@@ -101,21 +101,21 @@ export async function zidRelease(
     select: { centerReleases: true },
     req,
   })
-  const entry = centerReleases?.find((each) => each.artcc === CENTER && each.file === file)
+  const entry = centerReleases?.find((each) => each.artcc === V1_CENTER && each.file === file)
   return { version: entry?.releaseVersion || null, date: entry?.releaseDate || null }
 }
 
 const ended = (end: string, now: Date) => new Date(end).getTime() < now.getTime()
 
-/** The routes to serve: every one but an event route whose end has passed (routing 0007). */
+/** Every route but an event route whose end has passed (routing 0007). */
 export const notEnded = (now: Date): Where => ({
   or: [{ 'event.end': { exists: false } }, { 'event.end': { greater_than_equal: now } }],
 })
 
 /**
- * Every route but one this shape can't carry (`src/routing/v1.ts`), and an event route whose end has
- * passed (routing 0007); narrowed by `departure` and `arrival` when given (routing 0008). Airports,
- * classes and criteria are populated in the one read, never one query per route.
+ * Every route of ZID's but one this shape can't carry (`src/routing/v1.ts`), and an event route whose
+ * end has passed (routing 0007); narrowed by `departure` and `arrival` when given (routing 0008).
+ * Airports, classes and criteria are populated in the one read, never one query per route.
  */
 export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes> {
   const departure = upper(req.query?.departure)
@@ -124,7 +124,7 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
   const release = await zidRelease(req, 'adar')
 
   const now = new Date()
-  const and: Where[] = [notEnded(now)]
+  const and: Where[] = [ofV1Center(), notEnded(now)]
   for (const [field, code] of [
     ['departures', departure],
     ['arrivals', arrival],

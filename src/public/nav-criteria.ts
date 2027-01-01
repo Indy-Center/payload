@@ -1,5 +1,5 @@
 import type { PayloadRequest } from 'payload'
-import { CENTER } from '@/routing/adaptation/center'
+import { V1_CENTER } from '@/routing/v1'
 
 /**
  * What `GET /api/routing/v1/nav-criteria` serves: what each navigation criteria requires, with the
@@ -40,7 +40,7 @@ export async function navCriteriaDocument(req: PayloadRequest): Promise<PublicNa
   const { docs } = await req.payload.find({
     collection: 'nav-criteria',
     overrideAccess: true,
-    where: { and: [{ facility: { equals: CENTER } }, { defined: { equals: true } }] },
+    where: { and: [{ facility: { equals: V1_CENTER } }, { defined: { equals: true } }] },
     pagination: false,
     sort: 'eramId',
     depth: 0,

@@ -1,5 +1,5 @@
 import type { PayloadRequest } from 'payload'
-import { lineExcludes } from '@/routing/v1'
+import { lineExcludes, ofV1Center } from '@/routing/v1'
 import {
   airportCodes,
   airportIds,
@@ -70,7 +70,7 @@ export type PublicAdr = {
 }
 
 /**
- * Every ADR, narrowed by `departure` when given, but one this shape can't carry
+ * Every ADR of ZID's, narrowed by `departure` when given, but one this shape can't carry
  * (`src/routing/v1.ts`), and without a crossing line it can't. A record whose altitudes no flight
  * can be in is served like any other (ict 0018).
  *
@@ -90,7 +90,7 @@ export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
   const { docs } = await req.payload.find({
     collection: 'adrs',
     overrideAccess: true,
-    where: ids ? { airports: { in: ids } } : {},
+    where: ids ? { and: [ofV1Center(), { airports: { in: ids } }] } : ofV1Center(),
     pagination: false,
     sort: ['order', 'adrId'],
     depth: 1,

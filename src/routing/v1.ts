@@ -1,11 +1,19 @@
+import type { Where } from 'payload'
 import { CENTER } from './adaptation/center'
 import type { LeftOut } from './adaptation/form'
 
 /**
- * What the v1 reads leave out. v1 stays as it was when the CMS stored only ZID's shapes, so a
- * record its shape can't carry is stored and not served there (ict 0033), and the upload report
- * counts it. The reads and the report both judge by what is here.
+ * What the v1 reads leave out. v1 stays as it was when the CMS stored only ZID's records: it serves
+ * no other center's routes and ADRs (ict 0034), and a record of ZID's that its shape can't carry is
+ * stored and not served there (ict 0033). The upload report counts those its shape can't carry,
+ * whichever center's file it is; the reads and the report both judge them by what is here.
  */
+
+/** The center whose records v1 serves. */
+export const V1_CENTER = CENTER
+
+/** The routes or ADRs that are that center's. */
+export const ofV1Center = (): Where => ({ artcc: { equals: V1_CENTER } })
 
 /** Why a class, a criteria or a record is left out, as the report words it, in its order. */
 const REASONS = {
@@ -57,8 +65,8 @@ export function classGap(filters: ClassFilters): V1Gap | null {
 const KNOWN_BY_ID = new Set(['RNAV-DEPARTURE', 'RNAV-ARRIVAL', 'POINT-TO-POINT'])
 
 /**
- * Why v1 can't carry a criteria, or null where it can. v1 names one by its id, and has only the
- * CMS's own center's.
+ * Why v1 can't carry a criteria, or null where it can. v1 names one by its id, and has only its own
+ * center's.
  */
 export function criteriaGap(criteria: {
   facility: string
@@ -66,7 +74,7 @@ export function criteriaGap(criteria: {
   defined?: boolean | null
 }): V1Gap | null {
   if (!criteria.defined) return 'undefinedCriteria'
-  return criteria.facility === CENTER || KNOWN_BY_ID.has(criteria.eramId.toUpperCase())
+  return criteria.facility === V1_CENTER || KNOWN_BY_ID.has(criteria.eramId.toUpperCase())
     ? null
     : 'otherCriteria'
 }

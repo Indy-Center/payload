@@ -227,8 +227,46 @@ const ZID: Files = {
   </ADR_Records>`,
 }
 
+/**
+ * A second center's own files. v1 could carry both records, and the class and the criteria they name
+ * are that center's, so each would show in a body if v1 served more than ZID's.
+ */
+const ZYY: Files = {
+  'ADAR.xml': `<ADAR_Records>${header('ZYY', 'v204a204')}
+  <ADARRecord>
+    <ADAR_ID>QYROUTE1</ADAR_ID>
+    <UpperAltitude>99900</UpperAltitude><LowerAltitude>0</LowerAltitude>
+    <Order>1</Order>
+    <ADARAutoRouteAlphas><RouteString>..QQYYA..QQYYB.</RouteString></ADARAutoRouteAlphas>
+    ${airportRefs('ADARArrivalList', 'KORD')}
+    ${airportRefs('ADARDepartureList', 'KCMH')}
+    ${classRef('ADARACClassCriteriaList', 'ZYY', 'QYUNNAMED')}
+    <ADARIERRCriteria>
+      <IERRCriteriaID>RNAV-DEPARTURE</IERRCriteriaID><IERRFacility>ZYY</IERRFacility>
+    </ADARIERRCriteria>
+  </ADARRecord>
+  </ADAR_Records>`,
+
+  'ADR.xml': `<ADR_Records>${header('ZYY', 'v205a205')}
+  <ADRRecord>
+    <ADR_ID>QYDEP1</ADR_ID>
+    <UpperAltitude>99900</UpperAltitude><LowerAltitude>0</LowerAltitude>
+    <Order>1</Order>
+    <ADRAutoRouteAlphas><RouteString>..QQYYC..</RouteString></ADRAutoRouteAlphas>
+    <ADRTransitionFix>
+      <FixName>QQYYC</FixName><ICAOCode>X1</ICAOCode><TFixType>Append</TFixType>
+    </ADRTransitionFix>
+    ${airportRefs('ADRAirportList', 'KCMH')}
+    ${classRef('ADRACClassCriteriaList', 'ZYY', 'QYUNNAMED')}
+    <ADRIERRCriteria>
+      <IERRCriteriaID>RNAV-DEPARTURE</IERRCriteriaID><IERRFacility>ZYY</IERRFacility>
+    </ADRIERRCriteria>
+  </ADRRecord>
+  </ADR_Records>`,
+}
+
 /** The uploads, in order. */
-const UPLOADS: Files[] = [ZID]
+const UPLOADS: Files[] = [ZID, ZYY]
 
 const BODIES = {
   adars: {
@@ -442,7 +480,7 @@ beforeAll(async () => {
       email: 'editor@example.com',
       password: 'example-password',
       roles: ['routing:editor'],
-      artccs: ['ZID'],
+      artccs: ['ZID', 'ZYY'],
     },
   })
   for (const files of UPLOADS) await upload(files)

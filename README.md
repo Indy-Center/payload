@@ -38,10 +38,10 @@ Every route, in brief. Each family's wiki page has the request, the statuses and
 
 **ICT's reads: `Authorization: Bearer <ICT_API_TOKEN>`, never cached** ([Routing](https://github.com/Indy-Center/payload/wiki/API-Routing))
 
-- `GET /api/routing/v1/adars` — the routes (`?departure=`, `?arrival=`), without [what v1 leaves out](#what-the-adaptation-upload-stores).
+- `GET /api/routing/v1/adars` — ZID's routes (`?departure=`, `?arrival=`), without [what v1 leaves out](#what-the-adaptation-upload-stores).
 - `GET /api/routing/v1/aircraft-classes` — the national aircraft classes, and those a served route or ADR names.
 - `GET /api/routing/v1/nav-criteria` — what each of ZID's navigation criteria requires.
-- `GET /api/routing/v1/adrs` — ERAM's adapted departure routes (`?departure=`), without what v1 leaves out.
+- `GET /api/routing/v1/adrs` — ZID's adapted departure routes (`?departure=`), without what v1 leaves out.
 - `GET /api/routing/v1/cdrs` — the FAA's coded departure routes departing ZID (`?departure=`, `?arrival=`).
 - `GET /api/routing/v1/fixes` — fixes and navaids (`?inArea=true`, `?ids=`).
 - `GET /api/routing/v1/airways`, `/departure-procedures` — the airways of the contiguous US, and the departure procedures ZID controls.
@@ -81,7 +81,8 @@ The CMS stores ERAM's records as the files have them; what a record means for a 
 - **`ACCriteria.xml` and `IERRCriteria.xml`** are loaded whole: every facility's aircraft classes, each with its type, carrier, engine and performance filters, and every facility's navigation criteria. A class is known by its facility and code, a criteria by its facility and id; where a file repeats one, its last record is kept and the others count as skipped. An upload deletes no class. It deletes a criteria the file no longer has, unless a route or an ADR names it.
 - **`ADAR.xml` and `ADR.xml`** name classes, included or excluded, and criteria. One the CMS lacks is created with its facility and id alone and **Defined** off, and the report warns; the national file fills it in when it is next uploaded. A crossing line's classes are kept as written: they create nothing, but the report warns of them too. A record may be silent, with a silent route string in place of its route string.
 - **A file is refused** when it isn't the file it was sent as, has no records, or has a record that can't be read, such as one with both kinds of route string or neither, or one that names a class or criteria without its facility. `NATNONE`, and `NATALL` excluded, are refused too: neither is a class the CMS can store.
-- **The v1 reads leave out what their shape can't carry**, and the check and the upload report count it, with the reason:
+- **The v1 reads serve ZID's routes and ADRs alone**, with the release of ZID's own file. Another center's are stored and not served there, nor is a class, other than a national one, that only they name.
+- **The v1 reads also leave out what their shape can't carry**, and the check and the upload report count it, with the reason, for any center's file:
   - a silent ADAR;
   - a route or ADR that excludes a class, or a crossing line that does (the line alone);
   - a class or criteria no uploaded file defines;
