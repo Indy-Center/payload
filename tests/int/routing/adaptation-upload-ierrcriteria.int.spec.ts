@@ -233,6 +233,34 @@ describe('checking and uploading IERRCriteria.xml', () => {
     ])
   })
 
+  it('keeps the last of a criteria the file repeats, in a check and an upload alike', async () => {
+    // TST-PLAIN again, of the same facility, needing another group's equipment.
+    const text = changed(
+      fixture,
+      '<IERRGroups>',
+      `<IERRCriteriaRec>
+        <IERRCriteriaID>TST-PLAIN</IERRCriteriaID><OwningFacility>ZID</OwningFacility>
+        <GroupID>Q2</GroupID><GroupFacility>ZXX</GroupFacility>
+      </IERRCriteriaRec>
+      <IERRGroups>`,
+    )
+    const expected = records({
+      added: ['ZID TST-DEPART', 'ZID TST-ARRIVE', 'ZID TST-PLAIN', 'ZXX TST-ELSEWHERE'],
+      skipped: 1,
+    })
+
+    expect((await check(text)).body.files?.ierrcriteria.records).toEqual(expected)
+    expect((await upload(text)).body.files?.ierrcriteria.records).toEqual(expected)
+    const plain = (await stored()).filter(({ eramId }) => eramId === 'TST-PLAIN')
+    expect(plain.map(({ facility, group }) => [facility, group])).toEqual([['ZID', 'Q2']])
+
+    // Sent again it changes nothing.
+    expect((await upload(text)).body.files?.ierrcriteria.records).toMatchObject({
+      added: [],
+      changed: [],
+    })
+  })
+
   it('stores a level in hundredths of a mile and an id as the file writes it', async () => {
     const text = changed(
       changed(fixture, '<RouteNavLevel>2<', '<RouteNavLevel>0.25<'),

@@ -325,6 +325,29 @@ describe('checking and uploading ACCriteria.xml', () => {
     expect(await classNamed('QXCLIMB')).toMatchObject({ performance: none, types: ['C172'] })
   })
 
+  it('keeps the last of a class the file repeats, in a check and an upload alike', async () => {
+    const file = acCriteria(
+      classRecord('ZYY', 'QYTWICE', TYPES),
+      classRecord('ZXX', 'QYTWICE', TYPES),
+      classRecord('ZYY', 'QYTWICE', TYPES.replace('C172', 'PA28')),
+    )
+    const expected = { added: ['ZYY QYTWICE', 'ZXX QYTWICE'], skipped: 1 }
+
+    expect((await check(file)).body.files?.accriteria.records).toMatchObject(expected)
+    expect((await upload(file)).body.files?.accriteria.records).toMatchObject(expected)
+    const { docs } = await payload.find({ collection: 'aircraft-classes', sort: 'facility' })
+    expect(docs.map(({ facility, types }) => [facility, types])).toEqual([
+      ['ZXX', ['C172']],
+      ['ZYY', ['PA28']],
+    ])
+
+    // Sent again it changes nothing.
+    expect((await upload(file)).body.files?.accriteria.records).toMatchObject({
+      added: [],
+      changed: [],
+    })
+  })
+
   it('defines a class the CMS holds as not defined', async () => {
     await payload.create({
       collection: 'aircraft-classes',

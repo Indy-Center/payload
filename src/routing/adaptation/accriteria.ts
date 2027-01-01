@@ -1,5 +1,6 @@
 import { numberOf } from './adar'
 import type { Release } from './form'
+import { owned } from './named-records'
 import { NotThatFile, noRecordsMessage } from './not-that-file'
 import { childOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
 
@@ -34,9 +35,12 @@ type EngineType = 'P' | 'T' | 'J'
 
 export type AcCriteriaFile = {
   release: Release
-  /** In file order. */
+  /** In file order, each facility's code once: the schema lets a file repeat one, and the last wins. */
   classes: AircraftClassRecord[]
-  /** How many of the file's records are not classes: `NATALL`, `NATNONE`, or one with no id. */
+  /**
+   * How many of the file's records are not in `classes`: `NATALL`, `NATNONE`, one with no id, or one
+   * a later record repeats.
+   */
   skipped: number
 }
 
@@ -73,7 +77,7 @@ function performanceOf(record: XmlElement): AircraftClassRecord['performance'] {
 
 /** Refuses, as `NotThatFile`, a file with no class in it. */
 export async function readAcCriteria(source: XmlSource): Promise<AcCriteriaFile> {
-  const classes: AircraftClassRecord[] = []
+  const classes = new Map<string, AircraftClassRecord>()
   let skipped = 0
 
   const release = await readRecords(
@@ -87,7 +91,9 @@ export async function readAcCriteria(source: XmlSource): Promise<AcCriteriaFile>
         skipped += 1
         return
       }
-      classes.push({
+      const name = owned(facility, code)
+      if (classes.has(name)) skipped += 1
+      classes.set(name, {
         facility,
         code,
         types: listed(record, 'ACCAircraftTypeFilter', 'AircraftType'),
@@ -98,6 +104,6 @@ export async function readAcCriteria(source: XmlSource): Promise<AcCriteriaFile>
     },
   )
 
-  if (classes.length === 0) throw new NotThatFile(noRecordsMessage('ACCriteria.xml'))
-  return { release, classes, skipped }
+  if (classes.size === 0) throw new NotThatFile(noRecordsMessage('ACCriteria.xml'))
+  return { release, classes: [...classes.values()], skipped }
 }

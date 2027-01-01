@@ -1,4 +1,5 @@
 import type { Release } from './form'
+import { owned } from './named-records'
 import { NotThatFile, noRecordsMessage } from './not-that-file'
 import { childOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
 
@@ -23,8 +24,9 @@ export type NavCriteriaRecord = {
 
 export type IerrCriteriaFile = {
   release: Release
+  /** In file order, each facility's id once: the schema lets a file repeat one, and the last wins. */
   criteria: NavCriteriaRecord[]
-  /** How many records have no id or no facility. */
+  /** How many records have no id or no facility, or are repeated by a later one. */
   skipped: number
   /** In file order; the upload is refused if there is one. */
   faults: string[]
@@ -65,10 +67,10 @@ export async function readIerrCriteria(source: XmlSource): Promise<IerrCriteriaF
   if (records.length === 0) throw new NotThatFile(noRecordsMessage('IERRCriteria.xml'))
 
   // The groups follow the criteria in the file, so the criteria are read once all are known.
-  const criteria: NavCriteriaRecord[] = []
+  const criteria = new Map<string, NavCriteriaRecord>()
   const faults: string[] = []
   for (const { facility, eramId, element } of records) {
-    const name = `${facility} ${eramId}`
+    const name = owned(facility, eramId)
     const groupId = textOf(element, 'GroupID') ?? ''
     const groupFacility = textOf(element, 'GroupFacility') ?? ''
     const group = groups.get(groupKey(groupId, groupFacility))
@@ -94,7 +96,8 @@ export async function readIerrCriteria(source: XmlSource): Promise<IerrCriteriaF
 
     if (!group || !join) continue
     const surveillance = textOf(group, 'ICAOSurvList')
-    criteria.push({
+    if (criteria.has(name)) skipped += 1
+    criteria.set(name, {
       facility,
       eramId,
       group: groupId,
@@ -107,5 +110,5 @@ export async function readIerrCriteria(source: XmlSource): Promise<IerrCriteriaF
     })
   }
 
-  return { release, criteria, skipped, faults }
+  return { release, criteria: [...criteria.values()], skipped, faults }
 }
