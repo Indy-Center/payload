@@ -899,7 +899,10 @@ async function seedRoutes(
  * kind of transition fix, a crossing line with a route list and one without), one with only what a
  * record must have, and a silent one.
  */
-async function seedAdrs(payload: Payload, airports: MadeIn, classes: MadeIn): Promise<MadeIn> {
+async function seedAdrs(
+  payload: Payload,
+  { airports, classes, criteria }: RouteParts,
+): Promise<MadeIn> {
   const into: MadeIn = {}
   await make(payload, into, 'adrs', 'full', {
     adrId: 'EXAMPLE-ADR-1',
@@ -909,7 +912,7 @@ async function seedAdrs(payload: Payload, airports: MadeIn, classes: MadeIn): Pr
     order: 10,
     autoRouteLimit: 90,
     aircraftClasses: [classes.XJET.id],
-    navRequirements: [{ criteria: 'rnav-departure', priority: 1 }],
+    navRequirements: [{ criteria: criteria.full.id, priority: 1 }],
     routeString: '.HHHH3.IIIII..',
     procedure: 'HHHH3',
     protectedAreaOverwrite: 'Prohibit',
@@ -929,7 +932,7 @@ async function seedAdrs(payload: Payload, airports: MadeIn, classes: MadeIn): Pr
         lowerAltitude: 0,
         upperAltitude: 23000,
         airports: ['KXAA', 'XB1'],
-        aircraftClasses: ['XJET'],
+        classCriteria: [{ facility: 'ZID', code: 'XJET', excluded: false }],
         applicability: 'direct-or-adapted',
         prefersLine: true,
         routeListKind: 'prohibited',
@@ -1791,12 +1794,13 @@ export async function seedCheck(
   await retireDroppedPosition(payload, records.positions)
   records['aircraft-classes'] = await seedAircraftClasses(payload)
   records['nav-criteria'] = await seedNavCriteria(payload)
-  records.adars = await seedRoutes(payload, {
+  const routeParts = {
     airports: records.airports,
     classes: records['aircraft-classes'],
     criteria: records['nav-criteria'],
-  })
-  records.adrs = await seedAdrs(payload, records.airports, records['aircraft-classes'])
+  }
+  records.adars = await seedRoutes(payload, routeParts)
+  records.adrs = await seedAdrs(payload, routeParts)
   records.cdrs = await seedCdrs(payload)
   records.fixes = await seedFixes(payload)
   records.airways = await seedAirways(payload)

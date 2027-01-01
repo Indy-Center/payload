@@ -166,21 +166,35 @@ export async function writeNavigation(
   }
 }
 
-type AdrAfter = Pick<Adr, 'adrId' | 'procedure' | 'navRequirements'>
+/** An ADR with the ids of the criteria it names, whichever facility's they are. */
+type AdrAfter = Pick<Adr, 'adrId' | 'procedure'> & { criteria: string[] }
 
 /** The ADRs as they are after the upload: an `ADR.xml` sent replaces every stored one. */
 async function adrsAfter(req: PayloadRequest, adr: AdrFile | undefined): Promise<AdrAfter[]> {
-  if (adr) return adr.records
+  if (adr) {
+    return adr.records.map(({ adrId, procedure, navRequirements }) => ({
+      adrId,
+      procedure,
+      criteria: navRequirements.map(({ criteria }) => criteria.id),
+    }))
+  }
   const { docs } = await req.payload.find({
     collection: 'adrs',
     pagination: false,
     sort: 'adrId',
     select: { adrId: true, procedure: true, navRequirements: true },
-    depth: 0,
+    depth: 1,
+    populate: { 'nav-criteria': { eramId: true } },
     req,
     overrideAccess: true,
   })
-  return docs
+  return docs.map(({ adrId, procedure, navRequirements }) => ({
+    adrId,
+    procedure,
+    criteria: (navRequirements ?? []).map(
+      ({ criteria }) => (criteria as { eramId: string }).eramId,
+    ),
+  }))
 }
 
 /** The ids of the fixes ADRs name, as transition fixes and as their crossing lines' fixes. */
@@ -243,9 +257,9 @@ export async function rnavNotes(
   const adrs = await adrsAfter(req, adr)
 
   const rnavOf = new Map(procedures.map(({ procedureId, rnav }) => [procedureId, rnav === true]))
-  return adrs.flatMap(({ adrId, procedure, navRequirements }) => {
+  return adrs.flatMap(({ adrId, procedure, criteria }) => {
     const procedureHasIt = procedure ? rnavOf.get(procedure) : undefined
-    const adrHasIt = (navRequirements ?? []).some(({ criteria }) => criteria === 'rnav-departure')
+    const adrHasIt = criteria.some((id) => id.toUpperCase() === 'RNAV-DEPARTURE')
     if (procedureHasIt === undefined || procedureHasIt === adrHasIt) return []
     const which = adrHasIt ? 'the ADR' : 'the procedure'
     return [`ADR ${adrId} and procedure ${procedure} disagree on RNAV: ${which} has it.`]

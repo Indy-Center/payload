@@ -72,6 +72,33 @@ describe('GET /api/routing/v1/aircraft-classes', () => {
   })
 })
 
+describe('GET /api/routing/v1/adrs', () => {
+  it('lists the classes a crossing line includes, not one it excludes', async () => {
+    await payload.create({
+      collection: 'adrs',
+      data: {
+        adrId: 'QDDEP1',
+        airports: [airport],
+        lowerAltitude: 0,
+        upperAltitude: 99900,
+        order: 1,
+        crossingLines: [
+          {
+            classCriteria: [
+              { facility: 'ZYY', code: 'QYOUT', excluded: true },
+              { facility: 'ZYY', code: 'QYIN', excluded: false },
+            ],
+          },
+        ],
+      },
+    })
+
+    const { body } = await readRouting(payload, '/routing/v1/adrs')
+
+    expect(body.adrs[0].crossingLines[0].aircraftClasses).toEqual(['QYIN'])
+  })
+})
+
 describe('GET /api/routing/v1/nav-criteria', () => {
   it('serves ZID’s criteria that a file defines', async () => {
     for (const data of [

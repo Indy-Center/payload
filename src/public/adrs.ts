@@ -1,5 +1,12 @@
 import type { PayloadRequest } from 'payload'
-import { airportCodes, airportIds, classCodes, upper, type PublicNavCriteria } from './routes'
+import {
+  airportCodes,
+  airportIds,
+  classCodes,
+  publicRequirements,
+  upper,
+  type PublicNavRequirement,
+} from './routes'
 
 /**
  * What `GET /api/routing/v1/adrs` serves: ERAM's adapted departure routes, with the ADR release
@@ -24,7 +31,7 @@ export type PublicAdr = {
   upperAltitude: number
   /** Aircraft class codes; empty means any aircraft. */
   aircraftClasses: string[]
-  navRequirements: { criteria: PublicNavCriteria; priority: number | null }[]
+  navRequirements: PublicNavRequirement[]
   /** Lower is preferred. */
   order: number
   autoRouteLimit: number | null
@@ -94,7 +101,11 @@ export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
     pagination: false,
     sort: ['order', 'adrId'],
     depth: 1,
-    populate: { airports: { icao: true, faa: true }, 'aircraft-classes': { code: true } },
+    populate: {
+      airports: { icao: true, faa: true },
+      'aircraft-classes': { code: true },
+      'nav-criteria': { eramId: true },
+    },
     req,
   })
 
@@ -104,10 +115,7 @@ export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
     lowerAltitude: record.lowerAltitude,
     upperAltitude: record.upperAltitude,
     aircraftClasses: classCodes(record.aircraftClasses),
-    navRequirements: (record.navRequirements ?? []).map((requirement) => ({
-      criteria: requirement.criteria,
-      priority: requirement.priority ?? null,
-    })),
+    navRequirements: publicRequirements(record.navRequirements),
     order: record.order,
     autoRouteLimit: record.autoRouteLimit ?? null,
     routeString: record.routeString || null,
@@ -128,7 +136,9 @@ export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
       lowerAltitude: line.lowerAltitude!,
       upperAltitude: line.upperAltitude!,
       airports: line.airports ?? [],
-      aircraftClasses: line.aircraftClasses ?? [],
+      aircraftClasses: (line.classCriteria ?? [])
+        .filter(({ excluded }) => !excluded)
+        .map(({ code }) => code),
       applicability: line.applicability!,
       prefersLine: line.prefersLine ?? false,
       routeList: line.routeListKind

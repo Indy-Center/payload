@@ -1,8 +1,8 @@
 import type { PayloadRequest, Where } from 'payload'
 import { airportCode, type AirportIdentifiers } from '@/routing/airport'
 
-/** The id, in lower case, of the criteria a requirement names, such as rnav-departure. */
-export type PublicNavCriteria = string
+/** `criteria` is the id, in lower case, of the criteria it names, such as rnav-departure. */
+export type PublicNavRequirement = { criteria: string; priority: number | null }
 
 /**
  * The routes, with the ADAR release they came from: what `GET /api/routing/v1/adars` serves, there
@@ -35,7 +35,7 @@ export type PublicRoute = {
   upperAltitude: number
   /** Aircraft class codes; empty means any aircraft. */
   aircraftClasses: string[]
-  navRequirements: { criteria: PublicNavCriteria; priority: number | null }[]
+  navRequirements: PublicNavRequirement[]
   /** Lower is preferred; null only on an event route. */
   order: number | null
   /** The window of an event route, ISO 8601 in UTC; null on every other route. */
@@ -75,6 +75,15 @@ export const classCodes = (classes: unknown): string[] =>
   ((classes ?? []) as { code?: string }[])
     .filter((aircraftClass) => typeof aircraftClass === 'object')
     .map((aircraftClass) => aircraftClass.code ?? '')
+
+/** A record's navigation requirements, each with its criteria populated. */
+export const publicRequirements = (
+  requirements: readonly { criteria: unknown; priority?: number | null }[] | null | undefined,
+): PublicNavRequirement[] =>
+  (requirements ?? []).map(({ criteria, priority }) => ({
+    criteria: (criteria as { eramId: string }).eramId.toLowerCase(),
+    priority: priority ?? null,
+  }))
 
 const ended = (end: string, now: Date) => new Date(end).getTime() < now.getTime()
 
@@ -157,10 +166,7 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
       lowerAltitude: route.lowerAltitude,
       upperAltitude: route.upperAltitude,
       aircraftClasses: classCodes(route.aircraftClasses),
-      navRequirements: (route.navRequirements ?? []).map((requirement) => ({
-        criteria: (requirement.criteria as { eramId: string }).eramId.toLowerCase(),
-        priority: requirement.priority ?? null,
-      })),
+      navRequirements: publicRequirements(route.navRequirements),
       order: route.order ?? null,
       event:
         route.event?.name && route.event.start && route.event.end

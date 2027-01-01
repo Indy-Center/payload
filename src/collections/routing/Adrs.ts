@@ -1,6 +1,5 @@
 import type { CollectionConfig } from 'payload'
 import { routingAccess } from '@/routing/access'
-import { NAV_CRITERIA } from '@/routing/route'
 
 const readOnly = { readOnly: true }
 
@@ -72,11 +71,18 @@ export const Adrs: CollectionConfig = {
       admin: { readOnly: true, description: 'Empty means any aircraft.' },
     },
     {
+      name: 'excludedAircraftClasses',
+      type: 'relationship',
+      relationTo: 'aircraft-classes',
+      hasMany: true,
+      admin: { readOnly: true, description: 'The ADR is not for an aircraft in any of these.' },
+    },
+    {
       name: 'navRequirements',
       type: 'array',
       admin: readOnly,
       fields: [
-        { name: 'criteria', type: 'select', required: true, options: [...NAV_CRITERIA] },
+        { name: 'criteria', type: 'relationship', relationTo: 'nav-criteria', required: true },
         { name: 'priority', type: 'number' },
       ],
     },
@@ -123,10 +129,20 @@ export const Adrs: CollectionConfig = {
         // The file's own identifiers and class codes: a line creates no airport and no class.
         { name: 'airports', type: 'text', hasMany: true },
         {
-          name: 'aircraftClasses',
-          type: 'text',
-          hasMany: true,
-          admin: { description: 'Empty means any aircraft.' },
+          name: 'classCriteria',
+          label: 'Aircraft classes',
+          type: 'array',
+          admin: { description: 'With none included, any aircraft but the excluded ones.' },
+          fields: [
+            {
+              // Empty only on one from before lines had it, whose class had none, until an
+              // ADR.xml upload sets it.
+              name: 'facility',
+              type: 'text',
+            },
+            { name: 'code', type: 'text', required: true },
+            { name: 'excluded', type: 'checkbox' },
+          ],
         },
         {
           name: 'applicability',

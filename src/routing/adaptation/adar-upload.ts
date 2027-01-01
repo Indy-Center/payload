@@ -4,15 +4,7 @@ import { airportsByIdentifier } from '@/routing/airport'
 import { ADAPTATION_UPLOAD, sameValue } from '@/routing/edited-since-upload'
 import { NO_ROUTES_MESSAGE, type AdarFile, type AdarRecord } from './adar'
 import type { RecordReport } from './form'
-import {
-  addPlaceholders,
-  heldAs,
-  owned,
-  undefinedClassNote,
-  undefinedCriteriaNote,
-  type HeldRecords,
-  type Named,
-} from './named-records'
+import { holdAllNamed, namedValues, undefinedNotes, type HeldByCms } from './named-records'
 
 /**
  * The routes `ADAR.xml` supplies (routing decisions 0001, 0002, 0004, 0005). Matched on `adarId`: a
@@ -95,35 +87,8 @@ export function refuseAdarFaults({ records, faults }: AdarFile) {
   })
 }
 
-/** What the CMS holds, once the upload's `ACCriteria.xml` and `IERRCriteria.xml` are in it. */
-type HeldByCms = { classes: HeldRecords; criteria: HeldRecords }
-
-const classesOf = (record: AdarRecord) => [
-  ...record.aircraftClasses,
-  ...record.excludedAircraftClasses,
-]
-const criteriaOf = (record: AdarRecord) => record.navRequirements.map(({ criteria }) => criteria)
-
-/** A line for each class and criteria a record names that no file defines. */
-function undefinedNotes(record: AdarRecord, { classes, criteria }: HeldByCms): string[] {
-  const names = (named: readonly Named[], held: HeldRecords) => [
-    ...new Set(
-      named
-        .filter((each) => !heldAs(held, each)!.defined)
-        .map(({ facility, id }) => owned(facility, id)),
-    ),
-  ]
-  return [
-    ...names(classesOf(record), classes).map((name) => undefinedClassNote(record.adarId, name)),
-    ...names(criteriaOf(record), criteria).map((name) =>
-      undefinedCriteriaNote(record.adarId, name),
-    ),
-  ]
-}
-
 /** The values of the route a record describes, as written to the collection. */
 function valuesOf(record: AdarRecord, airports: Identifiers, held: HeldByCms) {
-  const classIds = (named: readonly Named[]) => named.map((each) => heldAs(held.classes, each)!.id)
   return {
     routeString: record.routeString,
     lowerAltitude: record.lowerAltitude,
@@ -133,12 +98,7 @@ function valuesOf(record: AdarRecord, airports: Identifiers, held: HeldByCms) {
     faaComment: record.faaComment,
     departures: record.departures.map((code) => airports.get(code)!),
     arrivals: record.arrivals.map((code) => airports.get(code)!),
-    aircraftClasses: classIds(record.aircraftClasses),
-    excludedAircraftClasses: classIds(record.excludedAircraftClasses),
-    navRequirements: record.navRequirements.map(({ criteria, priority }) => ({
-      criteria: heldAs(held.criteria, criteria)!.id,
-      priority,
-    })),
+    ...namedValues(record, held),
   }
 }
 
@@ -176,9 +136,7 @@ export async function writeRoutes(
   const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
 
   const { airports, created } = await airportsNamed(req, file.airportIds, dryRun, airportsFromFile)
-  const { records: inFile } = file
-  await addPlaceholders(req, 'aircraft-classes', inFile.flatMap(classesOf), held.classes, dryRun)
-  await addPlaceholders(req, 'nav-criteria', inFile.flatMap(criteriaOf), held.criteria, dryRun)
+  await holdAllNamed(req, file.records, held, dryRun)
 
   const routes = await req.payload.find({
     collection: 'adars',
@@ -243,6 +201,6 @@ export async function writeRoutes(
     if (!dryRun) await req.payload.delete({ collection: 'adars', id: route.id, ...as })
   }
 
-  const notes = inFile.flatMap((record) => undefinedNotes(record, held))
+  const notes = file.records.flatMap((record) => undefinedNotes(record.adarId, record, held))
   return { records, airportsCreated: created, notes }
 }

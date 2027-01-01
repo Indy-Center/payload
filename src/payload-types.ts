@@ -1436,9 +1436,13 @@ export interface Adr {
    * Empty means any aircraft.
    */
   aircraftClasses?: (string | AircraftClass)[] | null;
+  /**
+   * The ADR is not for an aircraft in any of these.
+   */
+  excludedAircraftClasses?: (string | AircraftClass)[] | null;
   navRequirements?:
     | {
-        criteria: 'rnav-departure' | 'rnav-arrival' | 'point-to-point';
+        criteria: string | NavCriterion;
         priority?: number | null;
         id?: string | null;
       }[]
@@ -1474,9 +1478,16 @@ export interface Adr {
         upperAltitude?: number | null;
         airports?: string[] | null;
         /**
-         * Empty means any aircraft.
+         * With none included, any aircraft but the excluded ones.
          */
-        aircraftClasses?: string[] | null;
+        classCriteria?:
+          | {
+              facility?: string | null;
+              code: string;
+              excluded?: boolean | null;
+              id?: string | null;
+            }[]
+          | null;
         applicability?: ('direct' | 'adapted' | 'direct-or-adapted') | null;
         /**
          * The line is preferred over a transition fix found in the filed route.
@@ -2773,6 +2784,7 @@ export interface AdrsSelect<T extends boolean = true> {
   order?: T;
   autoRouteLimit?: T;
   aircraftClasses?: T;
+  excludedAircraftClasses?: T;
   navRequirements?:
     | T
     | {
@@ -2802,7 +2814,14 @@ export interface AdrsSelect<T extends boolean = true> {
         lowerAltitude?: T;
         upperAltitude?: T;
         airports?: T;
-        aircraftClasses?: T;
+        classCriteria?:
+          | T
+          | {
+              facility?: T;
+              code?: T;
+              excluded?: T;
+              id?: T;
+            };
         applicability?: T;
         prefersLine?: T;
         routeListKind?: T;

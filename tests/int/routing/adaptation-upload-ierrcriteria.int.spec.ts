@@ -255,12 +255,9 @@ describe('checking and uploading IERRCriteria.xml', () => {
       '>POINT-TO-POINT<',
     )
     await upload(first)
-    const departure = (
-      await payload.find({
-        collection: 'nav-criteria',
-        where: { eramId: { equals: 'RNAV-DEPARTURE' } },
-      })
-    ).docs[0]!
+    const idOf = async (eramId: string) =>
+      (await payload.find({ collection: 'nav-criteria', where: { eramId: { equals: eramId } } }))
+        .docs[0]!.id
     const airport = (await payload.create({ collection: 'airports', data: { icao: 'KCMH' } })).id
     // One named by a manual route, which no upload rewrites, and one by an ADR.
     await payload.create({
@@ -270,7 +267,7 @@ describe('checking and uploading IERRCriteria.xml', () => {
         departures: [airport],
         arrivals: [airport],
         order: 1,
-        navRequirements: [{ criteria: departure.id }],
+        navRequirements: [{ criteria: await idOf('RNAV-DEPARTURE') }],
       } as never,
     })
     await payload.create({
@@ -281,7 +278,7 @@ describe('checking and uploading IERRCriteria.xml', () => {
         lowerAltitude: 0,
         upperAltitude: 99900,
         order: 1,
-        navRequirements: [{ criteria: 'point-to-point' }],
+        navRequirements: [{ criteria: await idOf('POINT-TO-POINT') }],
       } as never,
     })
     const kept = async () => (await stored()).filter(({ eramId }) => /^(RNAV|POINT)/.test(eramId))

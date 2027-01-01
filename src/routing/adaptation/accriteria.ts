@@ -101,9 +101,3 @@ export async function readAcCriteria(source: XmlSource): Promise<AcCriteriaFile>
   if (classes.length === 0) throw new NotThatFile(noRecordsMessage('ACCriteria.xml'))
   return { release, classes, skipped }
 }
-
-/** Whether a class is one list of aircraft types or one of carriers, with no other filter. */
-export const isOneList = ({ types, carriers, engineTypes, performance }: AircraftClassRecord) =>
-  types.length > 0 !== carriers.length > 0 &&
-  engineTypes.length === 0 &&
-  Object.values(performance).every((value) => value === null)

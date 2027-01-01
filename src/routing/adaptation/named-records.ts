@@ -10,6 +10,14 @@ import { ADAPTATION_UPLOAD } from '@/routing/edited-since-upload'
 /** A class or criteria as a record names it. A class's `id` is its code. */
 export type Named = { facility: string; id: string }
 
+/** What a record of ADAR.xml or ADR.xml names. A criteria's `id` is as the file writes it. */
+export type NamingRecord = {
+  /** The classes the record includes (`NATALL`, which names none, left out), each once. */
+  aircraftClasses: Named[]
+  excludedAircraftClasses: Named[]
+  navRequirements: { criteria: Named; priority: number | null }[]
+}
+
 /** One the CMS holds; in a check, one the upload would make has an id of no row. */
 export type Held = { id: string; defined: boolean }
 
@@ -19,6 +27,9 @@ export type HeldRecords = {
   /** By code: classes from before they had a facility, which no ACCriteria.xml has placed yet. */
   unowned: Map<string, Held>
 }
+
+/** What the CMS holds, once the upload's `ACCriteria.xml` and `IERRCriteria.xml` are in it. */
+export type HeldByCms = { classes: HeldRecords; criteria: HeldRecords }
 
 /** A class or criteria as a report names it: a code or id is unique only within its facility. */
 export const owned = (facility: string, id: string) => `${facility} ${id}`
@@ -77,7 +88,7 @@ export const heldAs = (held: HeldRecords, { facility, id }: Named): Held | undef
  * Adds to `held` each one named that isn't there, making it in the CMS unless this is a check. Made
  * below access: the upload makes them whoever may edit classes and criteria.
  */
-export async function addPlaceholders(
+async function addPlaceholders(
   req: PayloadRequest,
   collection: 'aircraft-classes' | 'nav-criteria',
   named: readonly Named[],
@@ -113,4 +124,53 @@ export async function addPlaceholders(
     }
     held.byName.set(name, { id: made, defined: false })
   }
+}
+
+const classesOf = (record: NamingRecord) => [
+  ...record.aircraftClasses,
+  ...record.excludedAircraftClasses,
+]
+const criteriaOf = (record: NamingRecord) => record.navRequirements.map(({ criteria }) => criteria)
+
+/** Adds to `held` a placeholder for each class and criteria the records name that isn't there. */
+export async function holdAllNamed(
+  req: PayloadRequest,
+  records: readonly NamingRecord[],
+  held: HeldByCms,
+  dryRun: boolean,
+): Promise<void> {
+  await addPlaceholders(req, 'aircraft-classes', records.flatMap(classesOf), held.classes, dryRun)
+  await addPlaceholders(req, 'nav-criteria', records.flatMap(criteriaOf), held.criteria, dryRun)
+}
+
+/** What a record names as its collection stores it, by row. `holdAllNamed` comes first. */
+export function namedValues(record: NamingRecord, held: HeldByCms) {
+  const classIds = (named: readonly Named[]) => named.map((each) => heldAs(held.classes, each)!.id)
+  return {
+    aircraftClasses: classIds(record.aircraftClasses),
+    excludedAircraftClasses: classIds(record.excludedAircraftClasses),
+    navRequirements: record.navRequirements.map(({ criteria, priority }) => ({
+      criteria: heldAs(held.criteria, criteria)!.id,
+      priority,
+    })),
+  }
+}
+
+/** A line for each class and criteria a record names that no file defines. */
+export function undefinedNotes(
+  recordId: string,
+  record: NamingRecord,
+  { classes, criteria }: HeldByCms,
+): string[] {
+  const names = (named: readonly Named[], held: HeldRecords) => [
+    ...new Set(
+      named
+        .filter((each) => !heldAs(held, each)!.defined)
+        .map(({ facility, id }) => owned(facility, id)),
+    ),
+  ]
+  return [
+    ...names(classesOf(record), classes).map((name) => undefinedClassNote(recordId, name)),
+    ...names(criteriaOf(record), criteria).map((name) => undefinedCriteriaNote(recordId, name)),
+  ]
 }

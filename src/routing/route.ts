@@ -20,9 +20,6 @@ export const ORDER_MESSAGE =
   "Give a permanent route an order: lower is preferred, and it ranks among ADAR's."
 export const WHOLE_NUMBER_MESSAGE = 'Use a whole number.'
 
-/** The criteria an ADR's requirement may name. */
-export const NAV_CRITERIA = ['rnav-departure', 'rnav-arrival', 'point-to-point'] as const
-
 /** A route string upper-cased and trimmed; anything that is not text is left for the checks. */
 export const routeStringValue = (value: unknown): unknown =>
   typeof value === 'string' ? value.trim().toUpperCase() : value

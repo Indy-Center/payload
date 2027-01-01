@@ -36,7 +36,10 @@ const line = {
   lowerAltitude: 0,
   upperAltitude: 23000,
   airports: ['KCMH', 'KLCK'],
-  aircraftClasses: ['TSTJ'],
+  classCriteria: [
+    { facility: 'ZYY', code: 'TSTJ', excluded: false },
+    { facility: 'ZXX', code: 'TSTJ', excluded: true },
+  ],
   applicability: 'direct-or-adapted' as const,
   prefersLine: true,
   routeListKind: 'prohibited' as const,
@@ -56,7 +59,6 @@ const record = {
   upperAltitude: 99900,
   order: 10,
   autoRouteLimit: 90,
-  navRequirements: [{ criteria: 'rnav-departure' as const, priority: 1 }],
   routeString: '.QQDEP1.QQAAA..',
   procedure: 'QQDEP1',
   protectedAreaOverwrite: 'Prohibit',
@@ -77,9 +79,21 @@ beforeEach(async () => {
   admin = await account('admin@example.com', ['cms:admin'])
   noRole = await account('nobody@example.com')
   const airport = await payload.create({ collection: 'airports', data: { icao: 'KCMH' } })
+  const classOf = async (code: string) =>
+    (await payload.create({ collection: 'aircraft-classes', data: { code } })).id
+  const criteria = await payload.create({
+    collection: 'nav-criteria',
+    data: { facility: 'ZYY', eramId: 'TST-ONE' },
+  })
   made = await payload.create({
     collection: 'adrs',
-    data: { ...record, airports: [airport.id] },
+    data: {
+      ...record,
+      airports: [airport.id],
+      aircraftClasses: [await classOf('TSTIN')],
+      excludedAircraftClasses: [await classOf('TSTOUT')],
+      navRequirements: [{ criteria: criteria.id, priority: 1 }],
+    },
   })
 })
 
@@ -92,7 +106,13 @@ describe('adapted departure routes', () => {
         user,
         overrideAccess: false,
       })
-      expect(found).toMatchObject({ ...record, airports: [{ code: 'KCMH' }] })
+      expect(found).toMatchObject({
+        ...record,
+        airports: [{ code: 'KCMH' }],
+        aircraftClasses: [{ code: 'TSTIN' }],
+        excludedAircraftClasses: [{ code: 'TSTOUT' }],
+        navRequirements: [{ criteria: { title: 'ZYY TST-ONE' }, priority: 1 }],
+      })
     }
   })
 

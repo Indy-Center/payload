@@ -1,11 +1,11 @@
 import { APIError, ValidationError, type Endpoint, type PayloadRequest } from 'payload'
 import { mayActAs, type RoleHolder } from '@/cms-admin'
 import { inTransaction } from '@/courseware/edition-actions'
-import type { NavCriterion } from '@/payload-types'
+import type { Adr, NavCriterion } from '@/payload-types'
 import { ROUTING_EDITOR } from '@/routing/access'
 import { airportCode, airportsByIdentifier } from '@/routing/airport'
 import { sameValue } from '@/routing/edited-since-upload'
-import { isOneList, readAcCriteria, type AcCriteriaFile } from './accriteria'
+import { readAcCriteria, type AcCriteriaFile } from './accriteria'
 import { readAdar, type AdarFile } from './adar'
 import { context, refuseAdarFaults, writeRoutes } from './adar-upload'
 import { readAdr, type AdrFile } from './adr'
@@ -39,7 +39,9 @@ import {
   notYetStored,
   owned,
   undefinedCriteriaNote,
+  type HeldByCms,
   type HeldRecords,
+  type NamingRecord,
 } from './named-records'
 import { recordProgress, type Progress } from './progress'
 import {
@@ -317,8 +319,8 @@ type NamingCriteria = {
 }
 
 /**
- * Every record that names a criteria: the stored routes and ADRs, and the routes of the ADAR.xml
- * sent with the file. An ADR names one of ZID's three, by its id in lower case.
+ * Every record that names a criteria: the stored routes and ADRs, and those of the ADAR.xml and
+ * ADR.xml sent with the file.
  */
 async function namingCriteria(
   req: PayloadRequest,
@@ -339,22 +341,29 @@ async function namingCriteria(
     ...as,
   })
   const names = new Map(stored.map(({ id, facility, eramId }) => [id, owned(facility, eramId)]))
+  const namesStored = ({ navRequirements }: Pick<Adr, 'navRequirements'>) =>
+    (navRequirements ?? []).map(({ criteria }) => names.get(criteria as string) ?? '')
+  const namesSent = ({ navRequirements }: NamingRecord) =>
+    navRequirements.map(({ criteria }) => owned(criteria.facility, criteria.id))
   return [
-    ...routes.map(({ adarId, routeString, source, navRequirements }) => ({
-      record: adarId || routeString,
-      criteria: (navRequirements ?? []).map(({ criteria }) => names.get(criteria as string) ?? ''),
-      replaced: adar !== undefined && source === 'adar',
+    ...routes.map((route) => ({
+      record: route.adarId || route.routeString,
+      criteria: namesStored(route),
+      replaced: adar !== undefined && route.source === 'adar',
     })),
-    ...adrs.map(({ adrId, navRequirements }) => ({
-      record: adrId,
-      criteria: (navRequirements ?? []).map(({ criteria }) =>
-        owned(CENTER, criteria.toUpperCase()),
-      ),
+    ...adrs.map((each) => ({
+      record: each.adrId,
+      criteria: namesStored(each),
       replaced: adr !== undefined,
     })),
-    ...(adar?.records ?? []).map(({ adarId, navRequirements }) => ({
-      record: adarId,
-      criteria: navRequirements.map(({ criteria }) => owned(criteria.facility, criteria.id)),
+    ...(adar?.records ?? []).map((record) => ({
+      record: record.adarId,
+      criteria: namesSent(record),
+      replaced: true,
+    })),
+    ...(adr?.records ?? []).map((record) => ({
+      record: record.adrId,
+      criteria: namesSent(record),
       replaced: true,
     })),
   ]
@@ -531,11 +540,7 @@ async function checkOrUpload(
   }
   // The ADAR and ADR files' faults are all found before anything is written.
   if (parsed.adar) refuseAdarFaults(parsed.adar)
-  const classesInUpload = parsed.accriteria && {
-    kept: new Set(parsed.accriteria.classes.filter(isOneList).map(({ code }) => code)),
-    defined: new Set(parsed.accriteria.classes.map(({ code }) => code)),
-  }
-  if (parsed.adr) await refuseAdrFaults(req, parsed.adr, classesInUpload)
+  if (parsed.adr) refuseAdrFaults(parsed.adr)
   if (parsed.nasr?.faults.length) {
     const path = fieldOf('nasr')
     throw new ValidationError({
@@ -552,28 +557,31 @@ async function checkOrUpload(
     if (!dryRun) await recordRelease(req, 'airport', parsed.airport.release)
   }
   // What the CMS holds after the two national files, which a check hasn't written.
-  let classes: HeldRecords | undefined
-  let criteria: HeldRecords | undefined
+  const held: Partial<HeldByCms> = {}
   if (parsed.accriteria) {
-    const { records, held } = await writeAircraftClasses(req, parsed.accriteria, dryRun)
-    classes = held
+    const { records, held: classes } = await writeAircraftClasses(req, parsed.accriteria, dryRun)
+    held.classes = classes
     result.files.accriteria = { release: parsed.accriteria.release, records }
     if (!dryRun) await recordRelease(req, 'accriteria', parsed.accriteria.release)
   }
   if (parsed.ierrcriteria) {
     const { release } = parsed.ierrcriteria
-    const { records, notes, held } = await writeNavCriteria(
-      req,
-      parsed.ierrcriteria,
-      parsed,
-      dryRun,
-    )
-    criteria = held
+    const {
+      records,
+      notes,
+      held: criteria,
+    } = await writeNavCriteria(req, parsed.ierrcriteria, parsed, dryRun)
+    held.criteria = criteria
     result.files.ierrcriteria = { release, records, ...(notes.length > 0 && { notes }) }
     if (!dryRun) await recordRelease(req, 'ierrcriteria', release)
   }
   // The airports this upload adds, which in a check are not there to be found.
   const airportsAdded = new Set(parsed.airport?.airports.map(({ id }) => id))
+  // ADAR.xml and ADR.xml add to one record of what is held, so what both name is made once.
+  const heldNow = async (): Promise<HeldByCms> => ({
+    classes: (held.classes ??= await heldClasses(req)),
+    criteria: (held.criteria ??= await heldCriteria(req)),
+  })
   if (parsed.adar) {
     const { release } = parsed.adar
     const { records, airportsCreated, notes } = await writeRoutes(
@@ -581,10 +589,7 @@ async function checkOrUpload(
       parsed.adar,
       dryRun,
       airportsAdded,
-      {
-        classes: classes ?? (await heldClasses(req)),
-        criteria: criteria ?? (await heldCriteria(req)),
-      },
+      await heldNow(),
     )
     for (const code of airportsCreated) airportsAdded.add(code)
     result.files.adar = { release, records, airportsCreated, ...(notes.length > 0 && { notes }) }
@@ -594,12 +599,17 @@ async function checkOrUpload(
     const { release } = parsed.adr
     // Against the fixes there will be after the upload: the bundle's where it is sent.
     const fixes = parsed.nasr?.fixes.kept ?? (await storedFixes(req))
+    const {
+      records,
+      airportsCreated,
+      notes: undefinedNames,
+    } = await writeAdrs(req, parsed.adr, dryRun, airportsAdded, await heldNow())
     const notes = [
       ...parsed.adr.notes,
+      ...undefinedNames,
       ...disagreements,
       ...notStoredNotes(fixesOfAdrs(parsed.adr.records), fixes),
     ]
-    const { records, airportsCreated } = await writeAdrs(req, parsed.adr, dryRun, airportsAdded)
     for (const code of airportsCreated) airportsAdded.add(code)
     result.files.adr = { release, records, airportsCreated, ...(notes.length > 0 && { notes }) }
     if (!dryRun) await recordRelease(req, 'adr', release)
