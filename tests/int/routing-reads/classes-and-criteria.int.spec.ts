@@ -33,6 +33,7 @@ const makeRoute = (classes: string[], extra: Record<string, unknown> = {}) =>
   payload.create({
     collection: 'adars',
     data: {
+      artcc: 'ZID',
       routeString: '..QQAAA.',
       departures: [airport],
       arrivals: [airport],

@@ -1285,6 +1285,10 @@ export interface Adar {
   id: string;
   source: 'adar' | 'rmt' | 'manual';
   /**
+   * The center whose route it is. It is set when the route is made.
+   */
+  artcc: string;
+  /**
    * The route's id in the ADAR file. A manual route has none.
    */
   adarId?: string | null;
@@ -1430,6 +1434,10 @@ export interface Cdr {
  */
 export interface Adr {
   id: string;
+  /**
+   * The center whose ADR.xml it came from.
+   */
+  artcc: string;
   adrId: string;
   /**
    * The departure airports it applies to.
@@ -2720,6 +2728,7 @@ export interface AircraftClassesSelect<T extends boolean = true> {
  */
 export interface AdarsSelect<T extends boolean = true> {
   source?: T;
+  artcc?: T;
   adarId?: T;
   publicId?: T;
   routeString?: T;
@@ -2814,6 +2823,7 @@ export interface NavCriteriaSelect<T extends boolean = true> {
  * via the `definition` "adrs_select".
  */
 export interface AdrsSelect<T extends boolean = true> {
+  artcc?: T;
   adrId?: T;
   airports?: T;
   routeString?: T;

@@ -1,29 +1,41 @@
 import type { CollectionConfig } from 'payload'
-import { routingAccess } from '@/routing/access'
+import { adrAccess } from '@/routing/access'
+import { artccProblem } from '@/routing/artcc'
 
 const readOnly = { readOnly: true }
 
 /**
  * ERAM's adapted departure routes, as `ADR.xml` gives them (ict 0018, 0019): each replaces the
- * filed route from the departure airport to a transition fix. Routing editors read them; only the
- * adaptation upload writes them, below access. Nothing in the CMS applies one to a flight.
+ * filed route from the departure airport to a transition fix. A center's routing editors read its
+ * own; only the adaptation upload writes them, below access. Nothing in the CMS applies one to a
+ * flight.
  */
 export const Adrs: CollectionConfig = {
   slug: 'adrs',
   labels: { singular: 'ADR', plural: 'ADRs' },
   admin: {
     useAsTitle: 'adrId',
-    defaultColumns: ['adrId', 'airports', 'routeString', 'order'],
+    defaultColumns: ['adrId', 'artcc', 'airports', 'routeString', 'order'],
     group: 'Routing',
   },
-  access: { ...routingAccess, create: () => false, update: () => false, delete: () => false },
+  access: adrAccess,
+  // Two centers' files may each have a record of one id.
+  indexes: [{ fields: ['artcc', 'adrId'], unique: true }],
   fields: [
+    {
+      name: 'artcc',
+      label: 'Center',
+      type: 'text',
+      required: true,
+      index: true,
+      validate: artccProblem,
+      admin: { readOnly: true, description: 'The center whose ADR.xml it came from.' },
+    },
     {
       name: 'adrId',
       label: 'ADR ID',
       type: 'text',
       required: true,
-      unique: true,
       index: true,
       admin: readOnly,
     },

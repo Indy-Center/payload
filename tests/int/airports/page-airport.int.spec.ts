@@ -26,6 +26,7 @@ beforeEach(async () => {
       email: 'routing@example.com',
       password: 'example-password',
       roles: ['routing:editor'],
+      artccs: ['ZID'],
     },
   })
 })
@@ -82,6 +83,7 @@ describe('deleting an airport', () => {
       collection: 'adars',
       data: {
         source: 'manual',
+        artcc: 'ZID',
         routeString: '..ZZAAA.',
         lowerAltitude: 0,
         upperAltitude: 99900,

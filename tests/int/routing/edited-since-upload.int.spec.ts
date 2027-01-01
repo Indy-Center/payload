@@ -23,7 +23,12 @@ beforeEach(async () => {
   await resetDatabase(payload)
   editor = await payload.create({
     collection: 'users',
-    data: { email: 'editor@example.com', password: 'example-password', roles: ['routing:editor'] },
+    data: {
+      email: 'editor@example.com',
+      password: 'example-password',
+      roles: ['routing:editor'],
+      artccs: ['ZID'],
+    },
   })
   from = (await payload.create({ collection: 'airports', data: { icao: 'KXAA' } })).id
   to = (await payload.create({ collection: 'airports', data: { icao: 'KXBB' } })).id
@@ -34,9 +39,9 @@ beforeEach(async () => {
   two = await criteria('QD-TWO')
 })
 
-/** An `adar` route, made the way an upload makes one. */
+/** One of ZID's routes, unless it says otherwise, made the way an upload makes one. */
 const createRoute = (data: Record<string, unknown>, context: Record<string, unknown> = {}) =>
-  payload.create({ collection: 'adars', data: data as never, context })
+  payload.create({ collection: 'adars', data: { artcc: 'ZID', ...data } as never, context })
 
 const adarRoute = (source: 'adar' | 'manual' = 'adar') =>
   createRoute(
@@ -90,6 +95,15 @@ describe('a route edited since an upload', () => {
       ...as(),
     })
     expect(await edited('adars', made.id)).toBe(false)
+  })
+
+  it('is not marked by a change of its center', async () => {
+    const made = await adarRoute()
+    await payload.update({ collection: 'adars', id: made.id, data: { artcc: 'ZYY' } })
+    expect(await payload.findByID({ collection: 'adars', id: made.id })).toMatchObject({
+      artcc: 'ZYY',
+      editedSinceUpload: false,
+    })
   })
 
   it('is not marked by a save that sends every field back unchanged', async () => {
@@ -264,19 +278,55 @@ describe('deleting an airport or class that routes use', () => {
     ).rejects.toThrow('XJET is used by 1 route. Remove it from them first.')
   })
 
+  const adr = (adrId: string, data: Record<string, unknown>) =>
+    payload.create({
+      collection: 'adrs',
+      data: {
+        artcc: 'ZID',
+        adrId,
+        airports: [from],
+        lowerAltitude: 0,
+        upperAltitude: 99900,
+        order: 1,
+        ...data,
+      },
+    })
+
+  it("says another center's records use it, and not how many", async () => {
+    const remove = () => payload.delete({ collection: 'aircraft-classes', id: jets, ...as() })
+    const theirs = { artcc: 'ZYY', aircraftClasses: [jets] }
+    const route = { routeString: '..NUSMM.', departures: [from], arrivals: [to], order: 1 }
+
+    await createRoute({ ...route, ...theirs })
+    await createRoute({ ...route, ...theirs })
+    await expect(remove()).rejects.toThrow(
+      "XJET is used by other centers' records. Only those centers can remove it from theirs.",
+    )
+
+    await createRoute({ ...route, aircraftClasses: [jets] })
+    await adr('QDDEP1', { aircraftClasses: [jets] })
+    await adr('QDDEP1', theirs)
+    await expect(remove()).rejects.toThrow(
+      "XJET is used by 1 route, 1 ADR and other centers' records. Only those centers can remove it from theirs. Only an upload of ADR.xml changes an ADR.",
+    )
+
+    const admin = await payload.create({
+      collection: 'users',
+      data: { email: 'admin@example.com', password: 'example-password', roles: ['cms:admin'] },
+    })
+    await expect(
+      payload.delete({
+        collection: 'aircraft-classes',
+        id: jets,
+        user: admin,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow(
+      'XJET is used by 3 routes and 2 ADRs. Only an upload of ADR.xml changes an ADR.',
+    )
+  })
+
   it('refuses a class an ADR includes or excludes, counted beside the routes', async () => {
-    const adr = (adrId: string, data: Record<string, unknown>) =>
-      payload.create({
-        collection: 'adrs',
-        data: {
-          adrId,
-          airports: [from],
-          lowerAltitude: 0,
-          upperAltitude: 99900,
-          order: 1,
-          ...data,
-        },
-      })
     const remove = () => payload.delete({ collection: 'aircraft-classes', id: jets, ...as() })
 
     await adr('QDDEP1', { excludedAircraftClasses: [jets] })

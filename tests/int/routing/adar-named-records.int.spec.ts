@@ -33,7 +33,13 @@ const makeRoute = async (data: Record<string, unknown>) =>
   (
     await payload.create({
       collection: 'adars',
-      data: { departures: [airport], arrivals: [airport], order: 1, ...data } as never,
+      data: {
+        artcc: 'ZID',
+        departures: [airport],
+        arrivals: [airport],
+        order: 1,
+        ...data,
+      } as never,
     })
   ).id
 

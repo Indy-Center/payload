@@ -223,6 +223,7 @@ describe('uploading ADAR.xml', () => {
       collection: 'adars',
       data: {
         source: 'manual',
+        artcc: 'ZID',
         routeString: '..MANUAL.',
         lowerAltitude: 0,
         upperAltitude: 99900,
@@ -282,6 +283,37 @@ describe('uploading ADAR.xml', () => {
     expect((await payload.find({ collection: 'aircraft-classes', depth: 0 })).docs).toHaveLength(5)
     const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
     expect(global.adar).toMatchObject({ releaseVersion: 't302a302' })
+  })
+
+  it("makes ZID's routes, and leaves another center's of the same id", async () => {
+    const airport = await payload.create({ collection: 'airports', data: { icao: 'KCMH' } })
+    const other = (adarId: string) =>
+      payload.create({
+        collection: 'adars',
+        data: {
+          source: 'adar',
+          artcc: 'ZYY',
+          adarId,
+          routeString: '..ZZYYY.',
+          departures: [airport.id],
+          arrivals: [airport.id],
+          order: 1,
+        } as never,
+      })
+    // One of an id the file has too, and one it lacks.
+    const theirs = [await other('TSTA'), await other('TSTZ')]
+
+    const uploaded = await upload(everything)
+
+    expect(adarOf(uploaded).records).toMatchObject({ added: ['TSTA', 'TSTB', 'TSTC'], removed: [] })
+    const after = await routes()
+    expect(after.filter(({ artcc }) => artcc === 'ZID').map(({ adarId }) => adarId)).toEqual([
+      'TSTA',
+      'TSTB',
+      'TSTC',
+    ])
+    for (const { id, updatedAt } of theirs)
+      expect(after.find((each) => each.id === id)).toMatchObject({ artcc: 'ZYY', updatedAt })
   })
 
   it('writes a route the file leaves as it is only to clear its mark', async () => {

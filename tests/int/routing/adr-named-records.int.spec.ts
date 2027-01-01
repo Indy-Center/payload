@@ -46,6 +46,7 @@ const makeAdr = async (adrId: string, lineIds: string[] = [], extra = {}) =>
     await payload.create({
       collection: 'adrs',
       data: {
+        artcc: 'ZID',
         adrId,
         airports: [airport],
         lowerAltitude: 0,

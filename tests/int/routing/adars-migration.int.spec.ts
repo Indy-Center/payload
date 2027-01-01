@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as migration from '@/migrations/20261227_013500_adars'
 import * as namedRecords from '@/migrations/20270101_080012_adar_named_records'
 import * as otherFields from '@/migrations/20270101_091913_adar_other_fields'
+import * as routeCenters from '@/migrations/20270101_120520_route_centers'
 import { resetDatabase, testPayload } from '../courseware/helpers'
 
 /**
@@ -44,6 +45,7 @@ const stored = async () =>
 /** Runs `down` then `up`, handing the old shape to `between`; the new names are back afterwards. */
 async function migrate(between: () => Promise<void> = async () => {}) {
   // The later migrations that changed the same tables go first, and come back last.
+  await routeCenters.down(args())
   await otherFields.down(args())
   await namedRecords.down(args())
   await migration.down(args())
@@ -53,6 +55,7 @@ async function migrate(between: () => Promise<void> = async () => {}) {
     await migration.up(args())
     await namedRecords.up(args())
     await otherFields.up(args())
+    await routeCenters.up(args())
   }
 }
 
@@ -75,6 +78,7 @@ describe('the migration from routes to adars', () => {
       collection: 'adars',
       data: {
         source: 'adar',
+        artcc: 'ZID',
         adarId: 'EX-ADAR-1',
         routeString: 'ADAR.ROUTE',
         departures: [kxaa, kxbb],
@@ -90,6 +94,7 @@ describe('the migration from routes to adars', () => {
     await payload.create({
       collection: 'adars',
       data: {
+        artcc: 'ZID',
         routeString: 'MANUAL.ROUTE',
         departures: [kxcc],
         arrivals: [kxaa],
@@ -99,6 +104,7 @@ describe('the migration from routes to adars', () => {
     await payload.create({
       collection: 'adars',
       data: {
+        artcc: 'ZID',
         routeString: 'EVENT.ROUTE',
         departures: [kxbb],
         arrivals: [kxaa, kxcc],
@@ -147,6 +153,7 @@ describe('the migration from routes to adars', () => {
     const route = await payload.create({
       collection: 'adars',
       data: {
+        artcc: 'ZID',
         routeString: 'LOCKED.ROUTE',
         departures: [airport],
         arrivals: [airport],

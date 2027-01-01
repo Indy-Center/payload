@@ -4,6 +4,7 @@ import { airportsByIdentifier } from '@/routing/airport'
 import { ADAPTATION_UPLOAD, sameValue } from '@/routing/edited-since-upload'
 import { leftOutOf } from '@/routing/v1'
 import { NO_ROUTES_MESSAGE, type AdarFile, type AdarRecord } from './adar'
+import { CENTER } from './center'
 import type { LeftOut, RecordReport } from './form'
 import {
   gapOfRecord,
@@ -14,11 +15,12 @@ import {
 } from './named-records'
 
 /**
- * The routes `ADAR.xml` supplies (routing decisions 0001, 0002, 0004, 0005). Matched on `adarId`: a
- * route in the file is created or has every field the file gives replaced, its admin comment and
- * public id kept; an `adar` route missing from the file is deleted. Manual routes are never touched,
- * and no airport or class is deleted. An airport, class or criteria the CMS lacks is made. Every
- * write carries the upload's context flag and sets `editedSinceUpload` false.
+ * ZID's routes, as `ADAR.xml` supplies them (routing decisions 0001, 0002, 0004, 0005). Matched on
+ * `adarId` among ZID's: a route in the file is created or has every field the file gives replaced,
+ * its admin comment and public id kept; an `adar` route missing from the file is deleted. Manual
+ * routes are never touched, and no airport or class is deleted. An airport, class or criteria the
+ * CMS lacks is made. Every write carries the upload's context flag and sets `editedSinceUpload`
+ * false.
  */
 
 /** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
@@ -158,14 +160,15 @@ export async function writeRoutes(
   airportsFromFile: ReadonlySet<string>,
   held: HeldByCms,
 ): Promise<RecordsWritten> {
-  const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
+  // Past access: only an upload sets a route's source.
+  const as = { req, user: req.user, overrideAccess: true, depth: 0, context } as const
 
   const { airports, created } = await airportsNamed(req, file.airportIds, dryRun, airportsFromFile)
   await holdAllNamed(req, file.records, held, dryRun)
 
   const routes = await req.payload.find({
     collection: 'adars',
-    where: { source: { equals: 'adar' } },
+    where: { source: { equals: 'adar' }, artcc: { equals: CENTER } },
     pagination: false,
     ...as,
   })
@@ -197,7 +200,13 @@ export async function writeRoutes(
       if (!dryRun) {
         await req.payload.create({
           collection: 'adars',
-          data: { ...wanted, source: 'adar', adarId: record.adarId, editedSinceUpload: false },
+          data: {
+            ...wanted,
+            source: 'adar',
+            artcc: CENTER,
+            adarId: record.adarId,
+            editedSinceUpload: false,
+          },
           ...as,
         })
       }

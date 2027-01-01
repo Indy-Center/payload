@@ -16,10 +16,14 @@ beforeAll(async () => {
   payload = await testPayload()
 })
 
-async function account(email: string, roles: User['roles'] = []): Promise<User> {
+async function account(
+  email: string,
+  roles: User['roles'] = [],
+  artccs: string[] = [],
+): Promise<User> {
   return payload.create({
     collection: 'users',
-    data: { email, password: 'example-password', roles },
+    data: { email, password: 'example-password', roles, artccs },
   })
 }
 
@@ -39,7 +43,7 @@ async function forbidden(promise: Promise<unknown>): Promise<string> {
 
 beforeEach(async () => {
   await resetDatabase(payload)
-  editor = await account('editor@example.com', ['routing:editor'])
+  editor = await account('editor@example.com', ['routing:editor'], ['ZID'])
   noRole = await account('nobody@example.com')
   from = (await payload.create({ collection: 'airports', data: { icao: 'KXAA' } })).id
   to = (await payload.create({ collection: 'airports', data: { icao: 'KXBB' } })).id
@@ -48,6 +52,7 @@ beforeEach(async () => {
 })
 
 const route = (extra: Record<string, unknown> = {}) => ({
+  artcc: 'ZID',
   routeString: '..OWEBO..NUSMM.ANTHM5.',
   departures: [from],
   arrivals: [to],

@@ -151,6 +151,7 @@ describe('uploading Airport.xml', () => {
       collection: 'adars',
       data: {
         source: 'manual',
+        artcc: 'ZID',
         routeString: '..ZZAAA.',
         lowerAltitude: 0,
         upperAltitude: 99900,

@@ -6,7 +6,9 @@ import type {
   NumberFieldSingleValidation,
   TextFieldSingleValidation,
 } from 'payload'
-import { routingAccess } from '@/routing/access'
+import type { User } from '@/payload-types'
+import { adarAccess } from '@/routing/access'
+import { artccProblem, artccValue, makersCenterProblem, onlyCenter } from '@/routing/artcc'
 import { editedSinceUploadField, markEdited } from '@/routing/edited-since-upload'
 import {
   ARRIVAL_MESSAGE,
@@ -26,6 +28,7 @@ import {
 
 const NOT_AN_EDIT = [
   'adminComment',
+  'artcc',
   'editedSinceUpload',
   'publicId',
   'id',
@@ -77,7 +80,7 @@ export const Adars: CollectionConfig = {
   labels: { singular: 'ADAR route', plural: 'ADAR routes' },
   admin: {
     useAsTitle: 'routeString',
-    defaultColumns: ['routeString', 'source', 'departures', 'arrivals', 'order'],
+    defaultColumns: ['routeString', 'source', 'artcc', 'departures', 'arrivals', 'order'],
     listSearchableFields: ['routeString', 'silentRouteString'],
     group: 'Routing',
     components: {
@@ -86,7 +89,9 @@ export const Adars: CollectionConfig = {
       },
     },
   },
-  access: routingAccess,
+  access: adarAccess,
+  // Two centers' files may each have a record of one id.
+  indexes: [{ fields: ['artcc', 'adarId'], unique: true }],
   hooks: {
     // Only an `adar` route is overwritten by the next upload; the admin comment survives it.
     beforeChange: [
@@ -117,14 +122,35 @@ export const Adars: CollectionConfig = {
         { label: 'RMT', value: 'rmt' },
         { label: 'Manual', value: 'manual' },
       ],
+      access: { create: () => false, update: () => false },
       admin: { readOnly: true },
+    },
+    {
+      // A route made by hand takes its maker's center; one holding several chooses, in the form.
+      name: 'artcc',
+      label: 'Center',
+      type: 'text',
+      required: true,
+      index: true,
+      defaultValue: ({ user }) => onlyCenter(user as User | null),
+      hooks: { beforeValidate: [({ value }) => artccValue(value)] },
+      validate: ((value, { operation, overrideAccess, req }) =>
+        operation === 'create' && !overrideAccess
+          ? makersCenterProblem(value, req.user as User | null)
+          : artccProblem(value)) satisfies TextFieldSingleValidation,
+      access: { update: () => false },
+      admin: {
+        components: { Field: '/components/admin/routing/RouteCenter#RouteCenter' },
+        description: 'The center whose route it is. It is set when the route is made.',
+      },
     },
     {
       name: 'adarId',
       type: 'text',
-      unique: true,
       index: true,
       hooks: {
+        // A copy is a manual route, and the id is its original's.
+        beforeDuplicate: [() => null],
         beforeValidate: [
           ({ value }) => (typeof value === 'string' ? value.trim() || null : (value ?? null)),
         ],

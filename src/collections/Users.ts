@@ -9,8 +9,8 @@ import { artccsProblem, artccsValue } from '@/routing/artcc'
 
 /**
  * The CMS's own accounts. Until the CMS signs in through identity (DEV-219), `cid`, `roles` and
- * `artccs` stand in for what identity will say; only the Training Admin and the CMS admin set them. Course
- * authors are not given accounts until then (decisions 0036, 0037).
+ * `artccs` stand in for what identity will say; only the Training Admin and the CMS admin set them.
+ * Course authors are not given accounts until then (decisions 0036, 0037).
  */
 export const Users: CollectionConfig = {
   slug: 'users',

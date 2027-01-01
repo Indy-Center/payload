@@ -291,6 +291,7 @@ describe('checking and uploading IERRCriteria.xml', () => {
     await payload.create({
       collection: 'adars',
       data: {
+        artcc: 'ZID',
         routeString: '..QQAAA.',
         departures: [airport],
         arrivals: [airport],
@@ -301,6 +302,7 @@ describe('checking and uploading IERRCriteria.xml', () => {
     await payload.create({
       collection: 'adrs',
       data: {
+        artcc: 'ZID',
         adrId: 'QDDEP1',
         airports: [airport],
         lowerAltitude: 0,

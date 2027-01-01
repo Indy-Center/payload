@@ -19,6 +19,7 @@ const make = (extra: Record<string, unknown> = {}) =>
   payload.create({
     collection: 'adars',
     data: {
+      artcc: 'ZID',
       routeString: 'AAA.BBB.CCC',
       departures: [kxaa],
       arrivals: [kxbb],

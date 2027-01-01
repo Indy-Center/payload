@@ -281,6 +281,34 @@ describe('uploading ADR.xml', () => {
     expect(await codesIn('airports')).toEqual(['I69', 'KCMH', 'KIND', 'KORD', 'XY9'])
   })
 
+  it("makes ZID's ADRs, and leaves another center's of the same id", async () => {
+    const airport = await payload.create({ collection: 'airports', data: { icao: 'KCMH' } })
+    const other = (adrId: string) =>
+      payload.create({
+        collection: 'adrs',
+        data: {
+          artcc: 'ZYY',
+          adrId,
+          airports: [airport.id],
+          lowerAltitude: 0,
+          upperAltitude: 99900,
+          order: 1,
+        },
+      })
+    // One of an id the file has too, and one it lacks.
+    const theirs = [await other('MADEUP1'), await other('MADEUP9')]
+
+    expect(adrOf(await upload(first())).records).toEqual(records({ added: ['MADEUP1', 'MADEUP2'] }))
+
+    const after = await adrs()
+    expect(after.filter(({ artcc }) => artcc === 'ZID').map(({ adrId }) => adrId)).toEqual([
+      'MADEUP1',
+      'MADEUP2',
+    ])
+    for (const { id, updatedAt } of theirs)
+      expect(after.find((each) => each.id === id)).toMatchObject({ artcc: 'ZYY', updatedAt })
+  })
+
   it('sees a change deep in a crossing line', async () => {
     await upload(first())
     const moved = changed(texts['adr-first.xml'], '07063000S', '07063000N')

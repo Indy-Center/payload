@@ -6,6 +6,8 @@ import {
   type PayloadRequest,
   type Where,
 } from 'payload'
+import type { User } from '@/payload-types'
+import { centersKept } from '@/routing/access'
 
 /**
  * Routes, airports and aircraft classes remember when someone edited a record an upload filled in
@@ -69,31 +71,50 @@ export const markEdited = ({ data, originalDoc, operation, context, counts }: Ar
   return changed ? { ...data, editedSinceUpload: true } : data
 }
 
-/** How many records match, each counted once however many of its fields point at the record. */
+/** How many records use one: those the person may read, and whether any they may not do. */
+type Using = { own: number; others: boolean }
+
+/** Each record is counted once, however many of its fields point at the one used. */
 const countUsing = async (
   req: PayloadRequest,
   collection: 'adars' | 'adrs',
   where: Where,
-): Promise<number> => {
+): Promise<Using> => {
   const found = await req.payload.find({
     collection,
     where,
     depth: 0,
     pagination: false,
-    select: {},
+    select: { artcc: true },
     req,
     overrideAccess: true,
   })
-  return new Set(found.docs.map(({ id }) => id)).size
+  const centers = req.user ? centersKept(req.user as User) : 'all'
+  const all = new Map(found.docs.map(({ id, artcc }) => [id, artcc]))
+  const own = [...all.values()].filter((artcc) => centers === 'all' || centers.includes(artcc))
+  return { own: own.length, others: own.length < all.size }
 }
 
-/** Nobody edits an ADR, so the message doesn't tell an editor to take the record off one. */
-function usedMessage(code: string, routes: number, adrs: number) {
-  const counted = (count: number, one: string) =>
-    count > 0 ? [`${count} ${count === 1 ? one : `${one}s`}`] : []
-  const users = [...counted(routes, 'route'), ...counted(adrs, 'ADR')].join(' and ')
-  const next = adrs > 0 ? 'Only an upload of ADR.xml changes an ADR.' : 'Remove it from them first.'
-  return `${code} is used by ${users}. ${next}`
+/**
+ * Another center's records are said to be there, not how many. Nobody edits an ADR, so the message
+ * doesn't tell an editor to take the record off one.
+ */
+function usedMessage(code: string, routes: Using, adrs: Using) {
+  const counted = ({ own }: Using, one: string) =>
+    own > 0 ? [`${own} ${own === 1 ? one : `${one}s`}`] : []
+  const others = routes.others || adrs.others
+  const users = [
+    ...counted(routes, 'route'),
+    ...counted(adrs, 'ADR'),
+    ...(others ? ["other centers' records"] : []),
+  ]
+  const listed =
+    users.length > 2 ? `${users.slice(0, -1).join(', ')} and ${users.at(-1)}` : users.join(' and ')
+  const next = [
+    ...(others ? ['Only those centers can remove it from theirs.'] : []),
+    ...(adrs.own > 0 ? ['Only an upload of ADR.xml changes an ADR.'] : []),
+  ]
+  return `${code} is used by ${listed}. ${next.join(' ') || 'Remove it from them first.'}`
 }
 
 /** Refuses to delete an airport or class that routes use, naming it by `codeOf`. */
@@ -114,8 +135,8 @@ export const refuseDeleteWhileUsed =
       overrideAccess: true,
     })
     const routes = await countUsing(req, 'adars', where(id))
-    const adrs = whereAdr ? await countUsing(req, 'adrs', whereAdr(id)) : 0
-    if (routes + adrs > 0)
+    const adrs = whereAdr ? await countUsing(req, 'adrs', whereAdr(id)) : { own: 0, others: false }
+    if (routes.own + adrs.own > 0 || routes.others || adrs.others)
       throw new APIError(
         usedMessage(codeOf(doc as DataFromCollectionSlug<Slug>), routes, adrs),
         400,

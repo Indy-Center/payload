@@ -38,7 +38,14 @@ export type SeedMap = Record<string, MadeIn>
 
 export const PASSWORD = 'seed-check-password'
 
-export type SeedAccount = { email: string; cid: string; roles: string[]; password: string }
+export type SeedAccount = {
+  email: string
+  cid: string
+  roles: string[]
+  /** The centers a routing editor edits for. */
+  artccs?: string[]
+  password: string
+}
 export type SeedResult = { records: SeedMap; accounts: SeedAccount[] }
 
 const POSITIONS_FIXTURE = path.resolve(
@@ -95,6 +102,7 @@ const ACCOUNTS: SeedAccount[] = [
     email: 'routing@example.test',
     cid: '1000004',
     roles: ['routing:editor'],
+    artccs: ['ZID'],
     password: PASSWORD,
   },
   {
@@ -896,9 +904,11 @@ async function seedRoutes(
   { airports, classes, criteria }: RouteParts,
 ): Promise<MadeIn> {
   const into: MadeIn = {}
+  const route = (key: string, data: Record<string, unknown>) =>
+    make(payload, into, 'adars', key, { artcc: 'ZID', ...data })
   const departures = [airports.KXAA.id]
   const arrivals = [airports.XB1.id]
-  await make(payload, into, 'adars', 'permanent', {
+  await route('permanent', {
     routeString: '..AAAAA..BBBBB.CCCC1.',
     departures,
     arrivals,
@@ -907,7 +917,7 @@ async function seedRoutes(
     order: 10,
     adminComment: 'Made-up route for checking the form.',
   })
-  await make(payload, into, 'adars', 'event', {
+  await route('event', {
     routeString: '..DDDDD..EEEEE.',
     departures: arrivals,
     arrivals: departures,
@@ -917,7 +927,7 @@ async function seedRoutes(
       end: '2027-06-05T21:00:00.000Z',
     },
   })
-  await make(payload, into, 'adars', 'adar', {
+  await route('adar', {
     source: 'adar',
     adarId: 'EXAMPLE-0001',
     routeString: '..FFFFF.GGGG2.',
@@ -929,7 +939,7 @@ async function seedRoutes(
     autoRouteLimit: 3,
     faaComment: 'Made-up FAA comment for checking the form.',
   })
-  await make(payload, into, 'adars', 'excludes', {
+  await route('excludes', {
     routeString: '..OOOOO..PPPPP.',
     departures,
     arrivals,
@@ -938,7 +948,7 @@ async function seedRoutes(
     navRequirements: [{ criteria: criteria.otherCenter.id, priority: 1 }],
     order: 30,
   })
-  await make(payload, into, 'adars', 'undefined', {
+  await route('undefined', {
     source: 'adar',
     adarId: 'EXAMPLE-0002',
     routeString: '..QQQQQ..RRRRR.',
@@ -948,7 +958,7 @@ async function seedRoutes(
     navRequirements: [{ criteria: criteria.undefined.id, priority: 1 }],
     order: 40,
   })
-  await make(payload, into, 'adars', 'silent', {
+  await route('silent', {
     source: 'adar',
     adarId: 'EXAMPLE-0003',
     silentRouteString: '..SSSSS..TTTTT.',
@@ -982,7 +992,9 @@ async function seedAdrs(
   { airports, classes, criteria }: RouteParts,
 ): Promise<MadeIn> {
   const into: MadeIn = {}
-  await make(payload, into, 'adrs', 'full', {
+  const adr = (key: string, data: Record<string, unknown>) =>
+    make(payload, into, 'adrs', key, { artcc: 'ZID', ...data })
+  await adr('full', {
     adrId: 'EXAMPLE-ADR-1',
     airports: [airports.KXAA.id, airports.XB1.id],
     lowerAltitude: 0,
@@ -1042,7 +1054,7 @@ async function seedAdrs(
       },
     ],
   })
-  await make(payload, into, 'adrs', 'plain', {
+  await adr('plain', {
     adrId: 'EXAMPLE-ADR-2',
     airports: [airports.KXAA.id],
     lowerAltitude: 0,
@@ -1051,7 +1063,7 @@ async function seedAdrs(
     routeString: '..LLLLL..',
     transitionFixes: [{ fix: 'LLLLL', region: 'X1', kind: 'explicit', index: 2 }],
   })
-  await make(payload, into, 'adrs', 'silent', {
+  await adr('silent', {
     adrId: 'EXAMPLE-ADR-3',
     airports: [airports.XB1.id],
     lowerAltitude: 0,
@@ -1060,7 +1072,7 @@ async function seedAdrs(
     silentRouteString: '..MMMMM010020..NNNNN..',
     transitionFixes: [{ fix: 'NNNNN', region: 'X1', kind: 'explicit', index: 4 }],
   })
-  await make(payload, into, 'adrs', 'excludes', {
+  await adr('excludes', {
     adrId: 'EXAMPLE-ADR-4',
     airports: [airports.KXAA.id],
     lowerAltitude: 0,

@@ -5,8 +5,8 @@ import { resetDatabase, testPayload } from '../courseware/helpers'
 import { invalid } from '../partners/helpers'
 
 /**
- * Adapted departure routes: routing editors read them, and nobody writes them through the CMS's
- * API. The records here are made up.
+ * Adapted departure routes: a center's routing editors read its own, and nobody writes them through
+ * the CMS's API. The records here are made up, and ZYY is a made-up center.
  */
 
 let payload: Payload
@@ -21,10 +21,14 @@ beforeAll(async () => {
   payload = await testPayload()
 })
 
-async function account(email: string, roles: User['roles'] = []): Promise<User> {
+async function account(
+  email: string,
+  roles: User['roles'] = [],
+  artccs: string[] = [],
+): Promise<User> {
   return payload.create({
     collection: 'users',
-    data: { email, password: 'example-password', roles },
+    data: { email, password: 'example-password', roles, artccs },
   })
 }
 
@@ -54,6 +58,7 @@ const line = {
 }
 
 const record = {
+  artcc: 'ZID',
   adrId: 'TST-ADR-1',
   lowerAltitude: 0,
   upperAltitude: 99900,
@@ -75,7 +80,7 @@ const record = {
 
 beforeEach(async () => {
   await resetDatabase(payload)
-  editor = await account('editor@example.com', ['routing:editor'])
+  editor = await account('editor@example.com', ['routing:editor'], ['ZID'])
   admin = await account('admin@example.com', ['cms:admin'])
   noRole = await account('nobody@example.com')
   const airport = await payload.create({ collection: 'airports', data: { icao: 'KCMH' } })
@@ -138,10 +143,36 @@ describe('adapted departure routes', () => {
     expect(docs.map((doc) => [doc.adrId, doc.order])).toEqual([['TST-ADR-1', 10]])
   })
 
-  it('never share an ADR id', async () => {
+  it('never share an ADR id within a center, and may across two', async () => {
     const airports = (made.airports as { id: string }[]).map(({ id }) => id)
     expect(
       await invalid(payload.create({ collection: 'adrs', data: { ...record, airports } })),
     ).toEqual(['Value must be unique'])
+    const other = await payload.create({
+      collection: 'adrs',
+      data: { ...record, artcc: 'ZYY', airports },
+    })
+    expect(other.adrId).toBe(made.adrId)
+  })
+
+  it("are listed, counted and read for a center's own editors alone", async () => {
+    const airports = (made.airports as { id: string }[]).map(({ id }) => id)
+    const other = await payload.create({
+      collection: 'adrs',
+      data: { ...record, artcc: 'ZYY', order: 1, airports },
+    })
+    const as = { collection: 'adrs' as const, user: editor, overrideAccess: false }
+
+    const listed = await payload.find({ ...as, sort: 'order' })
+    expect(listed.docs.map(({ id }) => id)).toEqual([made.id])
+    expect(listed.totalDocs).toBe(1)
+    expect(await payload.count({ ...as, where: { artcc: { equals: 'ZYY' } } })).toEqual({
+      totalDocs: 0,
+    })
+    await expect(payload.findByID({ ...as, id: other.id })).rejects.toThrow('Not Found')
+    expect((await payload.find({ ...as, user: admin })).totalDocs).toBe(2)
+
+    const none = await account('none@example.com', ['routing:editor'])
+    await expect(payload.find({ ...as, user: none })).rejects.toThrow(NOT_ALLOWED)
   })
 })
