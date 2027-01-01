@@ -8,7 +8,7 @@ Each ADAR and ADR file's header names ZID as its site, which makes its records Z
 - `accriteria-second.xml`: release `t102a102` of 2027-02-12. NATJ's types changed, NATK's the same, NATP left out.
 - `accriteria-carriers.xml`: release `t103a103` of 2027-03-12. NATJ, and four classes of another facility: XXLINES (carriers QQA and QQB, QQA twice), XXPROPS (types), XXMIXED (types and carriers) and XXENGINE (an engine filter only). The carrier codes are invented.
 - `adar-carriers.xml`: release `t304a304` of 2027-03-12. One route, TSTE, for NATJ and XXLINES.
-- `ierrcriteria.xml`: release `t401a401` of 2027-01-15. Three ZID criteria (TST-DEPART with two qualifications joined by `AND`, TST-ARRIVE with one by `OR` and a group owned by ZXX, TST-PLAIN with none), one of another facility, and four groups, one of them sharing its id with a ZID group.
+- `ierrcriteria.xml`: release `t401a401` of 2027-01-15. Three ZID criteria (TST-DEPART with two qualifications joined by `AND` and two advanced navigation capabilities, TST-ARRIVE with one by `OR` and a group owned by ZXX, TST-PLAIN with none), one of another facility, and four groups, one of them sharing its id with a ZID group.
 - `accriteria-no-release.xml`: one class (NATL) and no header, so its release is unknown.
 - `not-accriteria.xml`: an airports file, refused as an ACCriteria file.
 - `airport-first.xml`: release `t201a201` of 2027-01-15. Three ZID airports (KCMH and KIND with ICAO identifiers, I69 with an FAA one), and three of other centers (KORD, KDAY, S12, the last in the southern and eastern hemispheres).

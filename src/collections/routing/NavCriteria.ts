@@ -62,6 +62,12 @@ export const NavCriteria: CollectionConfig = {
       admin: { readOnly: true },
     },
     {
+      name: 'groupFacility',
+      label: 'Equipment group’s facility',
+      type: 'text',
+      admin: { readOnly: true, description: 'The center that owns the group.' },
+    },
+    {
       name: 'equipmentAnyOf',
       label: 'Equipment, any one of',
       type: 'text',
@@ -81,6 +87,12 @@ export const NavCriteria: CollectionConfig = {
       type: 'text',
       hasMany: true,
       admin: { readOnly: true, description: 'Item 10b codes, as the file writes them.' },
+    },
+    {
+      name: 'surveillanceList',
+      label: 'Surveillance, as written',
+      type: 'text',
+      admin: { readOnly: true, description: "The group's ICAOSurvList, as the file writes it." },
     },
     {
       name: 'qualificationJoin',
@@ -103,6 +115,13 @@ export const NavCriteria: CollectionConfig = {
         { name: 'level', type: 'number' },
         { name: 'method', type: 'text' },
       ],
+    },
+    {
+      name: 'advancedNavCapabilityList',
+      label: 'Advanced navigation capabilities',
+      type: 'text',
+      hasMany: true,
+      admin: { readOnly: true, description: 'The codes a flight plan files in NAV/.' },
     },
   ],
 }

@@ -6,12 +6,21 @@ import * as adrRecords from '@/migrations/20270101_084159_adr_named_records'
 import * as adarFields from '@/migrations/20270101_091913_adar_other_fields'
 import * as routeCenters from '@/migrations/20270101_120520_route_centers'
 import * as centerReleases from '@/migrations/20270101_143237_center_releases'
+import * as criteriaFields from '@/migrations/20270101_175831_nav_criteria_other_fields'
 
 /**
  * The migrations that store ERAM's records as the files have them, and each and its release for its
  * center, in the order they run.
  */
-const MIGRATIONS = [facilities, adarRecords, adrRecords, adarFields, routeCenters, centerReleases]
+const MIGRATIONS = [
+  facilities,
+  adarRecords,
+  adrRecords,
+  adarFields,
+  routeCenters,
+  centerReleases,
+  criteriaFields,
+]
 
 const args = (payload: Payload) => ({
   db: (payload.db as unknown as PostgresAdapter).drizzle,

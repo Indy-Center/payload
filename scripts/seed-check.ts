@@ -888,9 +888,12 @@ async function seedNavCriteria(payload: Payload): Promise<MadeIn> {
     facility: 'ZID',
     eramId: 'TST-DEPART',
     group: 'Q9',
+    groupFacility: 'ZYY',
     equipmentAnyOf: ['G', 'I'],
     equipmentAllOf: ['D', 'F'],
     surveillanceAnyOf: ['SBL'],
+    surveillanceList: 'SBL',
+    advancedNavCapabilityList: ['Q7'],
     qualificationJoin: 'any',
     qualifications: [
       { navClass: 'RNV', phase: 'D', level: 1, method: 'GNSS' },

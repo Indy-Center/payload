@@ -1332,7 +1332,7 @@ export interface Adar {
    */
   order?: number | null;
   /**
-   * ADAR's AutoRouteLimit. Not published.
+   * ADAR's AutoRouteLimit.
    */
   autoRouteLimit?: number | null;
   departureContentCriteria?: string[] | null;
@@ -1381,6 +1381,10 @@ export interface NavCriterion {
   defined?: boolean | null;
   group?: string | null;
   /**
+   * The center that owns the group.
+   */
+  groupFacility?: string | null;
+  /**
    * Item 10a letters.
    */
   equipmentAnyOf?: string[] | null;
@@ -1392,6 +1396,10 @@ export interface NavCriterion {
    * Item 10b codes, as the file writes them.
    */
   surveillanceAnyOf?: string[] | null;
+  /**
+   * The group's ICAOSurvList, as the file writes it.
+   */
+  surveillanceList?: string | null;
   qualificationJoin?: ('all' | 'any') | null;
   qualifications?:
     | {
@@ -1402,6 +1410,10 @@ export interface NavCriterion {
         id?: string | null;
       }[]
     | null;
+  /**
+   * The codes a flight plan files in NAV/.
+   */
+  advancedNavCapabilityList?: string[] | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2802,9 +2814,11 @@ export interface NavCriteriaSelect<T extends boolean = true> {
   eramId?: T;
   defined?: T;
   group?: T;
+  groupFacility?: T;
   equipmentAnyOf?: T;
   equipmentAllOf?: T;
   surveillanceAnyOf?: T;
+  surveillanceList?: T;
   qualificationJoin?: T;
   qualifications?:
     | T
@@ -2815,6 +2829,7 @@ export interface NavCriteriaSelect<T extends boolean = true> {
         method?: T;
         id?: T;
       };
+  advancedNavCapabilityList?: T;
   updatedAt?: T;
   createdAt?: T;
 }

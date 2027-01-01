@@ -32,9 +32,12 @@ const criteria = {
   facility: 'ZID',
   eramId: 'XX-DEPARTURE',
   group: 'Q1',
+  groupFacility: 'ZYY',
   equipmentAnyOf: ['G', 'I'],
   equipmentAllOf: ['R', 'D'],
   surveillanceAnyOf: ['CEH'],
+  surveillanceList: 'CEH',
+  advancedNavCapabilityList: ['Q7'],
   qualificationJoin: 'any' as const,
   qualifications: [{ navClass: 'RNV', phase: 'D', level: 1, method: 'Unspecified' }],
 }

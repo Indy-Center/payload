@@ -1,7 +1,7 @@
 import type { Release } from './form'
 import { owned } from './named-records'
 import { NotThatFile, noRecordsMessage } from './not-that-file'
-import { childOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
+import { childOf, childrenOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
 
 /**
  * `IERRCriteria.xml`, read for navigation criteria (ict 0017): every `IERRCriteriaRec`, whatever
@@ -15,11 +15,17 @@ export type NavCriteriaRecord = {
   /** As the file writes it. */
   eramId: string
   group: string
+  /** The center that owns the group, which may not be the criteria's. */
+  groupFacility: string
   equipmentAnyOf: string[]
   equipmentAllOf: string[]
   surveillanceAnyOf: string[]
+  /** The group's `ICAOSurvList`, as the file writes it. */
+  surveillanceList: string | null
   qualificationJoin: 'all' | 'any'
   qualifications: { navClass: string; phase: string; level: number; method: string }[]
+  /** Each `AdvancedNavCapabilityEntry`, a code a flight plan files in `NAV/`, in file order. */
+  advancedNavCapabilityList: string[]
 }
 
 export type IerrCriteriaFile = {
@@ -96,17 +102,25 @@ export async function readIerrCriteria(source: XmlSource): Promise<IerrCriteriaF
 
     if (!group || !join) continue
     const surveillance = textOf(group, 'ICAOSurvList')
+    const capabilities = childOf(element, 'AdvancedNavCapabilityList')
     if (criteria.has(name)) skipped += 1
     criteria.set(name, {
       facility,
       eramId,
       group: groupId,
+      groupFacility,
       equipmentAnyOf: letters(group, 'ICAOCommNavList'),
       equipmentAllOf: letters(group, 'CorequisiteICAOCommNavList'),
       // The file separates nothing in this list, so it is one entry.
       surveillanceAnyOf: surveillance ? [surveillance] : [],
+      surveillanceList: surveillance,
       qualificationJoin: join,
       qualifications,
+      advancedNavCapabilityList: capabilities
+        ? childrenOf(capabilities, 'AdvancedNavCapabilityEntry')
+            .map(({ text }) => text.trim())
+            .filter(Boolean)
+        : [],
     })
   }
 

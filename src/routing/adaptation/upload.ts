@@ -448,9 +448,12 @@ async function writeNavCriteria(
     const same =
       existing.defined === true &&
       existing.group === record.group &&
+      existing.groupFacility === record.groupFacility &&
       sameList(existing.equipmentAnyOf, record.equipmentAnyOf) &&
       sameList(existing.equipmentAllOf, record.equipmentAllOf) &&
       sameList(existing.surveillanceAnyOf, record.surveillanceAnyOf) &&
+      (existing.surveillanceList ?? null) === record.surveillanceList &&
+      sameList(existing.advancedNavCapabilityList, record.advancedNavCapabilityList) &&
       existing.qualificationJoin === record.qualificationJoin &&
       sameQualifications(existing.qualifications, record.qualifications)
     if (same) {

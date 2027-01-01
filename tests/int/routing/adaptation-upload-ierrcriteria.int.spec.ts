@@ -69,9 +69,12 @@ async function stored() {
     eramId: doc.eramId,
     defined: doc.defined,
     group: doc.group,
+    groupFacility: doc.groupFacility,
     equipmentAnyOf: doc.equipmentAnyOf ?? [],
     equipmentAllOf: doc.equipmentAllOf ?? [],
     surveillanceAnyOf: doc.surveillanceAnyOf ?? [],
+    surveillanceList: doc.surveillanceList ?? null,
+    advancedNavCapabilityList: doc.advancedNavCapabilityList ?? [],
     qualificationJoin: doc.qualificationJoin,
     qualifications: (doc.qualifications ?? []).map(({ navClass, phase, level, method }) => ({
       navClass,
@@ -130,9 +133,12 @@ describe('checking and uploading IERRCriteria.xml', () => {
         eramId: 'TST-ARRIVE',
         defined: true,
         group: 'Q2',
+        groupFacility: 'ZXX',
         equipmentAnyOf: ['W'],
         equipmentAllOf: [],
         surveillanceAnyOf: [],
+        surveillanceList: null,
+        advancedNavCapabilityList: [],
         qualificationJoin: 'any',
         qualifications: [{ navClass: 'RNV', phase: 'A', level: 1, method: 'Unspecified' }],
       },
@@ -141,9 +147,12 @@ describe('checking and uploading IERRCriteria.xml', () => {
         eramId: 'TST-DEPART',
         defined: true,
         group: 'Q1',
+        groupFacility: 'ZID',
         equipmentAnyOf: ['G', 'I', 'R'],
         equipmentAllOf: ['D', 'F'],
         surveillanceAnyOf: ['SBL'],
+        surveillanceList: 'SBL',
+        advancedNavCapabilityList: ['Q7', 'Q4'],
         qualificationJoin: 'all',
         qualifications: [
           { navClass: 'RNV', phase: 'D', level: 1, method: 'GNSS' },
@@ -156,9 +165,12 @@ describe('checking and uploading IERRCriteria.xml', () => {
         defined: true,
         // The group of that id its own facility has, not ZID's.
         group: 'Q1',
+        groupFacility: 'ZXX',
         equipmentAnyOf: ['Y', 'Z'],
         equipmentAllOf: [],
         surveillanceAnyOf: [],
+        surveillanceList: null,
+        advancedNavCapabilityList: [],
         qualificationJoin: 'all',
         qualifications: [],
       },
@@ -167,9 +179,12 @@ describe('checking and uploading IERRCriteria.xml', () => {
         eramId: 'TST-PLAIN',
         defined: true,
         group: 'Q3',
+        groupFacility: 'ZID',
         equipmentAnyOf: [],
         equipmentAllOf: ['S', 'G'],
         surveillanceAnyOf: [],
+        surveillanceList: null,
+        advancedNavCapabilityList: [],
         qualificationJoin: 'all',
         qualifications: [],
       },
@@ -217,6 +232,28 @@ describe('checking and uploading IERRCriteria.xml', () => {
       'ZXX TST-PLAIN',
     ])
     expect(after[1].qualifications.map(({ level }) => level)).toEqual([1, 4])
+  })
+
+  it.each([
+    ['groupFacility', { groupFacility: null }],
+    ['surveillanceList', { surveillanceList: null }],
+    ['advancedNavCapabilityList', { advancedNavCapabilityList: [] }],
+  ])('fills in %s on one stored before the CMS kept it', async (_, lacking) => {
+    await upload(fixture)
+    const filled = await stored()
+    const [{ id }] = (
+      await payload.find({
+        collection: 'nav-criteria',
+        where: { eramId: { equals: 'TST-DEPART' } },
+      })
+    ).docs
+    await payload.update({ collection: 'nav-criteria', id, data: lacking })
+    expect(await stored()).not.toEqual(filled)
+
+    expect((await upload(fixture)).body.files.ierrcriteria.records.changed).toEqual([
+      'ZID TST-DEPART',
+    ])
+    expect(await stored()).toEqual(filled)
   })
 
   it('loads two facilities’ criteria of one id, each with its own contents', async () => {

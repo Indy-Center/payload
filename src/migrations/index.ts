@@ -70,6 +70,7 @@ import * as migration_20270101_091913_adar_other_fields from './20270101_091913_
 import * as migration_20270101_120121_user_centers from './20270101_120121_user_centers';
 import * as migration_20270101_120520_route_centers from './20270101_120520_route_centers';
 import * as migration_20270101_143237_center_releases from './20270101_143237_center_releases';
+import * as migration_20270101_175831_nav_criteria_other_fields from './20270101_175831_nav_criteria_other_fields';
 
 export const migrations = [
   {
@@ -430,6 +431,11 @@ export const migrations = [
   {
     up: migration_20270101_143237_center_releases.up,
     down: migration_20270101_143237_center_releases.down,
-    name: '20270101_143237_center_releases'
+    name: '20270101_143237_center_releases',
+  },
+  {
+    up: migration_20270101_175831_nav_criteria_other_fields.up,
+    down: migration_20270101_175831_nav_criteria_other_fields.down,
+    name: '20270101_175831_nav_criteria_other_fields'
   },
 ];

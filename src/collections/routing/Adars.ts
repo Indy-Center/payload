@@ -257,7 +257,7 @@ export const Adars: CollectionConfig = {
       type: 'number',
       validate: (value: number | null | undefined) =>
         value == null || isWhole(value) ? true : WHOLE_NUMBER_MESSAGE,
-      admin: { description: "ADAR's AutoRouteLimit. Not published." },
+      admin: { description: "ADAR's AutoRouteLimit." },
     },
     { name: 'departureContentCriteria', type: 'text', hasMany: true, admin: fromFileOnly },
     { name: 'destinationContentCriteria', type: 'text', hasMany: true, admin: fromFileOnly },
