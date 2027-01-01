@@ -27,13 +27,14 @@ import { SIMULATORS } from '../src/migrations/20261230_005838_simulators'
 import config from '../src/payload.config'
 import { storedFrom } from '../src/positions/sync'
 import { readPositions } from '../src/positions/vnas'
+import { recordProgress } from '../src/routing/adaptation/progress'
 import { ADAPTATION_UPLOAD } from '../src/routing/edited-since-upload'
 
 /** A record the seed made, and where the admin shows it. */
 export type Made = { id: string; url: string }
 /** The records of one collection, by the short name this file gives each. */
 type MadeIn = Record<string, Made>
-/** Everything the seed made, by collection slug. */
+/** Everything the seed made, by the slug of its collection or Global. */
 export type SeedMap = Record<string, MadeIn>
 
 export const PASSWORD = 'seed-check-password'
@@ -103,6 +104,27 @@ const ACCOUNTS: SeedAccount[] = [
     cid: '1000004',
     roles: ['routing:editor'],
     artccs: ['ZID'],
+    password: PASSWORD,
+  },
+  // Routing editors of ZYY, a made-up second center, of both, and of none.
+  {
+    email: 'routing-zyy@example.test',
+    cid: '1000010',
+    roles: ['routing:editor'],
+    artccs: ['ZYY'],
+    password: PASSWORD,
+  },
+  {
+    email: 'routing-both@example.test',
+    cid: '1000011',
+    roles: ['routing:editor'],
+    artccs: ['ZID', 'ZYY'],
+    password: PASSWORD,
+  },
+  {
+    email: 'routing-none@example.test',
+    cid: '1000012',
+    roles: ['routing:editor'],
     password: PASSWORD,
   },
   {
@@ -806,8 +828,8 @@ async function seedAirports(payload: Payload): Promise<MadeIn> {
 }
 
 /**
- * Four made-up classes: a short one, one with a long list of types to fill the form, one with the
- * engine and performance filters, and one no file defines.
+ * Five made-up classes: a short one, one with a long list of types to fill the form, one with the
+ * engine and performance filters, one no file defines, and one that only ZYY's records name.
  */
 async function seedAircraftClasses(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
@@ -845,6 +867,12 @@ async function seedAircraftClasses(payload: Payload): Promise<MadeIn> {
     code: 'XNONE',
     label: '',
     defined: false,
+  })
+  await make(payload, into, 'aircraft-classes', 'XZYY', {
+    facility: 'ZYY',
+    code: 'XZYY',
+    label: 'Example class of ZYY’s',
+    types: ['E170'],
   })
   return into
 }
@@ -894,10 +922,11 @@ async function seedNavCriteria(payload: Payload): Promise<MadeIn> {
 type RouteParts = { airports: MadeIn; classes: MadeIn; criteria: MadeIn }
 
 /**
- * Six made-up routes between the seeded airports: a permanent manual one, one that excludes a class,
- * an event one, and three that read as if they came from the ADAR file: one to show its note, one
- * naming a class and a criteria no file defines, and a silent one with every field only the file
- * fills. All values are invented.
+ * Eight made-up routes between the seeded airports. Six are ZID's: a permanent manual one, one that
+ * excludes a class, an event one, and three that read as if they came from the ADAR file: one to
+ * show its note, one naming a class and a criteria no file defines, and a silent one with every
+ * field only the file fills. Two are ZYY's: a manual one, and one from its ADAR file with the id of
+ * one of ZID's. All values are invented.
  */
 async function seedRoutes(
   payload: Payload,
@@ -978,14 +1007,31 @@ async function seedRoutes(
       { lowerAltitude: 171, upperAltitude: 999, transmittedAltitude: 270 },
     ],
   })
+  await route('zyy', {
+    artcc: 'ZYY',
+    routeString: '..WWWWW..XXXXX.',
+    departures,
+    arrivals,
+    aircraftClasses: [classes.XZYY.id],
+    order: 10,
+  })
+  await route('zyyAdar', {
+    artcc: 'ZYY',
+    source: 'adar',
+    adarId: 'EXAMPLE-0001',
+    routeString: '..YYYYY..ZZZZZ.',
+    departures,
+    arrivals,
+    order: 20,
+  })
   return into
 }
 
 /**
- * Four made-up adapted departure routes from the seeded airports: one with every field filled but
- * the excluded classes (each kind of transition fix, a crossing line with a route list and one
- * without), one with only what a record must have, a silent one, and one that excludes a class, as
- * its crossing line does.
+ * Five made-up adapted departure routes from the seeded airports. Four are ZID's: one with every
+ * field filled but the excluded classes (each kind of transition fix, a crossing line with a route
+ * list and one without), one with only what a record must have, a silent one, and one that excludes
+ * a class, as its crossing line does. One is ZYY's, with the id of one of ZID's.
  */
 async function seedAdrs(
   payload: Payload,
@@ -1103,7 +1149,63 @@ async function seedAdrs(
       },
     ],
   })
+  await adr('zyy', {
+    artcc: 'ZYY',
+    adrId: 'EXAMPLE-ADR-2',
+    airports: [airports.KXAA.id],
+    lowerAltitude: 0,
+    upperAltitude: 23000,
+    order: 20,
+    aircraftClasses: [classes.XZYY.id],
+    routeString: '..WWWWW..',
+    transitionFixes: [{ fix: 'WWWWW', region: 'X1', kind: 'explicit', index: 2 }],
+  })
   return into
+}
+
+/**
+ * What the adaptation upload screen shows of past uploads: a made-up release of one file every
+ * center shares and of each center's ADAR.xml and ADR.xml, and an upload of ZYY's that failed, which
+ * an upload can't be made to do by hand.
+ */
+async function seedAdaptationData(payload: Payload, users: MadeIn): Promise<MadeIn> {
+  const release = (version: string, uploader: Made) => ({
+    releaseVersion: version,
+    releaseDate: '2027-01-15',
+    uploadedAt: '2027-01-16T14:05:00.000Z',
+    uploadedBy: uploader.id,
+  })
+  const zid = users.routing
+  const zyy = users['routing-zyy']
+  const { id } = await payload.updateGlobal({
+    slug: 'adaptation-data',
+    data: {
+      accriteria: release('x100x100', zid),
+      centerReleases: [
+        { artcc: 'ZID', file: 'adar', ...release('x101x101', zid) },
+        { artcc: 'ZID', file: 'adr', ...release('x102x102', zid) },
+        { artcc: 'ZYY', file: 'adar', ...release('x201x201', zyy) },
+        { artcc: 'ZYY', file: 'adr', ...release('x202x202', zyy) },
+      ],
+    },
+    depth: 0,
+    overrideAccess: true,
+  })
+
+  const sender = await payload.findByID({
+    collection: 'users',
+    id: zyy.id,
+    depth: 0,
+    overrideAccess: true,
+  })
+  const attempt = recordProgress(payload, sender, 'upload')
+  await attempt.step('receiving the files')
+  await attempt.step('reading ADAR.xml (2048 bytes)')
+  await attempt.belongsTo({ kind: 'center', artcc: 'ZYY' })
+  await attempt.step('comparing with what is stored')
+  await attempt.end('failed', 'Error: a made-up failure\n    at example (example.ts:1:1)')
+  // The Global's page leads to the upload screen.
+  return { releases: { id: String(id), url: '/admin/globals/adaptation-data' } }
 }
 
 /**
@@ -1923,6 +2025,7 @@ export async function seedCheck(
   }
   records.adars = await seedRoutes(payload, routeParts)
   records.adrs = await seedAdrs(payload, routeParts)
+  records['adaptation-data'] = await seedAdaptationData(payload, records.users)
   records.cdrs = await seedCdrs(payload)
   records.fixes = await seedFixes(payload)
   records.airways = await seedAirways(payload)
@@ -1953,10 +2056,12 @@ async function main() {
     const { records, accounts } = await seedCheck(payload, { reset: args.includes('--reset') })
     console.log(JSON.stringify(records, null, 2))
     console.log('\nAccounts (all with the same password):')
-    for (const account of accounts)
-      console.log(
-        `  ${account.email}  CID ${account.cid}  ${account.roles.join(', ') || 'no role'}  ${account.password}`,
-      )
+    for (const { email, cid, roles, artccs, password } of accounts) {
+      const centers = roles.includes('routing:editor')
+        ? ` for ${artccs?.join(' and ') ?? 'no center'}`
+        : ''
+      console.log(`  ${email}  CID ${cid}  ${roles.join(', ') || 'no role'}${centers}  ${password}`)
+    }
   } catch (error) {
     console.error((error as Error).message)
     process.exitCode = 1
