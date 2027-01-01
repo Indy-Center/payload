@@ -26,10 +26,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function account(email: string, roles: User['roles'] = []): Promise<User> {
+async function account(
+  email: string,
+  roles: User['roles'] = [],
+  artccs: string[] = [],
+): Promise<User> {
   return payload.create({
     collection: 'users',
-    data: { email, password: 'example-password', roles },
+    data: { email, password: 'example-password', roles, artccs },
   })
 }
 
@@ -38,16 +42,17 @@ beforeEach(async () => {
   stubList(listOf([]))
   await removeUploads(payload)
   await resetDatabase(payload)
-  editor = await account('editor@example.com', ['routing:editor'])
+  editor = await account('editor@example.com', ['routing:editor'], ['ZID'])
   noRole = await account('nobody@example.com')
 })
 
 /** What is sent: a fixture's file name, or the text of a file made on the spot. */
-type Sent = { airport?: string; accriteria?: string; adar?: string | { text: string } }
+type What = string | { text: string }
+type Sent = { airport?: What; accriteria?: What; ierrcriteria?: What; adar?: What }
 
-async function form({ airport, accriteria, adar }: Sent): Promise<FormData> {
+async function form({ airport, accriteria, ierrcriteria, adar }: Sent): Promise<FormData> {
   const data = new FormData()
-  const add = async (name: string, what: string | { text: string } | undefined) => {
+  const add = async (name: string, what: What | undefined) => {
     if (what === undefined) return
     const text =
       typeof what === 'string' ? await readFile(path.join(fixtures, what), 'utf8') : what.text
@@ -55,6 +60,7 @@ async function form({ airport, accriteria, adar }: Sent): Promise<FormData> {
   }
   await add('Airport.xml', airport)
   await add('ACCriteria.xml', accriteria)
+  await add('IERRCriteria.xml', ierrcriteria)
   await add('ADAR.xml', adar)
   return data
 }
@@ -97,9 +103,11 @@ async function airportCodes() {
 const codesOf = (list: unknown) =>
   ((list ?? []) as { code?: string }[]).map((each) => each.code).sort()
 
+const SITE = '<!-- Local SITE ID : ZID -->'
+
 /** An ADAR file of one record sent to every class, such as an upload with no classes needs. */
 const anyAircraft = {
-  text: `<ADAR_Records>
+  text: `<ADAR_Records>${SITE}
     <ADARRecord>
       <ADAR_ID>TSTX</ADAR_ID>
       <UpperAltitude>99900</UpperAltitude>
@@ -132,6 +140,11 @@ describe('uploading ADAR.xml', () => {
         skipped: 0,
       },
       airportsCreated: [],
+      notes: [
+        'Record TSTA names criteria ZXX RNAV-DEPARTURE, which no uploaded IERRCriteria.xml defines.',
+        'Record TSTB names criteria ZXX POINT-TO-POINT, which no uploaded IERRCriteria.xml defines.',
+      ],
+      leftOut: [{ reason: 'A navigation criteria no uploaded file defines', count: 2 }],
     })
     expect(await routes()).toEqual([])
     expect(await airportCodes()).toEqual([])
@@ -161,21 +174,29 @@ describe('uploading ADAR.xml', () => {
     expect(codesOf(first.departures)).toEqual(['KCMH', 'KIND'])
     expect(codesOf(first.arrivals)).toEqual(['KORD'])
     expect(codesOf(first.aircraftClasses)).toEqual(['NATJ'])
-    expect(first.navRequirements).toMatchObject([{ criteria: 'rnav-departure', priority: 1 }])
+    expect(first.navRequirements).toMatchObject([
+      { criteria: { title: 'ZXX RNAV-DEPARTURE' }, priority: 1 },
+    ])
 
     const second = await routeNamed('TSTB')
     // NATALL names no class.
     expect(second.aircraftClasses).toEqual([])
     expect(second).toMatchObject({ faaComment: '', autoRouteLimit: null, order: 6 })
-    expect(second.navRequirements).toMatchObject([{ criteria: 'point-to-point', priority: 2 }])
+    expect(second.navRequirements).toMatchObject([
+      { criteria: { title: 'ZXX POINT-TO-POINT' }, priority: 2 },
+    ])
     expect(codesOf((await routeNamed('TSTC')).aircraftClasses)).toEqual(['NATJ', 'NATK'])
 
     const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
-    expect(global.adar).toMatchObject({
-      releaseVersion: 't301a301',
-      releaseDate: '2027-01-15',
-      uploadedBy: editor.id,
-    })
+    expect(global.centerReleases).toMatchObject([
+      {
+        artcc: 'ZID',
+        file: 'adar',
+        releaseVersion: 't301a301',
+        releaseDate: '2027-01-15',
+        uploadedBy: editor.id,
+      },
+    ])
   })
 
   it('creates an airport it does not have with one identifier, and reports it', async () => {
@@ -212,6 +233,7 @@ describe('uploading ADAR.xml', () => {
       collection: 'adars',
       data: {
         source: 'manual',
+        artcc: 'ZID',
         routeString: '..MANUAL.',
         lowerAltitude: 0,
         upperAltitude: 99900,
@@ -234,6 +256,10 @@ describe('uploading ADAR.xml', () => {
         skipped: 0,
       },
       airportsCreated: ['XYZ'],
+      notes: [
+        'Record TSTA names criteria ZXX RNAV-ARRIVAL, which no uploaded IERRCriteria.xml defines.',
+      ],
+      leftOut: [{ reason: 'A navigation criteria no uploaded file defines', count: 1 }],
     })
     expect(await routes()).toHaveLength(4)
 
@@ -254,7 +280,9 @@ describe('uploading ADAR.xml', () => {
       adminComment: 'Keep this note.',
       editedSinceUpload: false,
     })
-    expect(changed.navRequirements).toMatchObject([{ criteria: 'rnav-arrival', priority: 3 }])
+    expect(changed.navRequirements).toMatchObject([
+      { criteria: { title: 'ZXX RNAV-ARRIVAL' }, priority: 3 },
+    ])
     expect((await routeNamed('TSTD')).editedSinceUpload).toBe(false)
     // The manual route, and every airport and class, are left.
     expect(await payload.findByID({ collection: 'adars', id: manual.id })).toMatchObject({
@@ -262,9 +290,40 @@ describe('uploading ADAR.xml', () => {
       source: 'manual',
     })
     expect(await airportCodes()).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD', 'S12', 'XYZ'])
-    expect((await payload.find({ collection: 'aircraft-classes', depth: 0 })).docs).toHaveLength(3)
+    expect((await payload.find({ collection: 'aircraft-classes', depth: 0 })).docs).toHaveLength(5)
     const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
-    expect(global.adar).toMatchObject({ releaseVersion: 't302a302' })
+    expect(global.centerReleases).toMatchObject([{ releaseVersion: 't302a302' }])
+  })
+
+  it("makes ZID's routes, and leaves another center's of the same id", async () => {
+    const airport = await payload.create({ collection: 'airports', data: { icao: 'KCMH' } })
+    const other = (adarId: string) =>
+      payload.create({
+        collection: 'adars',
+        data: {
+          source: 'adar',
+          artcc: 'ZYY',
+          adarId,
+          routeString: '..ZZYYY.',
+          departures: [airport.id],
+          arrivals: [airport.id],
+          order: 1,
+        } as never,
+      })
+    // One of an id the file has too, and one it lacks.
+    const theirs = [await other('TSTA'), await other('TSTZ')]
+
+    const uploaded = await upload(everything)
+
+    expect(adarOf(uploaded).records).toMatchObject({ added: ['TSTA', 'TSTB', 'TSTC'], removed: [] })
+    const after = await routes()
+    expect(after.filter(({ artcc }) => artcc === 'ZID').map(({ adarId }) => adarId)).toEqual([
+      'TSTA',
+      'TSTB',
+      'TSTC',
+    ])
+    for (const { id, updatedAt } of theirs)
+      expect(after.find((each) => each.id === id)).toMatchObject({ artcc: 'ZYY', updatedAt })
   })
 
   it('writes a route the file leaves as it is only to clear its mark', async () => {
@@ -294,9 +353,9 @@ describe('uploading ADAR.xml', () => {
 
   describe('refusing the whole file', () => {
     const faults = [
-      "Record BADCLASS names aircraft class NATZ, which the CMS doesn't have and that ACCriteria.xml doesn't define.",
-      "Record EXCLUDED excludes aircraft class NATJ. Excluded classes aren't supported yet.",
-      "Record BADIERR has IERR criteria SOMETHING-ELSE, which isn't one of RNAV-DEPARTURE, RNAV-ARRIVAL or POINT-TO-POINT.",
+      'Record BADCLASS names class NATZ without its facility.',
+      "Record EXCLUDED excludes NATALL, which the CMS can't store as a class.",
+      'Record BADIERR names criteria SOMETHING-ELSE without its facility.',
       'ADAR_ID TWICE appears twice.',
       `Record BADRULES: ${ROUTE_STRING_MESSAGE}`,
       `Record BADRULES: ${ALTITUDE_ORDER_MESSAGE}`,
@@ -318,9 +377,10 @@ describe('uploading ADAR.xml', () => {
       expect(await airportCodes()).toEqual([])
       expect((await payload.find({ collection: 'aircraft-classes' })).docs).toEqual([])
       const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
-      for (const release of [global.airport, global.accriteria, global.adar]) {
+      for (const release of [global.airport, global.accriteria]) {
         expect(release?.uploadedAt ?? null).toBeNull()
       }
+      expect(global.centerReleases ?? []).toEqual([])
     })
   })
 
@@ -336,7 +396,7 @@ describe('uploading ADAR.xml', () => {
       expect(before).toHaveLength(3)
       const releases = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
 
-      for (const empty of ['<ADAR_Records></ADAR_Records>', '<ADAR_Records/>']) {
+      for (const empty of [`<ADAR_Records>${SITE}</ADAR_Records>`, `${SITE}<ADAR_Records/>`]) {
         const answer = await act({ airport: 'airport-second.xml', adar: { text: empty } })
 
         expect(answer.status).toBe(400)
@@ -354,21 +414,381 @@ describe('uploading ADAR.xml', () => {
     })
   })
 
-  it('is refused alone for classes the CMS does not have, unless every record is NATALL', async () => {
-    const refused = await upload({ adar: 'adar-first.xml' })
+  it('refuses a record that names NATNONE', async () => {
+    const answer = await upload({
+      adar: { text: anyAircraft.text.replace('NATALL', 'NATNONE') },
+    })
 
-    expect(refused.status).toBe(400)
-    const { errors } = refused.body as { errors: { message: string }[] }
-    expect(errors.map((each) => each.message)).toEqual([
-      "Record TSTA names aircraft class NATJ, which the CMS doesn't have. Upload ACCriteria.xml in the same upload as ADAR.xml.",
-      "Record TSTC names aircraft class NATJ, which the CMS doesn't have. Upload ACCriteria.xml in the same upload as ADAR.xml.",
-      "Record TSTC names aircraft class NATK, which the CMS doesn't have. Upload ACCriteria.xml in the same upload as ADAR.xml.",
-    ])
-    expect(await routes()).toEqual([])
+    expect(answer.status).toBe(400)
+    expect(answer.body).toEqual({
+      errors: [{ message: "Record TSTX names NATNONE, which the CMS can't store as a class." }],
+    })
+  })
 
-    const accepted = await upload({ adar: anyAircraft })
-    expect(accepted.status).toBe(200)
-    expect(await routes()).toHaveLength(1)
+  describe('a silent record and the rest of what a record holds', () => {
+    const shown = '<RouteString>..ZZXXX.</RouteString>'
+    const silent = `<ClearanceSupportAlphas>INVENTED TEXT</ClearanceSupportAlphas>
+      <SilentRouteString>..zzqqq..ZZRRR.</SilentRouteString>`
+    const band = (lower: string, upper: string, altitude: string, fix = '') =>
+      `<SubstituteCoordinationData>
+        <LowerAltitude>${lower}</LowerAltitude><UpperAltitude>${upper}</UpperAltitude>
+        <TransmittedAltitude>${altitude}</TransmittedAltitude>${fix}
+      </SubstituteCoordinationData>`
+    const content = `<DepartureContentCriteria>
+        <ContentCriteria>..zzsss..</ContentCriteria><ContentCriteria>..ZZTTT.ZZUU7..</ContentCriteria>
+      </DepartureContentCriteria>
+      <DestinationContentCriteria><ContentCriteria>..ZZVVV.</ContentCriteria></DestinationContentCriteria>`
+    const bands =
+      band('0', '175', '135', '<TransmittedAltitudeFix>ZZWWW</TransmittedAltitudeFix>') +
+      band('176', '999', '285')
+    /** An ADAR file of one record, TSTX, with these alphas and these elements at its end. */
+    const fileOf = (alphas: string, rest = '') => ({
+      text: anyAircraft.text
+        .replace(shown, alphas)
+        .replace('</ADARRecord>', `${rest}</ADARRecord>`),
+    })
+    const full = fileOf(silent, content + bands)
+
+    it('stores each, and says the route is unchanged when it comes again', async () => {
+      const answer = await upload({ adar: full })
+
+      expect(answer.status).toBe(200)
+      expect(adarOf(answer).notes).toBeUndefined()
+      const route = await routeNamed('TSTX')
+      expect(route).toMatchObject({
+        routeString: null,
+        silentRouteString: '..ZZQQQ..ZZRRR.',
+        clearanceText: 'INVENTED TEXT',
+        departureContentCriteria: ['..ZZSSS..', '..ZZTTT.ZZUU7..'],
+        destinationContentCriteria: ['..ZZVVV.'],
+        transmittedAltitudes: [
+          {
+            lowerAltitude: 0,
+            upperAltitude: 175,
+            transmittedAltitude: 135,
+            transmittedAltitudeFix: 'ZZWWW',
+          },
+          {
+            lowerAltitude: 176,
+            upperAltitude: 999,
+            transmittedAltitude: 285,
+            transmittedAltitudeFix: null,
+          },
+        ],
+      })
+      expect(adarOf(await upload({ adar: full })).records).toMatchObject({
+        changed: [],
+        unchanged: ['TSTX'],
+      })
+    })
+
+    it.each([
+      ['silent route string', 'ZZRRR', 'ZZRR2'],
+      ['clearance text', 'INVENTED TEXT', 'OTHER TEXT'],
+      ['departure content criteria', 'ZZTTT', 'ZZTT2'],
+      ['destination content criteria', 'ZZVVV', 'ZZVV2'],
+      ['transmitted altitude', '>285<', '>290<'],
+      ['transmitted altitude’s fix', 'ZZWWW', 'ZZWW2'],
+    ])('says a route changed when its %s does', async (_, from, to) => {
+      await upload({ adar: full })
+
+      const answer = await upload({ adar: { text: full.text.replace(from, to) } })
+
+      expect(adarOf(answer).records.changed).toEqual(['TSTX'])
+    })
+
+    it('takes a record from silent to not, and empties what it no longer has', async () => {
+      await upload({ adar: full })
+      const { id } = await routeNamed('TSTX')
+      await payload.update({ collection: 'adars', id, data: { order: 9 } })
+
+      const answer = await upload({ adar: anyAircraft })
+
+      // An edited silent route is named by its silent route string.
+      expect(adarOf(answer).records).toMatchObject({
+        changed: ['TSTX'],
+        editedByHand: ['TSTX: ..ZZQQQ..ZZRRR.'],
+      })
+      const route = await routeNamed('TSTX')
+      expect(route).toMatchObject({
+        routeString: '..ZZXXX.',
+        silentRouteString: null,
+        clearanceText: null,
+      })
+      expect(route.departureContentCriteria ?? []).toEqual([])
+      expect(route.destinationContentCriteria ?? []).toEqual([])
+      expect(route.transmittedAltitudes ?? []).toEqual([])
+    })
+
+    it.each([
+      [
+        'no route string of either kind',
+        fileOf(''),
+        'Record TSTX has neither a route string nor a silent route string.',
+      ],
+      [
+        'both route strings',
+        fileOf(shown + silent),
+        'Record TSTX has both a route string and a silent route string.',
+      ],
+      ...[
+        ['a transmitted altitude that is not a number', band('0', '999', 'high')],
+        ['a transmitted altitude out of range', band('0', '999', '1000')],
+        ['a transmitted altitude with no altitudes it applies at', band('', '', '285')],
+      ].map(([name, rest]): [string, { text: string }, string] => [
+        name!,
+        fileOf(shown, rest),
+        "Record TSTX has a transmitted altitude, or altitudes it applies at, that can't be read.",
+      ]),
+    ])('refuses %s', async (_, adar, message) => {
+      const answer = await upload({ adar })
+
+      expect(answer.status).toBe(400)
+      expect(answer.body).toEqual({ errors: [{ message }] })
+      expect(await routes()).toEqual([])
+    })
+  })
+
+  describe('what the records name', () => {
+    const classFile = (...classes: [facility: string, code: string][]) => ({
+      text: `<ACCriteria_Records>${classes
+        .map(
+          ([facility, code]) => `<AircraftClassCriteria>
+            <AircraftClassCriteriaID>${code}</AircraftClassCriteriaID>
+            <OwningFacility>${facility}</OwningFacility>
+            <ACCAircraftTypeFilter><AircraftType>B738</AircraftType></ACCAircraftTypeFilter>
+          </AircraftClassCriteria>`,
+        )
+        .join('')}</ACCriteria_Records>`,
+    })
+    const criteriaFile = (...criteria: [facility: string, id: string][]) => ({
+      text: `<IERRCriteria_Records>${criteria
+        .map(
+          ([facility, id]) => `<IERRCriteriaRec>
+            <IERRCriteriaID>${id}</IERRCriteriaID><OwningFacility>${facility}</OwningFacility>
+            <GroupID>Q1</GroupID><GroupFacility>ZID</GroupFacility>
+          </IERRCriteriaRec>`,
+        )
+        .join('')}
+        <IERRGroups><GroupID>Q1</GroupID><OwningFacility>ZID</OwningFacility></IERRGroups>
+      </IERRCriteria_Records>`,
+    })
+    /** An ADAR file of one record, TSTX, naming these. */
+    const routeFile = ({
+      classes = [],
+      criteria = [],
+    }: {
+      classes?: [facility: string, code: string, excluded?: boolean][]
+      criteria?: [facility: string, id: string][]
+    }) => ({
+      text: anyAircraft.text.replace(
+        '</ADARRecord>',
+        `${classes
+          .map(
+            ([facility, code, excluded = false]) => `<ADARACClassCriteriaList>
+              <AircraftClassCriteriaID>${code}</AircraftClassCriteriaID>
+              <AircraftClassCriteriaFac>${facility}</AircraftClassCriteriaFac>
+              <IsExcluded>${excluded}</IsExcluded>
+            </ADARACClassCriteriaList>`,
+          )
+          .join('')}${criteria
+          .map(
+            ([facility, id]) => `<ADARIERRCriteria>
+              <IERRCriteriaID>${id}</IERRCriteriaID><IERRFacility>${facility}</IERRFacility>
+              <RoutePriority>1</RoutePriority>
+            </ADARIERRCriteria>`,
+          )
+          .join('')}</ADARRecord>`,
+      ),
+    })
+
+    /** What the one route holds, each by its facility and id. */
+    async function named() {
+      const route = await routeNamed('TSTX')
+      const classNames = (list: unknown) =>
+        ((list ?? []) as { facility?: string | null; code: string }[]).map(
+          ({ facility, code }) => `${facility ?? '-'} ${code}`,
+        )
+      return {
+        classes: classNames(route.aircraftClasses),
+        excluded: classNames(route.excludedAircraftClasses),
+        criteria: (route.navRequirements ?? []).map(
+          ({ criteria }) => (criteria as { title: string }).title,
+        ),
+      }
+    }
+    async function rows() {
+      const as = { pagination: false, depth: 0 } as const
+      const classes = await payload.find({ collection: 'aircraft-classes', sort: 'code', ...as })
+      const criteria = await payload.find({ collection: 'nav-criteria', sort: 'title', ...as })
+      return {
+        classes: classes.docs.map(({ id, facility, code, types, defined }) => ({
+          id,
+          name: `${facility ?? '-'} ${code}`,
+          types: types ?? [],
+          defined,
+        })),
+        criteria: criteria.docs.map(({ id, title, group, defined }) => ({
+          id,
+          name: title,
+          group: group ?? null,
+          defined,
+        })),
+      }
+    }
+
+    it('stores each by facility and id, the excluded classes in a list of their own', async () => {
+      const answer = await upload({
+        // A code and an id three facilities share, the one named in the middle.
+        accriteria: classFile(
+          ['ZXX', 'QSHARED'],
+          ['ZYY', 'QSHARED'],
+          ['ZID', 'QOTHER'],
+          ['ZID', 'QSHARED'],
+        ),
+        ierrcriteria: criteriaFile(
+          ['ZXX', 'Q-ONE'],
+          ['ZYY', 'Q-ONE'],
+          ['ZYY', 'Q-TWO'],
+          ['ZYY', 'Q-THREE'],
+          ['ZID', 'Q-FOUR'],
+          ['ZID', 'Q-ONE'],
+        ),
+        adar: routeFile({
+          classes: [
+            ['ZYY', 'QSHARED'],
+            ['ZID', 'QOTHER', true],
+          ],
+          criteria: [
+            ['ZYY', 'Q-ONE'],
+            ['ZYY', 'Q-TWO'],
+            ['ZYY', 'Q-THREE'],
+            ['ZID', 'Q-FOUR'],
+          ],
+        }),
+      })
+
+      expect(answer.status).toBe(200)
+      expect(adarOf(answer).notes).toBeUndefined()
+      expect(await named()).toEqual({
+        classes: ['ZYY QSHARED'],
+        excluded: ['ZID QOTHER'],
+        criteria: ['ZYY Q-ONE', 'ZYY Q-TWO', 'ZYY Q-THREE', 'ZID Q-FOUR'],
+      })
+    })
+
+    it('says a route changed when the file excludes a class it didn’t', async () => {
+      const without = routeFile({})
+      const excluded = routeFile({ classes: [['ZID', 'QCLASS', true]] })
+      await upload({ accriteria: classFile(['ZID', 'QCLASS']), adar: without })
+
+      expect(adarOf(await upload({ adar: without })).records).toMatchObject({
+        changed: [],
+        unchanged: ['TSTX'],
+      })
+      expect(adarOf(await upload({ adar: excluded })).records.changed).toEqual(['TSTX'])
+      expect(adarOf(await upload({ adar: excluded })).records.unchanged).toEqual(['TSTX'])
+      expect(await named()).toMatchObject({ classes: [], excluded: ['ZID QCLASS'] })
+    })
+
+    it('makes one no file defines with its facility and id alone, and warns, until a file does', async () => {
+      const adar = routeFile({
+        classes: [
+          ['ZYY', 'QNOWHERE'],
+          ['ZID', 'QNEITHER', true],
+        ],
+        criteria: [['ZYY', 'Q-NOWHERE']],
+      })
+      const notes = [
+        'Record TSTX names class ZYY QNOWHERE, which no uploaded ACCriteria.xml defines.',
+        'Record TSTX names class ZID QNEITHER, which no uploaded ACCriteria.xml defines.',
+        'Record TSTX names criteria ZYY Q-NOWHERE, which no uploaded IERRCriteria.xml defines.',
+      ]
+
+      const checked = await check({ adar })
+      expect(checked.status).toBe(200)
+      expect(adarOf(checked).notes).toEqual(notes)
+      expect(await rows()).toEqual({ classes: [], criteria: [] })
+
+      const uploaded = await upload({ adar })
+      expect(uploaded.status).toBe(200)
+      expect(adarOf(uploaded).notes).toEqual(notes)
+      const made = await rows()
+      const id = expect.any(String)
+      expect(made).toEqual({
+        classes: [
+          { id, name: 'ZID QNEITHER', types: [], defined: false },
+          { id, name: 'ZYY QNOWHERE', types: [], defined: false },
+        ],
+        criteria: [{ id, name: 'ZYY Q-NOWHERE', group: null, defined: false }],
+      })
+      // Uploaded again it is the same route, and still warns.
+      const again = adarOf(await upload({ adar }))
+      expect(again.records.unchanged).toEqual(['TSTX'])
+      expect(again.notes).toEqual(notes)
+      expect(await rows()).toEqual(made)
+
+      // The national files fill the same rows, which the route still points at.
+      await upload({
+        accriteria: classFile(['ZYY', 'QNOWHERE'], ['ZID', 'QNEITHER']),
+        ierrcriteria: criteriaFile(['ZYY', 'Q-NOWHERE']),
+      })
+      expect(await rows()).toEqual({
+        classes: made.classes.map((each) => ({ ...each, types: ['B738'], defined: true })),
+        criteria: made.criteria.map((each) => ({ ...each, group: 'Q1', defined: true })),
+      })
+      expect(await named()).toEqual({
+        classes: ['ZYY QNOWHERE'],
+        excluded: ['ZID QNEITHER'],
+        criteria: ['ZYY Q-NOWHERE'],
+      })
+      expect(adarOf(await upload({ adar })).notes).toBeUndefined()
+    })
+
+    it('warns alike in a check and an upload for a criteria the IERRCriteria.xml sent with it drops', async () => {
+      const adar = routeFile({ criteria: [['ZID', 'Q-DROPPED']] })
+      await upload({ ierrcriteria: criteriaFile(['ZID', 'Q-DROPPED'], ['ZID', 'Q-KEPT']) })
+      const sent = { ierrcriteria: criteriaFile(['ZID', 'Q-KEPT']), adar }
+      const expected = {
+        ierrcriteria: { records: { changed: ['ZID Q-DROPPED'], removed: [] } },
+        adar: {
+          notes: [
+            'Record TSTX names criteria ZID Q-DROPPED, which no uploaded IERRCriteria.xml defines.',
+          ],
+        },
+      }
+
+      for (const act of [check, upload]) {
+        const { files } = (await act(sent)).body as AdaptationReport
+        expect(files).toMatchObject(expected)
+        // The route's own report says it, once.
+        expect(files.ierrcriteria!.notes).toBeUndefined()
+      }
+      expect((await rows()).criteria).toMatchObject([
+        { name: 'ZID Q-DROPPED', group: 'Q1', defined: false },
+        { name: 'ZID Q-KEPT', defined: true },
+      ])
+    })
+
+    it('points at a class stored before classes had a facility by its code', async () => {
+      const { id } = await payload.create({
+        collection: 'aircraft-classes',
+        data: { code: 'QOLD', types: ['B738'] },
+      })
+      // Below the collection's rules, which let no save clear it.
+      await payload.db.updateOne({
+        collection: 'aircraft-classes',
+        id,
+        data: { facility: null },
+        req: {},
+      })
+
+      const answer = await upload({ adar: routeFile({ classes: [['ZYY', 'QOLD']] }) })
+
+      expect(adarOf(answer).notes).toBeUndefined()
+      expect((await rows()).classes).toMatchObject([{ id, name: '- QOLD' }])
+      expect((await named()).classes).toEqual(['- QOLD'])
+    })
   })
 
   describe('a record naming another facility’s class', () => {
@@ -377,18 +797,23 @@ describe('uploading ADAR.xml', () => {
       (await payload.find({ collection: 'aircraft-classes', sort: 'code', depth: 0 })).docs.map(
         ({ code, types, carriers }) => ({ code, types: types ?? [], carriers: carriers ?? [] }),
       )
-    /** An ADAR file of one record, TSTF, for this class. */
+    /** An ADAR file of one record, TSTF, for this class of ZXX. */
     const naming = (code: string) => ({
-      text: anyAircraft.text.replace('TSTX', 'TSTF').replace('NATALL', code),
+      text: anyAircraft.text
+        .replace('TSTX', 'TSTF')
+        .replace(
+          'NATALL</AircraftClassCriteriaID>',
+          `${code}</AircraftClassCriteriaID><AircraftClassCriteriaFac>ZXX</AircraftClassCriteriaFac>`,
+        ),
     })
 
-    it('keeps a class that is a list of carriers when the two files come together', async () => {
+    it('points the route at a class that is a list of carriers when the two files come together', async () => {
       const checked = await check(carriers)
 
       expect(checked.status).toBe(200)
       expect((checked.body as AdaptationReport).files.accriteria!.records).toMatchObject({
-        added: ['NATJ', 'XXLINES'],
-        skipped: 3,
+        added: ['NAT NATJ', 'ZXX XXLINES', 'ZXX XXPROPS', 'ZXX XXMIXED', 'ZXX XXENGINE'],
+        skipped: 0,
       })
       expect(await classes()).toEqual([])
 
@@ -397,94 +822,59 @@ describe('uploading ADAR.xml', () => {
       expect(uploaded.status).toBe(200)
       expect(await classes()).toEqual([
         { code: 'NATJ', types: ['A320', 'B738'], carriers: [] },
+        { code: 'XXENGINE', types: [], carriers: [] },
         { code: 'XXLINES', types: [], carriers: ['QQA', 'QQB'] },
+        { code: 'XXMIXED', types: ['B738'], carriers: ['QQA'] },
+        { code: 'XXPROPS', types: ['C172'], carriers: [] },
       ])
       expect(codesOf((await routeNamed('TSTE')).aircraftClasses)).toEqual(['NATJ', 'XXLINES'])
     })
 
-    it('skips that class when ACCriteria.xml comes alone, until the CMS has it', async () => {
-      const alone = await upload({ accriteria: 'accriteria-carriers.xml' })
-      expect((alone.body as AdaptationReport).files.accriteria!.records).toMatchObject({
-        added: ['NATJ'],
-        skipped: 4,
-      })
-
-      // Added by hand with other contents: the file's list replaces them.
+    it('replaces the lists of a class added by hand for that facility, and keeps its label', async () => {
       await payload.create({
         collection: 'aircraft-classes',
-        data: { code: 'XXLINES', label: 'Airlines', types: ['B738'], carriers: ['QQZ'] },
+        data: {
+          facility: 'ZXX',
+          code: 'XXLINES',
+          label: 'Airlines',
+          types: ['B738'],
+          carriers: ['QQZ'],
+        },
         user: editor,
         overrideAccess: false,
       })
-      const again = await upload({ accriteria: 'accriteria-carriers.xml' })
+      const answer = await upload({ accriteria: 'accriteria-carriers.xml' })
 
-      expect((again.body as AdaptationReport).files.accriteria!.records).toMatchObject({
-        changed: ['XXLINES'],
-        unchanged: ['NATJ'],
-        skipped: 3,
+      expect((answer.body as AdaptationReport).files.accriteria!.records).toMatchObject({
+        added: ['NAT NATJ', 'ZXX XXPROPS', 'ZXX XXMIXED', 'ZXX XXENGINE'],
+        changed: ['ZXX XXLINES'],
       })
       const { docs } = await payload.find({
         collection: 'aircraft-classes',
         where: { code: { equals: 'XXLINES' } },
       })
+      expect(docs).toHaveLength(1)
       expect(docs[0]).toMatchObject({ label: 'Airlines', types: [], carriers: ['QQA', 'QQB'] })
     })
 
-    it('keeps a class of another facility that is a list of types', async () => {
+    it('points the route at a class of another facility that is a list of types', async () => {
       await upload({ accriteria: 'accriteria-carriers.xml', adar: naming('XXPROPS') })
-      expect(await classes()).toEqual([
-        { code: 'NATJ', types: ['A320', 'B738'], carriers: [] },
-        { code: 'XXPROPS', types: ['C172'], carriers: [] },
-      ])
+      expect(codesOf((await routeNamed('TSTF')).aircraftClasses)).toEqual(['XXPROPS'])
     })
 
-    it.each([
-      ['a check', check],
-      ['an upload', upload],
-    ])('refuses, in %s, a class that is not one list, and one no file defines', async (_, act) => {
-      for (const [code, message] of [
-        [
-          'XXMIXED',
-          "Record TSTF names aircraft class XXMIXED, which isn't a list of aircraft types or a list of carriers. Classes like that aren't supported yet.",
-        ],
-        [
-          'XXENGINE',
-          "Record TSTF names aircraft class XXENGINE, which isn't a list of aircraft types or a list of carriers. Classes like that aren't supported yet.",
-        ],
-        [
-          'XXNOWHERE',
-          "Record TSTF names aircraft class XXNOWHERE, which the CMS doesn't have and that ACCriteria.xml doesn't define.",
-        ],
-      ]) {
-        const answer = await act({ accriteria: 'accriteria-carriers.xml', adar: naming(code) })
+    it.each(['XXMIXED', 'XXENGINE'])(
+      'points the route at %s, whose filters are not one list',
+      async (code) => {
+        const answer = await upload({
+          accriteria: 'accriteria-carriers.xml',
+          adar: naming(code),
+        })
 
-        expect(answer.status).toBe(400)
-        expect(answer.body).toEqual({ errors: [{ message }] })
-      }
-      expect(await classes()).toEqual([])
-      expect(await routes()).toEqual([])
-    })
-
-    it('accepts a class the CMS already has as it is stored, whatever the file makes of it', async () => {
-      await payload.create({
-        collection: 'aircraft-classes',
-        data: { code: 'XXMIXED', types: ['E170'] },
-        user: editor,
-        overrideAccess: false,
-      })
-
-      const answer = await upload({
-        accriteria: 'accriteria-carriers.xml',
-        adar: naming('XXMIXED'),
-      })
-
-      expect(answer.status).toBe(200)
-      expect(await classes()).toEqual([
-        { code: 'NATJ', types: ['A320', 'B738'], carriers: [] },
-        { code: 'XXMIXED', types: ['E170'], carriers: [] },
-      ])
-      expect(codesOf((await routeNamed('TSTF')).aircraftClasses)).toEqual(['XXMIXED'])
-    })
+        expect(answer.status).toBe(200)
+        expect(adarOf(answer).notes).toBeUndefined()
+        expect(codesOf((await routeNamed('TSTF')).aircraftClasses)).toEqual([code])
+      },
+    )
   })
 
   it('is for a routing editor only', async () => {

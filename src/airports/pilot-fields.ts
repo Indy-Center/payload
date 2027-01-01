@@ -20,7 +20,7 @@ import { hasText } from '@/has-text'
 import { cidsOnly } from '@/named-editors'
 import { linksToPagesOrHttps, pageLinks } from '@/page-collections/body'
 import type { User } from '@/payload-types'
-import { CARRIER_PATTERN, normaliseTypes } from '@/routing/aircraft-class'
+import { normaliseTypes } from '@/routing/aircraft-class'
 import {
   airportsEditorFieldAccess,
   keepsPilotInformation,
@@ -33,6 +33,7 @@ import { sceneryField } from './scenery'
 
 const MOST_IMAGES = 12
 const MOST_DESCRIPTION = 300
+const AIRLINE_PATTERN = /^[A-Z]{3}$/
 
 /** Top-level, because the form's sidebar takes only top-level fields. */
 export const showToPilotsField: CheckboxField = {
@@ -106,7 +107,7 @@ const parkingFields: Field[] = [
         hasMany: true,
         hooks: { beforeValidate: [({ value }) => normaliseTypes(value)] },
         validate: (value: unknown) =>
-          ((value ?? []) as string[]).every((code) => CARRIER_PATTERN.test(code))
+          ((value ?? []) as string[]).every((code) => AIRLINE_PATTERN.test(code))
             ? true
             : 'Airline codes are three letters, such as AAL.',
         admin: { description: 'Optional. Three letters, such as AAL.' },

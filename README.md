@@ -38,14 +38,19 @@ Every route, in brief. Each family's wiki page has the request, the statuses and
 
 **ICT's reads: `Authorization: Bearer <ICT_API_TOKEN>`, never cached** ([Routing](https://github.com/Indy-Center/payload/wiki/API-Routing))
 
-- `GET /api/routing/v1/adars` — the routes (`?departure=`, `?arrival=`).
-- `GET /api/routing/v1/aircraft-classes`, `/nav-criteria` — the aircraft classes, and what each navigation criteria requires.
-- `GET /api/routing/v1/adrs` — ERAM's adapted departure routes (`?departure=`).
+- `GET /api/routing/v1/adars` — ZID's routes (`?departure=`, `?arrival=`), without [what v1 leaves out](#what-the-adaptation-upload-stores).
+- `GET /api/routing/v1/aircraft-classes` — the national aircraft classes, and those a served route or ADR names.
+- `GET /api/routing/v1/nav-criteria` — what each of ZID's navigation criteria requires.
+- `GET /api/routing/v1/adrs` — ZID's adapted departure routes (`?departure=`), without what v1 leaves out.
 - `GET /api/routing/v1/cdrs` — the FAA's coded departure routes departing ZID (`?departure=`, `?arrival=`).
 - `GET /api/routing/v1/fixes` — fixes and navaids (`?inArea=true`, `?ids=`).
 - `GET /api/routing/v1/airways`, `/departure-procedures` — the airways of the contiguous US, and the departure procedures ZID controls.
 - `GET /api/routing/v1/arrival-procedures`, `/airports` — every arrival procedure, and every airport that has a position, with its FAA and ICAO identifiers and owning center.
 - `GET /api/routing/v1/scenarios`, `/scenarios/<id>` — the ATCTrainer scenarios, and one with its aircraft.
+- `GET /api/routing/v2/adars` — every center's routes in ERAM's terms, whatever their shape, and the release of each center's file.
+- `GET /api/routing/v2/adrs` — every center's adapted departure routes, in the same way.
+- `GET /api/routing/v2/aircraft-classes` — the national aircraft classes, and those a v2 route, ADR or crossing line names, with every filter.
+- `GET /api/routing/v2/nav-criteria` — the navigation criteria a v2 route or ADR names, whichever center's.
 
 **The library's and training-tools' reads** ([Courseware](https://github.com/Indy-Center/payload/wiki/API-Courseware), [Training](https://github.com/Indy-Center/payload/wiki/API-Training), [Pilots](https://github.com/Indy-Center/payload/wiki/API-Pilots), [Library](https://github.com/Indy-Center/payload/wiki/API-Library))
 
@@ -68,10 +73,40 @@ Every route, in brief. Each family's wiki page has the request, the statuses and
 - `POST /api/courseware/task-grid`, `POST /api/courseware/tasks/<id>/move`, `GET /api/courseware/tasks/<id>/number`, `GET /api/courseware/task-options`, `GET /api/courseware/position-options` — the Tasks grid's save, a task's move, its number, and the task and position pickers.
 - `GET /api/courseware/competency-tree`, `GET /api/courseware/row-labels` — the Competencies list, and the names of collapsed rows.
 - `POST /api/courseware/framework-import/check`, `POST /api/courseware/framework-import` — check and import a framework edition, for the Training Admin.
-- `POST /api/routing/adaptation-upload/check`, `POST /api/routing/adaptation-upload`, `POST /api/routing/airports/fill-details` — check and upload adaptation files, and fill airports' missing details, for routing editors.
+- `POST /api/routing/adaptation-upload/check`, `POST /api/routing/adaptation-upload`, `POST /api/routing/airports/fill-details` — check and upload adaptation files, and fill airports' missing details, for routing editors. Only those who hold ZID, and the CMS admin, send any file but `ADAR.xml` and `ADR.xml`, or fill details; those two are taken from an editor of the center the file's header names.
 - `POST /api/library/books/<id>/publish`, `GET /api/library/books/<id>/status` — publish a book, and whether it has been.
 
 No collection may take the slug `public`, `routing`, `pilots` or `library`, or it would take those routes; tests guard each.
+
+## Whose the routing data is
+
+Each ADAR route and ADR belongs to a center (ARTCC), and an account lists the centers it edits for, as **Centers** (`artccs`), set by those who set its roles. [Accounts and roles](https://github.com/Indy-Center/payload/wiki/Accounts-and-roles) has the rest. The CMS admin may do all of this for every center.
+
+- **A center's own.** A routing editor reads, changes and deletes the ADAR routes of their centers, and reads their ADRs; another center's are refused. A route made by hand takes its maker's center, and a maker who has several chooses one. The center can't be changed afterwards.
+- **What every center shares.** Every routing editor reads airports, aircraft classes and navigation criteria. Only those who hold ZID make, change and delete aircraft classes, make and delete airports, change an airport's routing fields, fill airports' missing details, and upload the files every center shares: any but `ADAR.xml` and `ADR.xml`.
+- **An `ADAR.xml` or `ADR.xml` belongs to the center its header names** (`Local SITE ID`). It is refused when it names none, or one its uploader doesn't hold. It matches, replaces and deletes that center's records alone, so two centers may each have a record with one id.
+- **Releases.** The release of `ADAR.xml` and of `ADR.xml` is kept for each center, and the upload screen shows a person their own centers', beside those of the shared data.
+- **The last check or upload** is kept for finding where one stopped. One of shared files alone, from someone who may send them, is shown to every routing editor; one with a center's own files, to that center's editors; any other, such as one refused for its center or one with two centers' files, to its sender. The CMS admin is shown them all.
+
+## What the adaptation upload stores
+
+The CMS stores ERAM's records as the files have them; what a record means for a flight is for the app that reads it. [Adaptation upload](https://github.com/Indy-Center/payload/wiki/Adaptation-upload) and [Routing data](https://github.com/Indy-Center/payload/wiki/Routing-data) have the rest.
+
+- **`ACCriteria.xml` and `IERRCriteria.xml`** are loaded whole: every facility's aircraft classes, each with its type, carrier, engine and performance filters, and every facility's navigation criteria. A class is known by its facility and code, a criteria by its facility and id; where a file repeats one, its last record is kept and the others count as skipped. An upload deletes no class. It deletes a criteria the file no longer has, unless a route or an ADR names it.
+- **`ADAR.xml` and `ADR.xml`** name classes, included or excluded, and criteria. One the CMS lacks is created with its facility and id alone and **Defined** off, and the report warns; the national file fills it in when it is next uploaded. A crossing line's classes are kept as written: they create nothing, but the report warns of them too. A record may be silent, with a silent route string in place of its route string.
+- **A file is refused** when it isn't the file it was sent as, has no records, or has a record that can't be read, such as one with both kinds of route string or neither, or one that names a class or criteria without its facility. `NATNONE`, and `NATALL` excluded, are refused too: neither is a class the CMS can store.
+- **The v1 reads serve ZID's routes and ADRs alone**, with the release of ZID's own file. Another center's are stored and not served there, nor is a class, other than a national one, that only they name.
+- **The v1 reads also leave out what their shape can't carry**, and the check and the upload report count it, with the reason, for any center's file:
+  - a silent ADAR;
+  - a route or ADR that excludes a class, or a crossing line that does (the line alone);
+  - a class or criteria no uploaded file defines;
+  - a class with an engine or performance filter, with both types and carriers, or with neither. A national class with both is served with its types alone;
+  - another center's criteria, unless its id is `RNAV-DEPARTURE`, `RNAV-ARRIVAL` or `POINT-TO-POINT`, which v1 serves by id whichever center's it is.
+
+  A route or ADR that names one of those classes or criteria is left out with it. A crossing line is not: its class codes are served as written.
+
+- **The v2 reads leave out only an event route that has ended**, as v1 does. A class or criteria no uploaded file defines is served with `defined` false and nothing in it.
+- **A navigation criteria stored before the CMS kept them** has no group facility, surveillance list as written, or advanced navigation capabilities until the next `IERRCriteria.xml` upload. Until then v2 serves its `group` and `icaoSurvList` as null and its `advancedNavCapabilityList` empty.
 
 ## Project layout
 

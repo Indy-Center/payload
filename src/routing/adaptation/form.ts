@@ -24,16 +24,17 @@ const XML = '.xml,text/xml,application/xml'
  * (routing 0004). `name` is what
  * the screen calls the file, and the name of its form field: the file's own name, but for `nasr`,
  * the FAA's NASR CSV bundle, whose zip is named for its cycle (ict 0024). `accept` is the kinds of file its
- * input offers.
+ * input offers. A `shared` file is one for every center, which only Indy Center's routing editors
+ * upload (ict 0033); the others are each a center's own.
  */
 export const ADAPTATION_FILES = [
-  { key: 'airport', name: 'Airport.xml', accept: XML },
-  { key: 'accriteria', name: 'ACCriteria.xml', accept: XML },
-  { key: 'ierrcriteria', name: 'IERRCriteria.xml', accept: XML },
-  { key: 'adar', name: 'ADAR.xml', accept: XML },
-  { key: 'adr', name: 'ADR.xml', accept: XML },
-  { key: 'nasr', name: 'NASR CSV bundle (.zip)', accept: '.zip,application/zip' },
-  { key: 'cdrs', name: 'codedswap_db.csv', accept: '.csv,text/csv' },
+  { key: 'airport', name: 'Airport.xml', accept: XML, shared: true },
+  { key: 'accriteria', name: 'ACCriteria.xml', accept: XML, shared: true },
+  { key: 'ierrcriteria', name: 'IERRCriteria.xml', accept: XML, shared: true },
+  { key: 'adar', name: 'ADAR.xml', accept: XML, shared: false },
+  { key: 'adr', name: 'ADR.xml', accept: XML, shared: false },
+  { key: 'nasr', name: 'NASR CSV bundle (.zip)', accept: '.zip,application/zip', shared: true },
+  { key: 'cdrs', name: 'codedswap_db.csv', accept: '.csv,text/csv', shared: true },
 ] as const
 
 /**
@@ -75,16 +76,25 @@ export const fieldOf = (key: AdaptationFileKey): string =>
   ADAPTATION_FILES.find((file) => file.key === key)!.name
 
 /**
- * What the `adaptation-data` Global records a release for, each a group under its key, in the
- * order the screen lists them: ERAM's files by name, then each thing the NASR bundle supplies. The
- * CDRs come from the bundle or from the CDR file alone.
+ * The files that are each a center's own. The `adaptation-data` Global records their releases in a
+ * list, one for each center and file.
+ */
+export const CENTER_FILES = [
+  { key: 'adar', name: 'ADAR.xml' },
+  { key: 'adr', name: 'ADR.xml' },
+] as const satisfies readonly { key: AdaptationFileKey; name: string }[]
+
+export type CenterFileKey = (typeof CENTER_FILES)[number]['key']
+
+/**
+ * What every center shares that the `adaptation-data` Global records a release for, each a group
+ * under its key, in the order the screen lists them: ERAM's files by name, then each thing the NASR
+ * bundle supplies. The CDRs come from the bundle or from the CDR file alone.
  */
 export const RELEASES = [
   { key: 'airport', name: 'Airport.xml' },
   { key: 'accriteria', name: 'ACCriteria.xml' },
   { key: 'ierrcriteria', name: 'IERRCriteria.xml' },
-  { key: 'adar', name: 'ADAR.xml' },
-  { key: 'adr', name: 'ADR.xml' },
   { key: 'fixes', name: 'Fixes' },
   { key: 'airways', name: 'Airways' },
   { key: 'departureProcedures', name: 'Departure procedures' },
@@ -95,6 +105,11 @@ export const RELEASES = [
 export type ReleaseKey = (typeof RELEASES)[number]['key']
 
 export const NOT_ALLOWED_MESSAGE = 'Only a routing editor may upload adaptation data.'
+/** Why someone may not upload these shared files. */
+export const sharedFilesMessage = (names: readonly string[]) =>
+  `Only Indy Center's routing editors upload ${new Intl.ListFormat('en-GB').format(names)}.`
+export const FILL_DETAILS_MESSAGE =
+  "Only Indy Center's routing editors fill airports' missing details."
 export const NO_FILE_MESSAGE = 'Choose at least one file.'
 
 /** A file's release, from its header comment; null where the header doesn't say. */
@@ -126,7 +141,12 @@ export type FileReport = {
   airportsCreated?: string[]
   /** What the file holds that the reader should know of, a line each; absent where nothing. */
   notes?: string[]
+  /** The file's records that are stored and the v1 reads don't serve; absent where none. */
+  leftOut?: LeftOut[]
 }
+
+/** How many of a file's records the v1 reads leave out for one reason. */
+export type LeftOut = { reason: string; count: number }
 
 /** What the OurAirports lookup did, for an upload of Airport.xml and for Fill missing details. */
 export type DetailsReport = {

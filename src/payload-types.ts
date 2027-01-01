@@ -211,7 +211,7 @@ export interface User {
    */
   cid?: string | null;
   /**
-   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits routes, aircraft classes and airports; airports:editor edits simulators and what airports tell pilots; books:editor makes books, names their editors and publishes them.
+   * cms:admin may do everything; training:admin is the Training Admin; training:lead a lead instructor; partners:editor edits the community site’s partners; routing:editor edits the routes of their centers, and with ZID among them aircraft classes and airports; airports:editor edits simulators and what airports tell pilots; books:editor makes books, names their editors and publishes them.
    */
   roles?:
     | (
@@ -224,6 +224,10 @@ export interface User {
         | 'books:editor'
       )[]
     | null;
+  /**
+   * The centers whose ADAR routes and ADRs a routing:editor keeps, each by its id, such as ZID. ZID’s editors also keep what every center shares: aircraft classes, airports and the national files.
+   */
+  artccs?: string[] | null;
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -1219,6 +1223,10 @@ export interface AirportPage {
 export interface AircraftClass {
   id: string;
   /**
+   * Who owns the class: NAT for a national one, else a center.
+   */
+  facility?: string | null;
+  /**
    * Upper-case letters and digits, such as NATJ.
    */
   code: string;
@@ -1231,9 +1239,40 @@ export interface AircraftClass {
    */
   types?: string[] | null;
   /**
-   * Three-letter airline codes, such as DAL. A flight fits the class by its type or by its carrier.
+   * Airline codes, such as DAL.
    */
   carriers?: string[] | null;
+  engineTypes?: ('P' | 'T' | 'J')[] | null;
+  /**
+   * How fast the aircraft climbs, descends or flies.
+   */
+  performance?: {
+    climbDescentIndicator?: ('CLIMB' | 'DESCENT') | null;
+    /**
+     * Hundreds of feet.
+     */
+    referenceAltitude?: number | null;
+    /**
+     * Feet per minute.
+     */
+    minAltitudeRate?: number | null;
+    /**
+     * Feet per minute.
+     */
+    maxAltitudeRate?: number | null;
+    /**
+     * Knots.
+     */
+    minSpeedTas?: number | null;
+    /**
+     * Knots.
+     */
+    maxSpeedTas?: number | null;
+  };
+  /**
+   * Defined by an uploaded file, or made by an editor.
+   */
+  defined?: boolean | null;
   editedSinceUpload?: boolean | null;
   updatedAt: string;
   createdAt: string;
@@ -1246,6 +1285,10 @@ export interface Adar {
   id: string;
   source: 'adar' | 'rmt' | 'manual';
   /**
+   * The center whose route it is. It is set when the route is made.
+   */
+  artcc: string;
+  /**
    * The route's id in the ADAR file. A manual route has none.
    */
   adarId?: string | null;
@@ -1253,7 +1296,12 @@ export interface Adar {
   /**
    * In ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5.
    */
-  routeString: string;
+  routeString?: string | null;
+  /**
+   * Set in place of the route string on a silent route.
+   */
+  silentRouteString?: string | null;
+  clearanceText?: string | null;
   departures: (string | Airport)[];
   arrivals: (string | Airport)[];
   /**
@@ -1268,9 +1316,13 @@ export interface Adar {
    * Leave empty for any aircraft.
    */
   aircraftClasses?: (string | AircraftClass)[] | null;
+  /**
+   * The route is not for an aircraft in any of these.
+   */
+  excludedAircraftClasses?: (string | AircraftClass)[] | null;
   navRequirements?:
     | {
-        criteria: 'rnav-departure' | 'rnav-arrival' | 'point-to-point';
+        criteria: string | NavCriterion;
         priority?: number | null;
         id?: string | null;
       }[]
@@ -1280,9 +1332,23 @@ export interface Adar {
    */
   order?: number | null;
   /**
-   * ADAR's AutoRouteLimit. Not published.
+   * ADAR's AutoRouteLimit.
    */
   autoRouteLimit?: number | null;
+  departureContentCriteria?: string[] | null;
+  destinationContentCriteria?: string[] | null;
+  /**
+   * The altitude sent to the next center for a flight between the two altitudes. In hundreds of feet, as ERAM writes them.
+   */
+  transmittedAltitudes?:
+    | {
+        lowerAltitude: number;
+        upperAltitude: number;
+        transmittedAltitude: number;
+        transmittedAltitudeFix?: string | null;
+        id?: string | null;
+      }[]
+    | null;
   faaComment?: string | null;
   adminComment?: string | null;
   /**
@@ -1294,6 +1360,60 @@ export interface Adar {
     end?: string | null;
   };
   editedSinceUpload?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "nav-criteria".
+ */
+export interface NavCriterion {
+  id: string;
+  title?: string | null;
+  /**
+   * The center that owns the criteria.
+   */
+  facility: string;
+  eramId: string;
+  /**
+   * Defined by the last uploaded IERRCriteria.xml.
+   */
+  defined?: boolean | null;
+  group?: string | null;
+  /**
+   * The center that owns the group.
+   */
+  groupFacility?: string | null;
+  /**
+   * Item 10a letters.
+   */
+  equipmentAnyOf?: string[] | null;
+  /**
+   * Item 10a letters.
+   */
+  equipmentAllOf?: string[] | null;
+  /**
+   * Item 10b codes, as the file writes them.
+   */
+  surveillanceAnyOf?: string[] | null;
+  /**
+   * The group's ICAOSurvList, as the file writes it.
+   */
+  surveillanceList?: string | null;
+  qualificationJoin?: ('all' | 'any') | null;
+  qualifications?:
+    | {
+        navClass?: string | null;
+        phase?: string | null;
+        level?: number | null;
+        method?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * The codes a flight plan files in NAV/.
+   */
+  advancedNavCapabilityList?: string[] | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1322,43 +1442,14 @@ export interface Cdr {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "nav-criteria".
- */
-export interface NavCriterion {
-  id: string;
-  eramId: string;
-  group?: string | null;
-  /**
-   * Item 10a letters.
-   */
-  equipmentAnyOf?: string[] | null;
-  /**
-   * Item 10a letters.
-   */
-  equipmentAllOf?: string[] | null;
-  /**
-   * Item 10b codes, as the file writes them.
-   */
-  surveillanceAnyOf?: string[] | null;
-  qualificationJoin?: ('all' | 'any') | null;
-  qualifications?:
-    | {
-        navClass?: string | null;
-        phase?: string | null;
-        level?: number | null;
-        method?: string | null;
-        id?: string | null;
-      }[]
-    | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "adrs".
  */
 export interface Adr {
   id: string;
+  /**
+   * The center whose ADR.xml it came from.
+   */
+  artcc: string;
   adrId: string;
   /**
    * The departure airports it applies to.
@@ -1377,6 +1468,10 @@ export interface Adr {
    * The departure procedure the route string uses.
    */
   procedure?: string | null;
+  /**
+   * The airways the route string uses.
+   */
+  airways?: string[] | null;
   lowerAltitude: number;
   upperAltitude: number;
   /**
@@ -1388,9 +1483,13 @@ export interface Adr {
    * Empty means any aircraft.
    */
   aircraftClasses?: (string | AircraftClass)[] | null;
+  /**
+   * The ADR is not for an aircraft in any of these.
+   */
+  excludedAircraftClasses?: (string | AircraftClass)[] | null;
   navRequirements?:
     | {
-        criteria: 'rnav-departure' | 'rnav-arrival' | 'point-to-point';
+        criteria: string | NavCriterion;
         priority?: number | null;
         id?: string | null;
       }[]
@@ -1426,9 +1525,16 @@ export interface Adr {
         upperAltitude?: number | null;
         airports?: string[] | null;
         /**
-         * Empty means any aircraft.
+         * With none included, any aircraft but the excluded ones.
          */
-        aircraftClasses?: string[] | null;
+        classCriteria?:
+          | {
+              facility?: string | null;
+              code: string;
+              excluded?: boolean | null;
+              id?: string | null;
+            }[]
+          | null;
         applicability?: ('direct' | 'adapted' | 'direct-or-adapted') | null;
         /**
          * The line is preferred over a transition fix found in the filed route.
@@ -2024,6 +2130,7 @@ export interface PayloadMigration {
 export interface UsersSelect<T extends boolean = true> {
   cid?: T;
   roles?: T;
+  artccs?: T;
   updatedAt?: T;
   createdAt?: T;
   email?: T;
@@ -2606,10 +2713,23 @@ export interface AirportPagesSelect<T extends boolean = true> {
  * via the `definition` "aircraft-classes_select".
  */
 export interface AircraftClassesSelect<T extends boolean = true> {
+  facility?: T;
   code?: T;
   label?: T;
   types?: T;
   carriers?: T;
+  engineTypes?: T;
+  performance?:
+    | T
+    | {
+        climbDescentIndicator?: T;
+        referenceAltitude?: T;
+        minAltitudeRate?: T;
+        maxAltitudeRate?: T;
+        minSpeedTas?: T;
+        maxSpeedTas?: T;
+      };
+  defined?: T;
   editedSinceUpload?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2620,14 +2740,18 @@ export interface AircraftClassesSelect<T extends boolean = true> {
  */
 export interface AdarsSelect<T extends boolean = true> {
   source?: T;
+  artcc?: T;
   adarId?: T;
   publicId?: T;
   routeString?: T;
+  silentRouteString?: T;
+  clearanceText?: T;
   departures?: T;
   arrivals?: T;
   lowerAltitude?: T;
   upperAltitude?: T;
   aircraftClasses?: T;
+  excludedAircraftClasses?: T;
   navRequirements?:
     | T
     | {
@@ -2637,6 +2761,17 @@ export interface AdarsSelect<T extends boolean = true> {
       };
   order?: T;
   autoRouteLimit?: T;
+  departureContentCriteria?: T;
+  destinationContentCriteria?: T;
+  transmittedAltitudes?:
+    | T
+    | {
+        lowerAltitude?: T;
+        upperAltitude?: T;
+        transmittedAltitude?: T;
+        transmittedAltitudeFix?: T;
+        id?: T;
+      };
   faaComment?: T;
   adminComment?: T;
   event?:
@@ -2674,11 +2809,16 @@ export interface CdrsSelect<T extends boolean = true> {
  * via the `definition` "nav-criteria_select".
  */
 export interface NavCriteriaSelect<T extends boolean = true> {
+  title?: T;
+  facility?: T;
   eramId?: T;
+  defined?: T;
   group?: T;
+  groupFacility?: T;
   equipmentAnyOf?: T;
   equipmentAllOf?: T;
   surveillanceAnyOf?: T;
+  surveillanceList?: T;
   qualificationJoin?: T;
   qualifications?:
     | T
@@ -2689,6 +2829,7 @@ export interface NavCriteriaSelect<T extends boolean = true> {
         method?: T;
         id?: T;
       };
+  advancedNavCapabilityList?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2697,17 +2838,20 @@ export interface NavCriteriaSelect<T extends boolean = true> {
  * via the `definition` "adrs_select".
  */
 export interface AdrsSelect<T extends boolean = true> {
+  artcc?: T;
   adrId?: T;
   airports?: T;
   routeString?: T;
   silentRouteString?: T;
   clearanceText?: T;
   procedure?: T;
+  airways?: T;
   lowerAltitude?: T;
   upperAltitude?: T;
   order?: T;
   autoRouteLimit?: T;
   aircraftClasses?: T;
+  excludedAircraftClasses?: T;
   navRequirements?:
     | T
     | {
@@ -2737,7 +2881,14 @@ export interface AdrsSelect<T extends boolean = true> {
         lowerAltitude?: T;
         upperAltitude?: T;
         airports?: T;
-        aircraftClasses?: T;
+        classCriteria?:
+          | T
+          | {
+              facility?: T;
+              code?: T;
+              excluded?: T;
+              id?: T;
+            };
         applicability?: T;
         prefersLine?: T;
         routeListKind?: T;
@@ -3083,30 +3234,6 @@ export interface AdaptationDatum {
     uploadedAt?: string | null;
     uploadedBy?: (string | null) | User;
   };
-  adar?: {
-    /**
-     * Unknown when empty.
-     */
-    releaseVersion?: string | null;
-    /**
-     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
-     */
-    releaseDate?: string | null;
-    uploadedAt?: string | null;
-    uploadedBy?: (string | null) | User;
-  };
-  adr?: {
-    /**
-     * Unknown when empty.
-     */
-    releaseVersion?: string | null;
-    /**
-     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
-     */
-    releaseDate?: string | null;
-    uploadedAt?: string | null;
-    uploadedBy?: (string | null) | User;
-  };
   fixes?: {
     /**
      * Unknown when empty.
@@ -3167,6 +3294,23 @@ export interface AdaptationDatum {
     uploadedAt?: string | null;
     uploadedBy?: (string | null) | User;
   };
+  centerReleases?:
+    | {
+        artcc: string;
+        file: 'adar' | 'adr';
+        /**
+         * Unknown when empty.
+         */
+        releaseVersion?: string | null;
+        /**
+         * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
+         */
+        releaseDate?: string | null;
+        uploadedAt?: string | null;
+        uploadedBy?: (string | null) | User;
+        id?: string | null;
+      }[]
+    | null;
   pilotAirportsSwitchedOn?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
@@ -3237,22 +3381,6 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         uploadedAt?: T;
         uploadedBy?: T;
       };
-  adar?:
-    | T
-    | {
-        releaseVersion?: T;
-        releaseDate?: T;
-        uploadedAt?: T;
-        uploadedBy?: T;
-      };
-  adr?:
-    | T
-    | {
-        releaseVersion?: T;
-        releaseDate?: T;
-        uploadedAt?: T;
-        uploadedBy?: T;
-      };
   fixes?:
     | T
     | {
@@ -3292,6 +3420,17 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         releaseDate?: T;
         uploadedAt?: T;
         uploadedBy?: T;
+      };
+  centerReleases?:
+    | T
+    | {
+        artcc?: T;
+        file?: T;
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+        id?: T;
       };
   pilotAirportsSwitchedOn?: T;
   updatedAt?: T;

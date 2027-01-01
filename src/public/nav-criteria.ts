@@ -1,4 +1,5 @@
 import type { PayloadRequest } from 'payload'
+import { V1_CENTER } from '@/routing/v1'
 
 /**
  * What `GET /api/routing/v1/nav-criteria` serves: what each navigation criteria requires, with the
@@ -26,7 +27,7 @@ export type PublicCriteria = {
   qualifications: { navClass: string; phase: string; level: number }[]
 }
 
-/** Every criteria. */
+/** ZID's criteria that a file defines. The CMS holds every facility's, which this read never carried. */
 export async function navCriteriaDocument(req: PayloadRequest): Promise<PublicNavCriteria> {
   const data = await req.payload.findGlobal({
     slug: 'adaptation-data',
@@ -39,6 +40,7 @@ export async function navCriteriaDocument(req: PayloadRequest): Promise<PublicNa
   const { docs } = await req.payload.find({
     collection: 'nav-criteria',
     overrideAccess: true,
+    where: { and: [{ facility: { equals: V1_CENTER } }, { defined: { equals: true } }] },
     pagination: false,
     sort: 'eramId',
     depth: 0,

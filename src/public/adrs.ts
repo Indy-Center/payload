@@ -1,5 +1,15 @@
 import type { PayloadRequest } from 'payload'
-import { airportCodes, airportIds, classCodes, upper, type PublicNavCriteria } from './routes'
+import { lineExcludes, ofV1Center } from '@/routing/v1'
+import {
+  airportCodes,
+  airportIds,
+  classCodes,
+  publicRequirements,
+  upper,
+  zidRelease,
+  type PublicNavRequirement,
+} from './routes'
+import { v1Carries } from './v1-gaps'
 
 /**
  * What `GET /api/routing/v1/adrs` serves: ERAM's adapted departure routes, with the ADR release
@@ -7,7 +17,7 @@ import { airportCodes, airportIds, classCodes, upper, type PublicNavCriteria } f
  * decision 0006, ict decisions 0008, 0018 and 0019).
  */
 export type PublicAdrs = {
-  /** The ADR file the records came from; both null before any upload. */
+  /** ZID's ADR file, as its last upload recorded it; both null before any. */
   release: { version: string | null; date: string | null }
   adrs: PublicAdr[]
 }
@@ -24,7 +34,7 @@ export type PublicAdr = {
   upperAltitude: number
   /** Aircraft class codes; empty means any aircraft. */
   aircraftClasses: string[]
-  navRequirements: { criteria: PublicNavCriteria; priority: number | null }[]
+  navRequirements: PublicNavRequirement[]
   /** Lower is preferred. */
   order: number
   autoRouteLimit: number | null
@@ -60,8 +70,9 @@ export type PublicAdr = {
 }
 
 /**
- * Every ADR, narrowed by `departure` when given. A record whose altitudes no flight can be in is
- * served like any other (ict 0018).
+ * Every ADR of ZID's, narrowed by `departure` when given, but one this shape can't carry
+ * (`src/routing/v1.ts`), and without a crossing line it can't. A record whose altitudes no flight
+ * can be in is served like any other (ict 0018).
  *
  * The collection leaves optional some fields the contract doesn't. The upload, the only writer,
  * refuses a file that lacks a transition fix's kind or a line's distance, altitudes, applicability
@@ -71,18 +82,7 @@ export type PublicAdr = {
 export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
   const departure = upper(req.query?.departure)
 
-  const data = await req.payload.findGlobal({
-    slug: 'adaptation-data',
-    // Past access, for the guarded read (payload 0006).
-    overrideAccess: true,
-    depth: 0,
-    select: { adr: { releaseVersion: true, releaseDate: true } },
-    req,
-  })
-  const release = {
-    version: data.adr?.releaseVersion || null,
-    date: data.adr?.releaseDate || null,
-  }
+  const release = await zidRelease(req, 'adr')
 
   const ids = departure ? await airportIds(req, departure) : null
   if (ids?.length === 0) return { release, adrs: [] }
@@ -90,24 +90,27 @@ export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
   const { docs } = await req.payload.find({
     collection: 'adrs',
     overrideAccess: true,
-    where: ids ? { airports: { in: ids } } : {},
+    where: ids ? { and: [ofV1Center(), { airports: { in: ids } }] } : ofV1Center(),
     pagination: false,
     sort: ['order', 'adrId'],
     depth: 1,
-    populate: { airports: { icao: true, faa: true }, 'aircraft-classes': { code: true } },
+    populate: {
+      airports: { icao: true, faa: true },
+      'aircraft-classes': { code: true },
+      'nav-criteria': { eramId: true },
+    },
     req,
   })
 
-  const adrs = docs.map((record): PublicAdr => ({
+  const carried = await v1Carries(req)
+  const served = docs.filter((record) => carried(record))
+  const adrs = served.map((record): PublicAdr => ({
     id: record.adrId,
     airports: airportCodes(record.airports),
     lowerAltitude: record.lowerAltitude,
     upperAltitude: record.upperAltitude,
     aircraftClasses: classCodes(record.aircraftClasses),
-    navRequirements: (record.navRequirements ?? []).map((requirement) => ({
-      criteria: requirement.criteria,
-      priority: requirement.priority ?? null,
-    })),
+    navRequirements: publicRequirements(record.navRequirements),
     order: record.order,
     autoRouteLimit: record.autoRouteLimit ?? null,
     routeString: record.routeString || null,
@@ -121,30 +124,32 @@ export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
       index: transition.index ?? null,
       procedure: transition.procedure || null,
     })),
-    crossingLines: (record.crossingLines ?? []).map((line) => ({
-      id: line.lineId ?? '',
-      transitionFix: line.transitionFix ?? '',
-      distance: line.distance!,
-      lowerAltitude: line.lowerAltitude!,
-      upperAltitude: line.upperAltitude!,
-      airports: line.airports ?? [],
-      aircraftClasses: line.aircraftClasses ?? [],
-      applicability: line.applicability!,
-      prefersLine: line.prefersLine ?? false,
-      routeList: line.routeListKind
-        ? {
-            kind: line.routeListKind,
-            routes: (line.routeList ?? []).map((listed) => ({
-              type: listed.type ?? '',
-              id: listed.routeId ?? '',
-            })),
-          }
-        : null,
-      points: (line.points ?? []).map((point) => ({
-        latitude: point.latitude!,
-        longitude: point.longitude!,
+    crossingLines: (record.crossingLines ?? [])
+      .filter((line) => !lineExcludes(line))
+      .map((line) => ({
+        id: line.lineId ?? '',
+        transitionFix: line.transitionFix ?? '',
+        distance: line.distance!,
+        lowerAltitude: line.lowerAltitude!,
+        upperAltitude: line.upperAltitude!,
+        airports: line.airports ?? [],
+        aircraftClasses: (line.classCriteria ?? []).map(({ code }) => code),
+        applicability: line.applicability!,
+        prefersLine: line.prefersLine ?? false,
+        routeList: line.routeListKind
+          ? {
+              kind: line.routeListKind,
+              routes: (line.routeList ?? []).map((listed) => ({
+                type: listed.type ?? '',
+                id: listed.routeId ?? '',
+              })),
+            }
+          : null,
+        points: (line.points ?? []).map((point) => ({
+          latitude: point.latitude!,
+          longitude: point.longitude!,
+        })),
       })),
-    })),
   }))
   return { release, adrs }
 }

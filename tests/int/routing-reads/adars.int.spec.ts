@@ -19,6 +19,7 @@ const make = (extra: Record<string, unknown> = {}) =>
   payload.create({
     collection: 'adars',
     data: {
+      artcc: 'ZID',
       routeString: 'AAA.BBB.CCC',
       departures: [kxaa],
       arrivals: [kxbb],
@@ -32,10 +33,23 @@ beforeEach(async () => {
   kxaa = (await payload.create({ collection: 'airports', data: { icao: 'KXAA', faa: 'XAA' } })).id
   kxbb = (await payload.create({ collection: 'airports', data: { icao: 'KXBB' } })).id
   faaOnly = (await payload.create({ collection: 'airports', data: { faa: '1X1' } })).id
-  jets = (await payload.create({ collection: 'aircraft-classes', data: { code: 'XJET' } })).id
+  jets = (
+    await payload.create({
+      collection: 'aircraft-classes',
+      data: { code: 'XJET', types: ['B738'] },
+    })
+  ).id
   await payload.updateGlobal({
     slug: 'adaptation-data',
-    data: { adar: { releaseVersion: 'EX-1', releaseDate: '2026-03-12' } },
+    data: {
+      centerReleases: [
+        { artcc: 'ZID', file: 'adar', releaseVersion: 'EX-1', releaseDate: '2026-03-12' },
+      ],
+    },
+  })
+  const criteria = await payload.create({
+    collection: 'nav-criteria',
+    data: { facility: 'ZID', eramId: 'RNAV-DEPARTURE' },
   })
   await make({
     source: 'adar',
@@ -43,7 +57,7 @@ beforeEach(async () => {
     routeString: 'A.TO.B',
     upperAltitude: 240,
     aircraftClasses: [jets],
-    navRequirements: [{ criteria: 'rnav-departure', priority: 1 }],
+    navRequirements: [{ criteria: criteria.id, priority: 1 }],
     faaComment: 'Example FAA comment',
     adminComment: 'Example admin note',
   })
@@ -92,6 +106,18 @@ describe('GET /api/routing/v1/adars', () => {
       order: 10,
       event: null,
     })
+  })
+
+  it('leaves out a silent route, which has no route string to serve', async () => {
+    const before = (await read()).body
+    await make({
+      source: 'adar',
+      adarId: 'EX-ADAR-2',
+      routeString: null,
+      silentRouteString: '..QQAAA..QQBBB.',
+    })
+
+    expect((await read()).body).toEqual(before)
   })
 
   it('keeps the departure and arrival filters', async () => {

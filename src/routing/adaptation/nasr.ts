@@ -618,7 +618,7 @@ function* stagesOf(bundle: Uint8Array): Generator<string, NasrFile> {
   yield 'arrivals'
   const arrivals = arrivalsOf(texts, airports, navaids)
   yield 'CDRs'
-  const cdrs = cdrsOf(texts.get('CDR.csv')!)
+  const cdrs = cdrsOf(texts.get('CDR.csv')!, CENTER)
   if (cdrs.cdrs.length === 0) throw new NotThatFile(NOTHING_FOR_CENTER)
 
   const unreadable = fixes.kept.filter((fix) => !isPosition(fix))

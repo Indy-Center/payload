@@ -29,7 +29,12 @@ beforeEach(async () => {
   await resetDatabase(payload)
   editor = await payload.create({
     collection: 'users',
-    data: { email: 'editor@example.com', password: 'example-password', roles: ['routing:editor'] },
+    data: {
+      email: 'editor@example.com',
+      password: 'example-password',
+      roles: ['routing:editor'],
+      artccs: ['ZID'],
+    },
   })
 })
 

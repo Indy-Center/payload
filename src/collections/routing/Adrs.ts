@@ -1,30 +1,41 @@
 import type { CollectionConfig } from 'payload'
-import { routingAccess } from '@/routing/access'
-import { NAV_CRITERIA } from '@/routing/route'
+import { adrAccess } from '@/routing/access'
+import { artccProblem } from '@/routing/artcc'
 
 const readOnly = { readOnly: true }
 
 /**
  * ERAM's adapted departure routes, as `ADR.xml` gives them (ict 0018, 0019): each replaces the
- * filed route from the departure airport to a transition fix. Routing editors read them; only the
- * adaptation upload writes them, below access. Nothing in the CMS applies one to a flight.
+ * filed route from the departure airport to a transition fix. A center's routing editors read its
+ * own; only the adaptation upload writes them, below access. Nothing in the CMS applies one to a
+ * flight.
  */
 export const Adrs: CollectionConfig = {
   slug: 'adrs',
   labels: { singular: 'ADR', plural: 'ADRs' },
   admin: {
     useAsTitle: 'adrId',
-    defaultColumns: ['adrId', 'airports', 'routeString', 'order'],
+    defaultColumns: ['adrId', 'artcc', 'airports', 'routeString', 'order'],
     group: 'Routing',
   },
-  access: { ...routingAccess, create: () => false, update: () => false, delete: () => false },
+  access: adrAccess,
+  // Two centers' files may each have a record of one id.
+  indexes: [{ fields: ['artcc', 'adrId'], unique: true }],
   fields: [
+    {
+      name: 'artcc',
+      label: 'Center',
+      type: 'text',
+      required: true,
+      index: true,
+      validate: artccProblem,
+      admin: { readOnly: true, description: 'The center whose ADR.xml it came from.' },
+    },
     {
       name: 'adrId',
       label: 'ADR ID',
       type: 'text',
       required: true,
-      unique: true,
       index: true,
       admin: readOnly,
     },
@@ -55,6 +66,13 @@ export const Adrs: CollectionConfig = {
       type: 'text',
       admin: { readOnly: true, description: 'The departure procedure the route string uses.' },
     },
+    {
+      // The file's own ids: one creates no airway.
+      name: 'airways',
+      type: 'text',
+      hasMany: true,
+      admin: { readOnly: true, description: 'The airways the route string uses.' },
+    },
     { name: 'lowerAltitude', type: 'number', required: true, admin: readOnly },
     { name: 'upperAltitude', type: 'number', required: true, admin: readOnly },
     {
@@ -72,11 +90,18 @@ export const Adrs: CollectionConfig = {
       admin: { readOnly: true, description: 'Empty means any aircraft.' },
     },
     {
+      name: 'excludedAircraftClasses',
+      type: 'relationship',
+      relationTo: 'aircraft-classes',
+      hasMany: true,
+      admin: { readOnly: true, description: 'The ADR is not for an aircraft in any of these.' },
+    },
+    {
       name: 'navRequirements',
       type: 'array',
       admin: readOnly,
       fields: [
-        { name: 'criteria', type: 'select', required: true, options: [...NAV_CRITERIA] },
+        { name: 'criteria', type: 'relationship', relationTo: 'nav-criteria', required: true },
         { name: 'priority', type: 'number' },
       ],
     },
@@ -123,10 +148,20 @@ export const Adrs: CollectionConfig = {
         // The file's own identifiers and class codes: a line creates no airport and no class.
         { name: 'airports', type: 'text', hasMany: true },
         {
-          name: 'aircraftClasses',
-          type: 'text',
-          hasMany: true,
-          admin: { description: 'Empty means any aircraft.' },
+          name: 'classCriteria',
+          label: 'Aircraft classes',
+          type: 'array',
+          admin: { description: 'With none included, any aircraft but the excluded ones.' },
+          fields: [
+            {
+              // Empty only on one from before lines had it, whose class had none, until an
+              // ADR.xml upload sets it.
+              name: 'facility',
+              type: 'text',
+            },
+            { name: 'code', type: 'text', required: true },
+            { name: 'excluded', type: 'checkbox' },
+          ],
         },
         {
           name: 'applicability',

@@ -6,12 +6,13 @@ import type {
   NumberFieldSingleValidation,
   TextFieldSingleValidation,
 } from 'payload'
-import { routingAccess } from '@/routing/access'
+import type { User } from '@/payload-types'
+import { adarAccess } from '@/routing/access'
+import { artccProblem, artccValue, makersCenterProblem, onlyCenter } from '@/routing/artcc'
 import { editedSinceUploadField, markEdited } from '@/routing/edited-since-upload'
 import {
   ARRIVAL_MESSAGE,
   DEPARTURE_MESSAGE,
-  NAV_CRITERIA,
   WHOLE_NUMBER_MESSAGE,
   altitudeProblem,
   eventOrderProblem,
@@ -20,13 +21,14 @@ import {
   isWhole,
   navRequirementsProblem,
   orderProblem,
-  routeStringProblem,
   routeStringValue,
+  storedRouteStringProblem,
   type EventParts,
 } from '@/routing/route'
 
 const NOT_AN_EDIT = [
   'adminComment',
+  'artcc',
   'editedSinceUpload',
   'publicId',
   'id',
@@ -35,7 +37,19 @@ const NOT_AN_EDIT = [
 ]
 const countsAsEdit = (field: string) => !NOT_AN_EDIT.includes(field)
 
-type Sibling = { lowerAltitude?: number | null; upperAltitude?: number | null; event?: EventParts }
+type Sibling = {
+  lowerAltitude?: number | null
+  upperAltitude?: number | null
+  event?: EventParts
+  source?: string | null
+  silentRouteString?: string | null
+}
+
+/** A field only ADAR.xml fills: shown on its routes, and not for editing. */
+const fromFileOnly = {
+  readOnly: true,
+  condition: (data: { source?: string | null } | undefined) => data?.source === 'adar',
+}
 
 const altitude = (name: 'lowerAltitude' | 'upperAltitude', defaultValue: number): NumberField => ({
   name,
@@ -66,8 +80,8 @@ export const Adars: CollectionConfig = {
   labels: { singular: 'ADAR route', plural: 'ADAR routes' },
   admin: {
     useAsTitle: 'routeString',
-    defaultColumns: ['routeString', 'source', 'departures', 'arrivals', 'order'],
-    listSearchableFields: ['routeString'],
+    defaultColumns: ['routeString', 'source', 'artcc', 'departures', 'arrivals', 'order'],
+    listSearchableFields: ['routeString', 'silentRouteString'],
     group: 'Routing',
     components: {
       edit: {
@@ -75,7 +89,9 @@ export const Adars: CollectionConfig = {
       },
     },
   },
-  access: routingAccess,
+  access: adarAccess,
+  // Two centers' files may each have a record of one id.
+  indexes: [{ fields: ['artcc', 'adarId'], unique: true }],
   hooks: {
     // Only an `adar` route is overwritten by the next upload; the admin comment survives it.
     beforeChange: [
@@ -106,14 +122,35 @@ export const Adars: CollectionConfig = {
         { label: 'RMT', value: 'rmt' },
         { label: 'Manual', value: 'manual' },
       ],
+      access: { create: () => false, update: () => false },
       admin: { readOnly: true },
+    },
+    {
+      // A route made by hand takes its maker's center; one holding several chooses, in the form.
+      name: 'artcc',
+      label: 'Center',
+      type: 'text',
+      required: true,
+      index: true,
+      defaultValue: ({ user }) => onlyCenter(user as User | null),
+      hooks: { beforeValidate: [({ value }) => artccValue(value)] },
+      validate: ((value, { operation, overrideAccess, req }) =>
+        operation === 'create' && !overrideAccess
+          ? makersCenterProblem(value, req.user as User | null)
+          : artccProblem(value)) satisfies TextFieldSingleValidation,
+      access: { update: () => false },
+      admin: {
+        components: { Field: '/components/admin/routing/RouteCenter#RouteCenter' },
+        description: 'The center whose route it is. It is set when the route is made.',
+      },
     },
     {
       name: 'adarId',
       type: 'text',
-      unique: true,
       index: true,
       hooks: {
+        // A copy is a manual route, and the id is its original's.
+        beforeDuplicate: [() => null],
         beforeValidate: [
           ({ value }) => (typeof value === 'string' ? value.trim() || null : (value ?? null)),
         ],
@@ -139,13 +176,23 @@ export const Adars: CollectionConfig = {
       },
     },
     {
+      // Required but on a silent route.
       name: 'routeString',
       type: 'text',
-      required: true,
       hooks: { beforeValidate: [({ value }) => routeStringValue(value)] },
-      validate: (value: string | null | undefined) => routeStringProblem(value),
+      validate: (value: string | null | undefined, { siblingData }: { siblingData: Sibling }) =>
+        storedRouteStringProblem(value, siblingData),
       admin: { description: "In ADAR's dotted form, such as ..OWEBO..NUSMM.ANTHM5." },
     },
+    {
+      name: 'silentRouteString',
+      type: 'text',
+      admin: {
+        ...fromFileOnly,
+        description: 'Set in place of the route string on a silent route.',
+      },
+    },
+    { name: 'clearanceText', type: 'text', admin: fromFileOnly },
     {
       name: 'departures',
       type: 'relationship',
@@ -172,16 +219,23 @@ export const Adars: CollectionConfig = {
       admin: { description: 'Leave empty for any aircraft.' },
     },
     {
+      name: 'excludedAircraftClasses',
+      type: 'relationship',
+      relationTo: 'aircraft-classes',
+      hasMany: true,
+      admin: { description: 'The route is not for an aircraft in any of these.' },
+    },
+    {
       name: 'navRequirements',
       type: 'array',
       validate: (value: unknown) =>
-        navRequirementsProblem(value as { criteria?: string | null }[] | null | undefined),
+        navRequirementsProblem(value as { criteria?: unknown }[] | null | undefined),
       fields: [
         {
           name: 'criteria',
-          type: 'select',
+          type: 'relationship',
+          relationTo: 'nav-criteria',
           required: true,
-          options: [...NAV_CRITERIA],
         },
         {
           name: 'priority',
@@ -203,13 +257,26 @@ export const Adars: CollectionConfig = {
       type: 'number',
       validate: (value: number | null | undefined) =>
         value == null || isWhole(value) ? true : WHOLE_NUMBER_MESSAGE,
-      admin: { description: "ADAR's AutoRouteLimit. Not published." },
+      admin: { description: "ADAR's AutoRouteLimit." },
     },
+    { name: 'departureContentCriteria', type: 'text', hasMany: true, admin: fromFileOnly },
+    { name: 'destinationContentCriteria', type: 'text', hasMany: true, admin: fromFileOnly },
     {
-      name: 'faaComment',
-      type: 'textarea',
-      admin: { readOnly: true, condition: (data) => data?.source === 'adar' },
+      name: 'transmittedAltitudes',
+      type: 'array',
+      admin: {
+        ...fromFileOnly,
+        description:
+          'The altitude sent to the next center for a flight between the two altitudes. In hundreds of feet, as ERAM writes them.',
+      },
+      fields: [
+        { name: 'lowerAltitude', type: 'number', required: true },
+        { name: 'upperAltitude', type: 'number', required: true },
+        { name: 'transmittedAltitude', type: 'number', required: true },
+        { name: 'transmittedAltitudeFix', type: 'text' },
+      ],
     },
+    { name: 'faaComment', type: 'textarea', admin: fromFileOnly },
     { name: 'adminComment', type: 'textarea' },
     {
       name: 'event',

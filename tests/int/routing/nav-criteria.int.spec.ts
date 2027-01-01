@@ -29,11 +29,15 @@ async function account(email: string, roles: User['roles'] = []): Promise<User> 
 }
 
 const criteria = {
+  facility: 'ZID',
   eramId: 'XX-DEPARTURE',
   group: 'Q1',
+  groupFacility: 'ZYY',
   equipmentAnyOf: ['G', 'I'],
   equipmentAllOf: ['R', 'D'],
   surveillanceAnyOf: ['CEH'],
+  surveillanceList: 'CEH',
+  advancedNavCapabilityList: ['Q7'],
   qualificationJoin: 'any' as const,
   qualifications: [{ navClass: 'RNV', phase: 'D', level: 1, method: 'Unspecified' }],
 }
@@ -70,9 +74,9 @@ describe('navigation criteria', () => {
   it('are created, changed and deleted by nobody', async () => {
     for (const user of [editor, admin, noRole, undefined]) {
       const as = { collection: 'nav-criteria' as const, user, overrideAccess: false }
-      await expect(payload.create({ ...as, data: { eramId: 'XX-OTHER' } })).rejects.toThrow(
-        NOT_ALLOWED,
-      )
+      await expect(
+        payload.create({ ...as, data: { facility: 'ZID', eramId: 'XX-OTHER' } }),
+      ).rejects.toThrow(NOT_ALLOWED)
       await expect(payload.update({ ...as, id: made.id, data: { group: 'Q2' } })).rejects.toThrow(
         NOT_ALLOWED,
       )
@@ -82,11 +86,28 @@ describe('navigation criteria', () => {
     expect(docs.map((doc) => [doc.eramId, doc.group])).toEqual([['XX-DEPARTURE', 'Q1']])
   })
 
-  it('never share an ERAM id', async () => {
-    expect(
-      await invalid(
-        payload.create({ collection: 'nav-criteria', data: { eramId: 'XX-DEPARTURE' } }),
-      ),
-    ).toEqual(['Value must be unique'])
+  it('never share an ERAM id within a facility, and may across two', async () => {
+    const owned = (facility: string) =>
+      payload.create({ collection: 'nav-criteria', data: { facility, eramId: 'XX-DEPARTURE' } })
+    expect(await invalid(owned('ZID'))).toEqual(['Value must be unique'])
+    expect((await owned('ZYY')).facility).toBe('ZYY')
+  })
+
+  it('are listed by whether a file defines them', async () => {
+    await payload.create({
+      collection: 'nav-criteria',
+      data: { facility: 'ZYY', eramId: 'XX-NOWHERE', defined: false },
+    })
+    const listed = async (defined: boolean) =>
+      (
+        await payload.find({
+          collection: 'nav-criteria',
+          where: { defined: { equals: defined } },
+          user: editor,
+          overrideAccess: false,
+        })
+      ).docs.map(({ eramId }) => eramId)
+    expect(await listed(false)).toEqual(['XX-NOWHERE'])
+    expect(await listed(true)).toEqual(['XX-DEPARTURE'])
   })
 })

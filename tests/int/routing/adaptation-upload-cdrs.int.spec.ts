@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import type { Payload } from 'payload'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/payload-types'
-import { NO_CDRS_MESSAGE, NOT_CDR_FILE_MESSAGE } from '@/routing/adaptation/cdrs'
+import { NOT_CDR_FILE_MESSAGE } from '@/routing/adaptation/cdrs'
 import {
   NOT_ALLOWED_MESSAGE,
   RELEASES,
@@ -49,7 +49,12 @@ beforeEach(async () => {
   await resetDatabase(payload)
   editor = await payload.create({
     collection: 'users',
-    data: { email: 'editor@example.com', password: 'example-password', roles: ['routing:editor'] },
+    data: {
+      email: 'editor@example.com',
+      password: 'example-password',
+      roles: ['routing:editor'],
+      artccs: ['ZID'],
+    },
   })
 })
 
@@ -236,7 +241,7 @@ describe('uploading codedswap_db.csv', () => {
     [
       'no route departing ZID',
       () => texts['cdrs-first.csv'].replaceAll(',ZID,', ',ZXA,'),
-      NO_CDRS_MESSAGE,
+      'That CDR file has no routes departing ZID. Nothing was changed.',
     ],
   ])('refuses a file with %s, writing nothing', async (_name, text, message) => {
     await upload(first())

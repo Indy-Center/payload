@@ -7,11 +7,15 @@ import { image, invalid, removeUploads, upload } from '../partners/helpers'
 
 /**
  * Who may do what with airports, field by field (payload decision 0007). A field someone may not
- * write is ignored, not refused: the save goes through and the field keeps what it held.
+ * write is ignored, not refused: the save goes through and the field keeps what it held. Someone
+ * who may write no field of an airport is refused the save.
  */
 
 let payload: Payload
 let routing: User
+/** A routing editor of a made-up center, and one who is an airports editor too. */
+let zyy: User
+let zyyAirports: User
 let airportsEditor: User
 let admin: User
 let named: User
@@ -67,7 +71,12 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await resetDatabase(payload)
-  routing = await account('routing@example.com', { roles: ['routing:editor'] })
+  routing = await account('routing@example.com', { roles: ['routing:editor'], artccs: ['ZID'] })
+  zyy = await account('zyy@example.com', { roles: ['routing:editor'], artccs: ['ZYY'] })
+  zyyAirports = await account('zyy-airports@example.com', {
+    roles: ['routing:editor', 'airports:editor'],
+    artccs: ['ZYY'],
+  })
   airportsEditor = await account('airports@example.com', { roles: ['airports:editor'] })
   admin = await account('admin@example.com', { roles: ['cms:admin'] })
   named = await account('named@example.com', { cid: CID })
@@ -200,7 +209,11 @@ describe('a routing editor', () => {
   })
 
   it('also saves the pilot fields of an airport that names them as an editor', async () => {
-    const both = await account('both@example.com', { roles: ['routing:editor'], cid: '9000004' })
+    const both = await account('both@example.com', {
+      roles: ['routing:editor'],
+      artccs: ['ZID'],
+      cid: '9000004',
+    })
     const mine = await stored({ editors: ['9000004'] })
     const other = await stored({ icao: 'KXXC', faa: 'XXC', iata: 'XXC' })
     // Naming oneself in the same save doesn't count.
@@ -350,7 +363,13 @@ describe("the airport's form", () => {
 
   it.each([
     ['a routing editor', () => routing, ROUTING_FIELDS],
+    ["another center's routing editor", () => zyy, []],
     ['an airports editor', () => airportsEditor, [...AIRPORTS_EDITOR_FIELDS, ...PILOT_FIELDS]],
+    [
+      "an airports editor who is another center's routing editor",
+      () => zyyAirports,
+      [...AIRPORTS_EDITOR_FIELDS, ...PILOT_FIELDS],
+    ],
     ['the CMS admin', () => admin, [...ROUTING_FIELDS, ...AIRPORTS_EDITOR_FIELDS, ...PILOT_FIELDS]],
     ['an editor it names', () => named, PILOT_FIELDS],
   ])('lets %s change only their own fields', async (_name, who, expected) => {

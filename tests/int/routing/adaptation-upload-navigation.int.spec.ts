@@ -34,7 +34,12 @@ beforeEach(async () => {
   await resetDatabase(payload)
   editor = await payload.create({
     collection: 'users',
-    data: { email: 'editor@example.com', password: 'example-password', roles: ['routing:editor'] },
+    data: {
+      email: 'editor@example.com',
+      password: 'example-password',
+      roles: ['routing:editor'],
+      artccs: ['ZID'],
+    },
   })
 })
 
@@ -299,7 +304,7 @@ describe('uploading the NASR bundle', () => {
       expect(data[key]?.releaseVersion ?? null).toBeNull()
       expect(data[key]?.uploadedAt).toEqual(expect.any(String))
     }
-    expect(data.adr?.uploadedAt ?? null).toBeNull()
+    expect(data.centerReleases ?? []).toEqual([])
   })
 
   it('reports everything unchanged, and writes no row, for the same bundle again', async () => {
@@ -577,7 +582,11 @@ describe('the note of fixes an ADR names that are not stored', () => {
 
     tables['FIX_BASE.csv'].push({ ...tables['FIX_BASE.csv'][5], FIX_ID: 'ZZXYZ' })
     const none = filesOf(await upload({ ...adrFiles(), nasr: tables }))
-    expect(none.adr?.notes ?? []).toEqual([])
+    // What is left is about the class and criteria the file names, which nothing here defines.
+    expect(none.adr!.notes).toEqual([
+      'Record MADEUP1 names class ZXX XXONLYLINE, which no uploaded ACCriteria.xml defines.',
+      'Record MADEUP1 names criteria ZXX RNAV-DEPARTURE, which no uploaded IERRCriteria.xml defines.',
+    ])
   })
 })
 

@@ -178,6 +178,7 @@ describe('a scenery row whose partner was deleted', () => {
         email: 'routing@example.com',
         password: 'example-password',
         roles: ['routing:editor'],
+        artccs: ['ZID'],
       },
     })
 
