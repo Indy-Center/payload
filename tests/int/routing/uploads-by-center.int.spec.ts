@@ -318,10 +318,10 @@ describe('what another center’s upload makes and reports', () => {
 
     const as = { user: zyy, overrideAccess: false } as const
     for (const attempt of [
-      payload.create({ collection, data: { facility: 'ZYY', code: 'QOTHER' }, ...as }),
-      payload.update({ collection, id: made[0].id, data: { label: 'Renamed' }, ...as }),
+      () => payload.create({ collection, data: { facility: 'ZYY', code: 'QOTHER' }, ...as }),
+      () => payload.update({ collection, id: made[0].id, data: { label: 'Renamed' }, ...as }),
     ]) {
-      const error = await attempt.then(
+      const error = await attempt().then(
         () => null,
         (reason: unknown) => reason,
       )
