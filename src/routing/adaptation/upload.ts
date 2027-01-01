@@ -80,7 +80,7 @@ type Parsed = {
  * Each chosen file, read; or a refusal naming every file that is not what it was sent as. Shared
  * files from someone who doesn't keep them are refused before any file is read, and another center's
  * ADAR.xml or ADR.xml once its header says whose it is. That refusal is the only guard on their
- * records, which are written past access.
+ * records, which are written past access. Hands the attempt to whose it is as soon as that is known.
  */
 async function readFiles(req: PayloadRequest, form: FormData, progress: Progress): Promise<Parsed> {
   const chosen = ADAPTATION_FILES.flatMap(({ key, name, shared }) => {
@@ -92,6 +92,7 @@ async function readFiles(req: PayloadRequest, form: FormData, progress: Progress
   if (shared.length > 0 && !keepsSharedData(req.user as User)) {
     throw new APIError(sharedFilesMessage(shared), 403)
   }
+  if (shared.length === chosen.length) await progress.belongsTo({ kind: 'shared' })
   const tooLarge = sizeRefusal(chosen.map(({ blob }) => blob.size))
   if (tooLarge) throw new APIError(tooLarge, 413)
 
@@ -117,11 +118,13 @@ async function readFiles(req: PayloadRequest, form: FormData, progress: Progress
     }
   }
   if (faults.length) throw new ValidationError({ errors: faults })
-  for (const file of [parsed.adar, parsed.adr]) {
-    if (file && !keepsCenter(req.user as User, file.artcc)) {
-      throw new APIError(notYourFileMessage(file.artcc), 403)
-    }
+  const centers = new Set([parsed.adar, parsed.adr].flatMap((file) => (file ? [file.artcc] : [])))
+  for (const artcc of centers) {
+    if (!keepsCenter(req.user as User, artcc)) throw new APIError(notYourFileMessage(artcc), 403)
   }
+  // Files of two centers stay their sender's: either center's editors would see the other's.
+  const [artcc, ...others] = centers
+  if (artcc && others.length === 0) await progress.belongsTo({ kind: 'center', artcc })
   return parsed
 }
 
@@ -510,7 +513,7 @@ export async function adaptationUpload(
   { dryRun }: { dryRun: boolean },
 ): Promise<AdaptationReport> {
   requireEditor(req)
-  const progress = recordProgress(req.payload, dryRun ? 'check' : 'upload')
+  const progress = recordProgress(req.payload, req.user as User, dryRun ? 'check' : 'upload')
   try {
     const report = await checkOrUpload(req, dryRun, progress)
     await progress.end('answered')

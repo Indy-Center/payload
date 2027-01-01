@@ -10,7 +10,7 @@ import {
   type CenterFileKey,
   type ReleaseKey,
 } from './form'
-import { lastProgress, serverStartedAt, type UploadProgress } from './progress'
+import { lastAttempts, serverStartedAt, type UploadProgress } from './progress'
 
 /**
  * The release of one of ERAM's files, or of one thing the NASR bundle supplies, as the
@@ -34,8 +34,8 @@ export type ScreenOpening =
   | { redirect: string }
   | {
       releases: CurrentRelease[]
-      /** How far the last check or upload got, and when this server started. */
-      lastAttempt: UploadProgress | null
+      /** How far the last checks and uploads got, newest first, and when this server started. */
+      lastAttempts: UploadProgress[]
       serverStartedAt: string
     }
 
@@ -75,7 +75,8 @@ function releasesFor(user: User, data: AdaptationDatum): CurrentRelease[] {
  * Opening the adaptation upload screen (routing decision 0004): someone not signed in is sent to
  * sign in and back; anyone signed in who isn't a routing editor or the CMS admin to the admin's
  * own "not allowed" page; a routing editor gets the current release of each of `RELEASES` and of
- * their own centers' files. The endpoints refuse the same people again.
+ * their own centers' files, and the last attempts that are theirs to see. The endpoints refuse the
+ * same people again.
  */
 export async function openAdaptationUpload(
   payload: Payload,
@@ -101,7 +102,7 @@ export async function openAdaptationUpload(
   // checked above, but not other accounts.
   const data = await payload.findGlobal({ slug: 'adaptation-data', depth: 1 })
   return {
-    lastAttempt: await lastProgress(payload),
+    lastAttempts: await lastAttempts(payload, user),
     serverStartedAt: serverStartedAt(),
     releases: releasesFor(user, data),
   }
