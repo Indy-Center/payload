@@ -47,6 +47,10 @@ Every route, in brief. Each family's wiki page has the request, the statuses and
 - `GET /api/routing/v1/airways`, `/departure-procedures` — the airways of the contiguous US, and the departure procedures ZID controls.
 - `GET /api/routing/v1/arrival-procedures`, `/airports` — every arrival procedure, and every airport that has a position.
 - `GET /api/routing/v1/scenarios`, `/scenarios/<id>` — the ATCTrainer scenarios, and one with its aircraft.
+- `GET /api/routing/v2/adars` — every center's routes in ERAM's terms, whatever their shape, and the release of each center's file.
+- `GET /api/routing/v2/adrs` — every center's adapted departure routes, in the same way.
+- `GET /api/routing/v2/aircraft-classes` — the national aircraft classes, and those a v2 route, ADR or crossing line names, with every filter.
+- `GET /api/routing/v2/nav-criteria` — the navigation criteria a v2 route or ADR names, whichever center's.
 
 **The library's and training-tools' reads** ([Courseware](https://github.com/Indy-Center/payload/wiki/API-Courseware), [Training](https://github.com/Indy-Center/payload/wiki/API-Training), [Pilots](https://github.com/Indy-Center/payload/wiki/API-Pilots), [Library](https://github.com/Indy-Center/payload/wiki/API-Library))
 
@@ -100,6 +104,9 @@ The CMS stores ERAM's records as the files have them; what a record means for a 
   - another center's criteria, unless its id is `RNAV-DEPARTURE`, `RNAV-ARRIVAL` or `POINT-TO-POINT`, which v1 serves by id whichever center's it is.
 
   A route or ADR that names one of those classes or criteria is left out with it. A crossing line is not: its class codes are served as written.
+
+- **The v2 reads leave out only an event route that has ended**, as v1 does. A class or criteria no uploaded file defines is served with `defined` false and nothing in it.
+- **A navigation criteria stored before the CMS kept them** has no group facility, surveillance list as written, or advanced navigation capabilities until the next `IERRCriteria.xml` upload. Until then v2 serves its `group` and `icaoSurvList` as null and its `advancedNavCapabilityList` empty.
 
 ## Project layout
 

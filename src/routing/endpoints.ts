@@ -15,6 +15,7 @@ import { scenarioDocument, scenariosDocument } from './scenarios'
 import { adarsV2 } from './v2/adars'
 import { adrsV2 } from './v2/adrs'
 import { aircraftClassesV2 } from './v2/aircraft-classes'
+import { navCriteriaV2 } from './v2/nav-criteria'
 
 /**
  * The guarded reads under `/api/routing/v1/` and `/api/routing/v2/`, each one `routingRead` or
@@ -36,4 +37,5 @@ export const routingEndpoints: Endpoint[] = [
   routingReadV2('adars', adarsV2),
   routingReadV2('adrs', adrsV2),
   routingReadV2('aircraft-classes', aircraftClassesV2),
+  routingReadV2('nav-criteria', navCriteriaV2),
 ]

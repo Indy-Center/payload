@@ -172,6 +172,57 @@ export const classFile = (classes: ClassInFile[]) =>
     }),
   )
 
+/** A criteria as IERRCriteria.xml defines it, with its equipment group and no more than is given. */
+export type CriteriaInFile = {
+  facility: string
+  id: string
+  /** QQGROUP of the criteria's own facility, which asks for G, unless given. */
+  group?: { facility: string; id: string; comm?: string; corequisite?: string; surv?: string }
+  qualification?: {
+    conjunction: 'AND' | 'OR'
+    data: [method: string, navClass: string, phase: string, level: number][]
+  }
+  capabilities?: string[]
+}
+
+/** An IERRCriteria.xml of these criteria. */
+export const criteriaFile = (criteria: CriteriaInFile[], header: Header = {}) => {
+  const records = criteria.map(({ group, ...each }) => ({
+    ...each,
+    group: group ?? { facility: each.facility, id: 'QQGROUP', comm: 'G' },
+  }))
+  return headed(
+    'IERRCriteria_Records',
+    'ZID',
+    header,
+    xml({
+      IERRCriteriaRec: records.map(({ facility, id, group, qualification, capabilities }) => ({
+        IERRCriteriaID: id,
+        OwningFacility: facility,
+        GroupID: group.id,
+        GroupFacility: group.facility,
+        NavQualification: qualification && {
+          Conjunction: qualification.conjunction,
+          NavQualifyData: qualification.data.map(([method, navClass, phase, level]) => ({
+            RouteNavMethod: method,
+            RouteNavClass: navClass,
+            RouteNavPhase: phase,
+            RouteNavLevel: level,
+          })),
+        },
+        AdvancedNavCapabilityList: capabilities && { AdvancedNavCapabilityEntry: capabilities },
+      })),
+      IERRGroups: records.map(({ group }) => ({
+        GroupID: group.id,
+        OwningFacility: group.facility,
+        ICAOCommNavList: group.comm,
+        CorequisiteICAOCommNavList: group.corequisite,
+        ICAOSurvList: group.surv,
+      })),
+    }),
+  )
+}
+
 export type AdarInFile = Shared & { destinationContent?: string[] }
 
 /** An ADAR.xml of routes from KCMH to KIND, by id. */
