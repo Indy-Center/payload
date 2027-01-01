@@ -69,6 +69,7 @@ import * as migration_20270101_084159_adr_named_records from './20270101_084159_
 import * as migration_20270101_091913_adar_other_fields from './20270101_091913_adar_other_fields';
 import * as migration_20270101_120121_user_centers from './20270101_120121_user_centers';
 import * as migration_20270101_120520_route_centers from './20270101_120520_route_centers';
+import * as migration_20270101_143237_center_releases from './20270101_143237_center_releases';
 
 export const migrations = [
   {
@@ -424,6 +425,11 @@ export const migrations = [
   {
     up: migration_20270101_120520_route_centers.up,
     down: migration_20270101_120520_route_centers.down,
-    name: '20270101_120520_route_centers'
+    name: '20270101_120520_route_centers',
+  },
+  {
+    up: migration_20270101_143237_center_releases.up,
+    down: migration_20270101_143237_center_releases.down,
+    name: '20270101_143237_center_releases'
   },
 ];

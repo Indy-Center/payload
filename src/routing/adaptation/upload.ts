@@ -32,8 +32,6 @@ import {
   type AdaptationReport,
   type DetailsReport,
   type RecordReport,
-  type Release,
-  type ReleaseKey,
 } from './form'
 import { readNasrInSteps, type NasrFile } from './nasr'
 import {
@@ -58,6 +56,7 @@ import {
 } from './navigation-upload'
 import { NotThatFile } from './not-that-file'
 import { fillAirportDetails, fillAirportDetailsAfterUpload } from './ourairports'
+import { recordCenterRelease, recordRelease } from './releases'
 import { textChunks } from './xml'
 
 /**
@@ -494,26 +493,6 @@ async function writeNavCriteria(
   return { records: report, notes: [...new Set(notes)], held }
 }
 
-/** Records in the `adaptation-data` Global the release one of `RELEASES` was uploaded from. */
-async function recordRelease(req: PayloadRequest, key: ReleaseKey, release: Release) {
-  await req.payload.updateGlobal({
-    slug: 'adaptation-data',
-    data: {
-      [key]: {
-        releaseVersion: release.version,
-        releaseDate: release.date,
-        uploadedAt: new Date().toISOString(),
-        uploadedBy: req.user?.id ?? null,
-      },
-    },
-    depth: 0,
-    req,
-    // Only an upload writes it: nobody may through the API.
-    overrideAccess: true,
-    context,
-  })
-}
-
 function requireEditor(req: PayloadRequest) {
   if (!mayActAs(req.user as RoleHolder, ROUTING_EDITOR)) {
     throw new APIError(NOT_ALLOWED_MESSAGE, 403)
@@ -611,7 +590,7 @@ async function checkOrUpload(
     criteria: (held.criteria ??= await heldCriteria(req)),
   })
   if (parsed.adar) {
-    const { release } = parsed.adar
+    const { release, artcc } = parsed.adar
     const { notes, ...written } = await writeRoutes(
       req,
       parsed.adar,
@@ -621,10 +600,10 @@ async function checkOrUpload(
     )
     for (const code of written.airportsCreated) airportsAdded.add(code)
     result.files.adar = { release, ...written, ...(notes.length > 0 && { notes }) }
-    if (!dryRun) await recordRelease(req, 'adar', release)
+    if (!dryRun) await recordCenterRelease(req, artcc, 'adar', release)
   }
   if (parsed.adr) {
-    const { release } = parsed.adr
+    const { release, artcc } = parsed.adr
     // Against the fixes there will be after the upload: the bundle's where it is sent.
     const fixes = parsed.nasr?.fixes.kept ?? (await storedFixes(req))
     const { notes: undefinedNames, ...written } = await writeAdrs(
@@ -642,7 +621,7 @@ async function checkOrUpload(
     ]
     for (const code of written.airportsCreated) airportsAdded.add(code)
     result.files.adr = { release, ...written, ...(notes.length > 0 && { notes }) }
-    if (!dryRun) await recordRelease(req, 'adr', release)
+    if (!dryRun) await recordCenterRelease(req, artcc, 'adr', release)
   }
   if (parsed.nasr) {
     const { release } = parsed.nasr

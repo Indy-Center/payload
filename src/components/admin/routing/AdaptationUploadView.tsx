@@ -51,8 +51,8 @@ export async function AdaptationUploadView({
 const shortTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
 
 /**
- * The `adaptation-data` Global as it stands: one row for each of ERAM's files and each thing the
- * NASR bundle supplies.
+ * The `adaptation-data` Global as it stands: one row for each of ERAM's shared files and each thing
+ * the NASR bundle supplies, then one for each file of the reader's centers.
  */
 function Releases({ releases }: { releases: CurrentRelease[] }) {
   return (
@@ -68,9 +68,10 @@ function Releases({ releases }: { releases: CurrentRelease[] }) {
           </tr>
         </thead>
         <tbody>
-          {releases.map(({ key, name, version, date, uploadedAt, uploadedBy }) => (
-            <tr key={key} data-file={name}>
+          {releases.map(({ key, name, artcc, version, date, uploadedAt, uploadedBy }) => (
+            <tr key={`${artcc} ${key}`} data-file={name} data-center={artcc}>
               <th scope="row">
+                {artcc && `${artcc} `}
                 <code>{name}</code>
               </th>
               {uploadedAt ? (

@@ -304,7 +304,7 @@ describe('uploading the NASR bundle', () => {
       expect(data[key]?.releaseVersion ?? null).toBeNull()
       expect(data[key]?.uploadedAt).toEqual(expect.any(String))
     }
-    expect(data.adr?.uploadedAt ?? null).toBeNull()
+    expect(data.centerReleases ?? []).toEqual([])
   })
 
   it('reports everything unchanged, and writes no row, for the same bundle again', async () => {

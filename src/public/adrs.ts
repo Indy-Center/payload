@@ -6,6 +6,7 @@ import {
   classCodes,
   publicRequirements,
   upper,
+  zidRelease,
   type PublicNavRequirement,
 } from './routes'
 import { v1Carries } from './v1-gaps'
@@ -16,7 +17,7 @@ import { v1Carries } from './v1-gaps'
  * decision 0006, ict decisions 0008, 0018 and 0019).
  */
 export type PublicAdrs = {
-  /** The ADR file the records came from; both null before any upload. */
+  /** ZID's ADR file, as its last upload recorded it; both null before any. */
   release: { version: string | null; date: string | null }
   adrs: PublicAdr[]
 }
@@ -81,18 +82,7 @@ export type PublicAdr = {
 export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
   const departure = upper(req.query?.departure)
 
-  const data = await req.payload.findGlobal({
-    slug: 'adaptation-data',
-    // Past access, for the guarded read (payload 0006).
-    overrideAccess: true,
-    depth: 0,
-    select: { adr: { releaseVersion: true, releaseDate: true } },
-    req,
-  })
-  const release = {
-    version: data.adr?.releaseVersion || null,
-    date: data.adr?.releaseDate || null,
-  }
+  const release = await zidRelease(req, 'adr')
 
   const ids = departure ? await airportIds(req, departure) : null
   if (ids?.length === 0) return { release, adrs: [] }

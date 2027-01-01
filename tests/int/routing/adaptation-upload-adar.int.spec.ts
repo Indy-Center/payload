@@ -188,11 +188,15 @@ describe('uploading ADAR.xml', () => {
     expect(codesOf((await routeNamed('TSTC')).aircraftClasses)).toEqual(['NATJ', 'NATK'])
 
     const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
-    expect(global.adar).toMatchObject({
-      releaseVersion: 't301a301',
-      releaseDate: '2027-01-15',
-      uploadedBy: editor.id,
-    })
+    expect(global.centerReleases).toMatchObject([
+      {
+        artcc: 'ZID',
+        file: 'adar',
+        releaseVersion: 't301a301',
+        releaseDate: '2027-01-15',
+        uploadedBy: editor.id,
+      },
+    ])
   })
 
   it('creates an airport it does not have with one identifier, and reports it', async () => {
@@ -288,7 +292,7 @@ describe('uploading ADAR.xml', () => {
     expect(await airportCodes()).toEqual(['I69', 'KCMH', 'KDAY', 'KIND', 'KORD', 'S12', 'XYZ'])
     expect((await payload.find({ collection: 'aircraft-classes', depth: 0 })).docs).toHaveLength(5)
     const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
-    expect(global.adar).toMatchObject({ releaseVersion: 't302a302' })
+    expect(global.centerReleases).toMatchObject([{ releaseVersion: 't302a302' }])
   })
 
   it("makes ZID's routes, and leaves another center's of the same id", async () => {
@@ -373,9 +377,10 @@ describe('uploading ADAR.xml', () => {
       expect(await airportCodes()).toEqual([])
       expect((await payload.find({ collection: 'aircraft-classes' })).docs).toEqual([])
       const global = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
-      for (const release of [global.airport, global.accriteria, global.adar]) {
+      for (const release of [global.airport, global.accriteria]) {
         expect(release?.uploadedAt ?? null).toBeNull()
       }
+      expect(global.centerReleases ?? []).toEqual([])
     })
   })
 

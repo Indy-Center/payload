@@ -1,9 +1,15 @@
 import type { Payload } from 'payload'
 import { formatAdminURL } from 'payload/shared'
-import { mayActAs, type RoleHolder } from '@/cms-admin'
-import type { User } from '@/payload-types'
-import { ROUTING_EDITOR } from '@/routing/access'
-import { ADAPTATION_UPLOAD_PATH, RELEASES, type ReleaseKey } from './form'
+import { mayActAs } from '@/cms-admin'
+import type { AdaptationDatum, User } from '@/payload-types'
+import { centersKept, ROUTING_EDITOR } from '@/routing/access'
+import {
+  ADAPTATION_UPLOAD_PATH,
+  CENTER_FILES,
+  RELEASES,
+  type CenterFileKey,
+  type ReleaseKey,
+} from './form'
 import { lastProgress, serverStartedAt, type UploadProgress } from './progress'
 
 /**
@@ -11,8 +17,10 @@ import { lastProgress, serverStartedAt, type UploadProgress } from './progress'
  * `adaptation-data` Global holds it, for the screen to show.
  */
 export type CurrentRelease = {
-  key: ReleaseKey
+  key: ReleaseKey | CenterFileKey
   name: string
+  /** Whose the file is; null for one every center shares. */
+  artcc: string | null
   version: string | null
   date: string | null
   /** When it was last uploaded, as an ISO time; null if it never has been. */
@@ -31,15 +39,47 @@ export type ScreenOpening =
       serverStartedAt: string
     }
 
+const shown = (stored: AdaptationDatum['airport']) => {
+  const by = stored?.uploadedBy
+  return {
+    version: stored?.releaseVersion || null,
+    date: stored?.releaseDate || null,
+    uploadedAt: stored?.uploadedAt ?? null,
+    uploadedBy: by && typeof by === 'object' ? by.email : null,
+  }
+}
+
+/**
+ * What every center shares, then the files of each center the person keeps. The CMS admin keeps them
+ * all, and sees each that has uploaded one.
+ */
+function releasesFor(user: User, data: AdaptationDatum): CurrentRelease[] {
+  const entries = data.centerReleases ?? []
+  const kept = centersKept(user)
+  const centers =
+    kept === 'all' ? [...(user.artccs ?? []), ...entries.map(({ artcc }) => artcc)] : kept
+  return [
+    ...RELEASES.map(({ key, name }) => ({ key, name, artcc: null, ...shown(data[key]) })),
+    ...[...new Set(centers)].sort().flatMap((artcc) =>
+      CENTER_FILES.map(({ key, name }) => ({
+        key,
+        name,
+        artcc,
+        ...shown(entries.find((entry) => entry.artcc === artcc && entry.file === key)),
+      })),
+    ),
+  ]
+}
+
 /**
  * Opening the adaptation upload screen (routing decision 0004): someone not signed in is sent to
  * sign in and back; anyone signed in who isn't a routing editor or the CMS admin to the admin's
- * own "not allowed" page; a routing editor gets the current release of each of `RELEASES`. The
- * endpoints refuse the same people again.
+ * own "not allowed" page; a routing editor gets the current release of each of `RELEASES` and of
+ * their own centers' files. The endpoints refuse the same people again.
  */
 export async function openAdaptationUpload(
   payload: Payload,
-  user: RoleHolder,
+  user: User | null,
 ): Promise<ScreenOpening> {
   const { routes, admin } = payload.config
   if (!user) {
@@ -63,17 +103,6 @@ export async function openAdaptationUpload(
   return {
     lastAttempt: await lastProgress(payload),
     serverStartedAt: serverStartedAt(),
-    releases: RELEASES.map(({ key, name }) => {
-      const group = data[key]
-      const by = group?.uploadedBy
-      return {
-        key,
-        name,
-        version: group?.releaseVersion || null,
-        date: group?.releaseDate || null,
-        uploadedAt: group?.uploadedAt ?? null,
-        uploadedBy: by && typeof by === 'object' ? (by as User).email : null,
-      }
-    }),
+    releases: releasesFor(user, data),
   }
 }

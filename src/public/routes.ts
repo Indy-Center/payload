@@ -1,4 +1,6 @@
 import type { PayloadRequest, Where } from 'payload'
+import { CENTER } from '@/routing/adaptation/center'
+import type { CenterFileKey } from '@/routing/adaptation/form'
 import { airportCode, type AirportIdentifiers } from '@/routing/airport'
 import { v1Carries } from './v1-gaps'
 
@@ -11,7 +13,7 @@ export type PublicNavRequirement = { criteria: string; priority: number | null }
  * decision 0006, routing decision 0008).
  */
 export type PublicRoutes = {
-  /** The ADAR file the ADAR routes came from, as the last upload recorded it. */
+  /** ZID's ADAR file, as its last upload recorded it. */
   release: {
     /** Null before any ADAR upload, or when the file did not state one. */
     version: string | null
@@ -86,6 +88,23 @@ export const publicRequirements = (
     priority: priority ?? null,
   }))
 
+/** The release ZID last uploaded its file from, whatever another center has uploaded since. */
+export async function zidRelease(
+  req: PayloadRequest,
+  file: CenterFileKey,
+): Promise<PublicRoutes['release']> {
+  const { centerReleases } = await req.payload.findGlobal({
+    slug: 'adaptation-data',
+    // Past access, for the guarded reads (payload 0006).
+    overrideAccess: true,
+    depth: 0,
+    select: { centerReleases: true },
+    req,
+  })
+  const entry = centerReleases?.find((each) => each.artcc === CENTER && each.file === file)
+  return { version: entry?.releaseVersion || null, date: entry?.releaseDate || null }
+}
+
 const ended = (end: string, now: Date) => new Date(end).getTime() < now.getTime()
 
 /** The routes to serve: every one but an event route whose end has passed (routing 0007). */
@@ -102,18 +121,7 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
   const departure = upper(req.query?.departure)
   const arrival = upper(req.query?.arrival)
 
-  const adar = await req.payload.findGlobal({
-    slug: 'adaptation-data',
-    // Past access, for the guarded read (payload 0006).
-    overrideAccess: true,
-    depth: 0,
-    select: { adar: { releaseVersion: true, releaseDate: true } },
-    req,
-  })
-  const release = {
-    version: adar.adar?.releaseVersion || null,
-    date: adar.adar?.releaseDate || null,
-  }
+  const release = await zidRelease(req, 'adar')
 
   const now = new Date()
   const and: Where[] = [notEnded(now)]

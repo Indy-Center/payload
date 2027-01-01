@@ -509,7 +509,7 @@ beforeAll(async () => {
       artccs: ['ZID'],
     },
   })
-  // The migrations leave the airports and the releases alone.
+  // The migrations leave the airports alone, and take the releases back and forward again.
   const airports: Record<string, string> = {}
   for (const code of ['KCMH', 'KORD', 'I69']) {
     const data = code.length === 4 ? { icao: code } : { faa: code }
@@ -520,8 +520,10 @@ beforeAll(async () => {
     slug: 'adaptation-data',
     data: {
       ierrcriteria: release('v203a203'),
-      adar: release('v204a204'),
-      adr: release('v205a205'),
+      centerReleases: [
+        { artcc: 'ZID', file: 'adar', ...release('v204a204') },
+        { artcc: 'ZID', file: 'adr', ...release('v205a205') },
+      ],
     },
   })
 

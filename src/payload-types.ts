@@ -3219,30 +3219,6 @@ export interface AdaptationDatum {
     uploadedAt?: string | null;
     uploadedBy?: (string | null) | User;
   };
-  adar?: {
-    /**
-     * Unknown when empty.
-     */
-    releaseVersion?: string | null;
-    /**
-     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
-     */
-    releaseDate?: string | null;
-    uploadedAt?: string | null;
-    uploadedBy?: (string | null) | User;
-  };
-  adr?: {
-    /**
-     * Unknown when empty.
-     */
-    releaseVersion?: string | null;
-    /**
-     * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
-     */
-    releaseDate?: string | null;
-    uploadedAt?: string | null;
-    uploadedBy?: (string | null) | User;
-  };
   fixes?: {
     /**
      * Unknown when empty.
@@ -3303,6 +3279,23 @@ export interface AdaptationDatum {
     uploadedAt?: string | null;
     uploadedBy?: (string | null) | User;
   };
+  centerReleases?:
+    | {
+        artcc: string;
+        file: 'adar' | 'adr';
+        /**
+         * Unknown when empty.
+         */
+        releaseVersion?: string | null;
+        /**
+         * As the file states it, year first; for what the NASR bundle supplies, the date its cycle takes effect. Unknown when empty.
+         */
+        releaseDate?: string | null;
+        uploadedAt?: string | null;
+        uploadedBy?: (string | null) | User;
+        id?: string | null;
+      }[]
+    | null;
   pilotAirportsSwitchedOn?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
@@ -3373,22 +3366,6 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         uploadedAt?: T;
         uploadedBy?: T;
       };
-  adar?:
-    | T
-    | {
-        releaseVersion?: T;
-        releaseDate?: T;
-        uploadedAt?: T;
-        uploadedBy?: T;
-      };
-  adr?:
-    | T
-    | {
-        releaseVersion?: T;
-        releaseDate?: T;
-        uploadedAt?: T;
-        uploadedBy?: T;
-      };
   fixes?:
     | T
     | {
@@ -3428,6 +3405,17 @@ export interface AdaptationDataSelect<T extends boolean = true> {
         releaseDate?: T;
         uploadedAt?: T;
         uploadedBy?: T;
+      };
+  centerReleases?:
+    | T
+    | {
+        artcc?: T;
+        file?: T;
+        releaseVersion?: T;
+        releaseDate?: T;
+        uploadedAt?: T;
+        uploadedBy?: T;
+        id?: T;
       };
   pilotAirportsSwitchedOn?: T;
   updatedAt?: T;

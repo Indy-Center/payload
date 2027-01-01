@@ -76,16 +76,25 @@ export const fieldOf = (key: AdaptationFileKey): string =>
   ADAPTATION_FILES.find((file) => file.key === key)!.name
 
 /**
- * What the `adaptation-data` Global records a release for, each a group under its key, in the
- * order the screen lists them: ERAM's files by name, then each thing the NASR bundle supplies. The
- * CDRs come from the bundle or from the CDR file alone.
+ * The files that are each a center's own. The `adaptation-data` Global records their releases in a
+ * list, one for each center and file.
+ */
+export const CENTER_FILES = [
+  { key: 'adar', name: 'ADAR.xml' },
+  { key: 'adr', name: 'ADR.xml' },
+] as const satisfies readonly { key: AdaptationFileKey; name: string }[]
+
+export type CenterFileKey = (typeof CENTER_FILES)[number]['key']
+
+/**
+ * What every center shares that the `adaptation-data` Global records a release for, each a group
+ * under its key, in the order the screen lists them: ERAM's files by name, then each thing the NASR
+ * bundle supplies. The CDRs come from the bundle or from the CDR file alone.
  */
 export const RELEASES = [
   { key: 'airport', name: 'Airport.xml' },
   { key: 'accriteria', name: 'ACCriteria.xml' },
   { key: 'ierrcriteria', name: 'IERRCriteria.xml' },
-  { key: 'adar', name: 'ADAR.xml' },
-  { key: 'adr', name: 'ADR.xml' },
   { key: 'fixes', name: 'Fixes' },
   { key: 'airways', name: 'Airways' },
   { key: 'departureProcedures', name: 'Departure procedures' },

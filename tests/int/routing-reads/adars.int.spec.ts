@@ -41,7 +41,11 @@ beforeEach(async () => {
   ).id
   await payload.updateGlobal({
     slug: 'adaptation-data',
-    data: { adar: { releaseVersion: 'EX-1', releaseDate: '2026-03-12' } },
+    data: {
+      centerReleases: [
+        { artcc: 'ZID', file: 'adar', releaseVersion: 'EX-1', releaseDate: '2026-03-12' },
+      ],
+    },
   })
   const criteria = await payload.create({
     collection: 'nav-criteria',

@@ -122,8 +122,10 @@ const codesIn = async (collection: 'airports' | 'aircraft-classes') =>
   )
 const codesOf = (list: unknown) =>
   ((list ?? []) as { code?: string }[]).map((each) => each.code).sort()
-const release = async () =>
-  (await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })).adr ?? {}
+const release = async () => {
+  const { centerReleases } = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
+  return centerReleases?.find(({ artcc, file }) => artcc === 'ZID' && file === 'adr') ?? null
+}
 
 /** The first file with the classes it needs. */
 const first = () => ({ accriteria: texts['accriteria-first.xml'], adr: texts['adr-first.xml'] })
@@ -146,9 +148,7 @@ describe('uploading ADR.xml', () => {
     expect(await adrs()).toEqual([])
     expect(await codesIn('airports')).toEqual([])
     expect(await codesIn('aircraft-classes')).toEqual([])
-    const before = await release()
-    expect(before.uploadedAt ?? null).toBeNull()
-    expect(before.releaseVersion ?? null).toBeNull()
+    expect(await release()).toBeNull()
 
     const uploaded = await upload(first())
 
@@ -237,7 +237,7 @@ describe('uploading ADR.xml', () => {
       releaseDate: '2027-01-15',
       uploadedBy: editor.id,
     })
-    expect(after.uploadedAt).toEqual(expect.any(String))
+    expect(after?.uploadedAt).toEqual(expect.any(String))
   })
 
   it('adds, changes, keeps and removes on later uploads', async () => {
@@ -268,7 +268,7 @@ describe('uploading ADR.xml', () => {
       crossingLines: [{ lineId: 'LINETHREE', applicability: 'adapted' }],
     })
     expect(after.transitionFixes).toHaveLength(1)
-    expect((await release()).releaseVersion).toBe('t502a502')
+    expect((await release())?.releaseVersion).toBe('t502a502')
 
     // The first file again: MADEUP3 is gone from it, and MADEUP2 is as it was.
     const back = await upload({ adr: texts['adr-first.xml'] })
@@ -728,7 +728,7 @@ describe('refusals of ADR.xml', () => {
     expect(await adrs()).toEqual([])
     expect(await codesIn('airports')).toEqual([])
     expect(await codesIn('aircraft-classes')).toEqual([])
-    expect((await release()).uploadedAt ?? null).toBeNull()
+    expect(await release()).toBeNull()
   }
 
   it('refuses another file, naming its root element', async () => {
