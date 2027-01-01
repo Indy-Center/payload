@@ -143,6 +143,35 @@ export const adrFile = (site: string, records: Record<string, AdrInFile>, header
     }),
   )
 
+/** A class as ACCriteria.xml defines it, with the filters given and no other. */
+export type ClassInFile = {
+  facility: string
+  id: string
+  types?: string[]
+  carriers?: string[]
+  engines?: string[]
+  /** An `ACCPerformanceFilter`'s elements. */
+  performance?: Elements
+}
+
+/** An ACCriteria.xml of these classes. */
+export const classFile = (classes: ClassInFile[]) =>
+  headed(
+    'ACCriteria_Records',
+    'ZID',
+    {},
+    xml({
+      AircraftClassCriteria: classes.map((each) => ({
+        AircraftClassCriteriaID: each.id,
+        OwningFacility: each.facility,
+        ACCAircraftTypeFilter: each.types && { AircraftType: each.types },
+        ACCCarrierIdFilter: each.carriers && { CarrierId: each.carriers },
+        ACCEngineTypeFilter: each.engines && { EngineType: each.engines },
+        ACCPerformanceFilter: each.performance,
+      })),
+    }),
+  )
+
 export type AdarInFile = Shared & { destinationContent?: string[] }
 
 /** An ADAR.xml of routes from KCMH to KIND, by id. */

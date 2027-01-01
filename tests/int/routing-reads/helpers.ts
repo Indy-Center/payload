@@ -22,7 +22,7 @@ const V1_READS = [
 ]
 
 /** The v2 reads, which serve ERAM's records in its files' own terms. */
-const V2_READS = ['adars', 'adrs']
+const V2_READS = ['adars', 'adrs', 'aircraft-classes']
 
 /** The path of every guarded read. */
 export const ROUTING_PATHS = [
