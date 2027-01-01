@@ -23,14 +23,15 @@ export function normaliseTypes(value: unknown): unknown {
 }
 
 /**
- * A new class needs a facility. A stored one may have none until the next `ACCriteria.xml` gives it
- * one, and can be saved meanwhile.
+ * A class needs a facility. One stored before classes had one has none until the next
+ * `ACCriteria.xml` gives it one, and can be saved meanwhile; `stored` is what the class had before
+ * the save. A class that has one keeps one.
  */
 export function facilityProblem(
   value: string | null | undefined,
-  operation: string | undefined,
+  { operation, stored }: { operation?: string; stored?: string | null },
 ): string | true {
-  if (!value && operation === 'update') return true
+  if (!value && operation === 'update' && !stored) return true
   return value && FACILITY_PATTERN.test(value) ? true : FACILITY_MESSAGE
 }
 

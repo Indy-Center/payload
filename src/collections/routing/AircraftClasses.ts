@@ -64,8 +64,10 @@ export const AircraftClasses: CollectionConfig = {
       index: true,
       defaultValue: CENTER,
       hooks: { beforeValidate: [({ value }) => upperCase(value)] },
-      validate: (value: string | null | undefined, { operation }: { operation?: string }) =>
-        facilityProblem(value, operation),
+      validate: (
+        value: string | null | undefined,
+        { operation, previousValue }: { operation?: string; previousValue?: string | null },
+      ) => facilityProblem(value, { operation, stored: previousValue }),
       admin: { description: 'Who owns the class: NAT for a national one, else a center.' },
     },
     {

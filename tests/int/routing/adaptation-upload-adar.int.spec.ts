@@ -732,7 +732,13 @@ describe('uploading ADAR.xml', () => {
         collection: 'aircraft-classes',
         data: { code: 'QOLD', types: ['B738'] },
       })
-      await payload.update({ collection: 'aircraft-classes', id, data: { facility: null } })
+      // Below the collection's rules, which let no save clear it.
+      await payload.db.updateOne({
+        collection: 'aircraft-classes',
+        id,
+        data: { facility: null },
+        req: {},
+      })
 
       const answer = await upload({ adar: routeFile({ classes: [['ZYY', 'QOLD']] }) })
 

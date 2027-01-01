@@ -35,7 +35,7 @@ const makeClass = async (facility: string | null, code: string) => {
     data: { facility: facility ?? 'ZID', code },
   })
   if (!facility) {
-    await payload.update({ collection: 'aircraft-classes', id, data: { facility: null } })
+    await query('update aircraft_classes set facility = null where id = $1', [id])
   }
   return id
 }

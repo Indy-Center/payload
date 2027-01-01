@@ -122,6 +122,20 @@ describe('an aircraft class facility', () => {
       'A facility is three letters or digits, such as NAT or ZID.',
     ])
   })
+
+  // That one stored with none can still be saved is in class-and-criteria-facilities.int.spec.ts.
+  it.each([null, '', ' '])('can’t be cleared, to %j, from a class that has one', async (empty) => {
+    const made = await create({ code: 'XJET', facility: 'ZYY' })
+    const clearing = payload.update({
+      collection: 'aircraft-classes',
+      id: made.id,
+      data: { facility: empty },
+      ...as(editor),
+    })
+    expect(await invalid(clearing)).toEqual([
+      'A facility is three letters or digits, such as NAT or ZID.',
+    ])
+  })
 })
 
 describe('whether an aircraft class is defined', () => {
