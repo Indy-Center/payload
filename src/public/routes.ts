@@ -5,9 +5,9 @@ import { airportCode, type AirportIdentifiers } from '@/routing/airport'
 export type PublicNavCriteria = 'rnav-departure' | 'rnav-arrival' | 'point-to-point'
 
 /**
- * What `GET /api/public/v1/routes` serves: the routes, with the ADAR release they came from. A
- * contract with apps we don't deploy: it is written here, not taken from `payload-types`
- * (payload decision 0005, routing decision 0008).
+ * The routes, with the ADAR release they came from: what `GET /api/routing/v1/adars` serves, there
+ * under `adars`. A contract with ICT: it is written here, not taken from `payload-types` (payload
+ * decision 0006, routing decision 0008).
  */
 export type PublicRoutes = {
   /** The ADAR file the ADAR routes came from, as the last upload recorded it. */
@@ -53,7 +53,7 @@ export const upper = (value: unknown): string | null =>
 export async function airportIds(req: PayloadRequest, code: string): Promise<string[]> {
   const { docs } = await req.payload.find({
     collection: 'airports',
-    // Past access, for the public reads (payload 0005) and the guarded ones (payload 0006).
+    // Past access, for the guarded reads (payload 0006).
     overrideAccess: true,
     where: { or: [{ icao: { equals: code } }, { faa: { equals: code } }] },
     pagination: false,
@@ -89,7 +89,7 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
 
   const adar = await req.payload.findGlobal({
     slug: 'adaptation-data',
-    // Past access, for the public read (payload 0005) and the guarded one (payload 0006).
+    // Past access, for the guarded read (payload 0006).
     overrideAccess: true,
     depth: 0,
     select: { adar: { releaseVersion: true, releaseDate: true } },

@@ -15,7 +15,7 @@ import {
 
 /**
  * A group of aircraft types, or of carriers, a route is valid for (routing decisions 0002, 0009),
- * edited by hand or filled from an upload. The public aircraft-classes read serves each one's code,
+ * edited by hand or filled from an upload. The guarded aircraft-classes read serves each one's code,
  * label, types and carriers.
  */
 export const AircraftClasses: CollectionConfig = {

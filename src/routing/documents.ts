@@ -3,16 +3,16 @@ import { routesDocument, type PublicRoute, type PublicRoutes } from '@/public/ro
 import { airportCode } from './airport'
 
 /**
- * What `GET /api/routing/v1/adars` serves: the public `routes` body with its one key renamed
- * (payload decision 0006). RMT, manual and event routes are in it too, told apart by `source`. A
- * contract with ICT, written here and not taken from `payload-types`.
+ * What `GET /api/routing/v1/adars` serves: the body `routesDocument` builds, with its one key
+ * renamed (payload decision 0006). RMT, manual and event routes are in it too, told apart by
+ * `source`. A contract with ICT, written here and not taken from `payload-types`.
  */
 export type RoutingAdars = {
   release: PublicRoutes['release']
   adars: PublicRoute[]
 }
 
-/** Built by the public read's own function, `departure` and `arrival` filters included. */
+/** `routesDocument`'s routes, `departure` and `arrival` filters included. */
 export async function adarsDocument(req: PayloadRequest): Promise<RoutingAdars> {
   const { release, routes } = await routesDocument(req)
   return { release, adars: routes }

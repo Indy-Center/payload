@@ -1,7 +1,6 @@
 import type { Payload } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { resetDatabase, testPayload } from '../courseware/helpers'
-import { readPublic } from '../public/helpers'
 import { readRouting } from './helpers'
 
 let payload: Payload
@@ -93,15 +92,6 @@ describe('GET /api/routing/v1/adars', () => {
       order: 10,
       event: null,
     })
-  })
-
-  it('equals the public routes body with the one key renamed', async () => {
-    for (const query of ['', '?departure=KXAA', '?arrival=1x1', '?departure=KZZZ']) {
-      const { release, routes, ...rest } = (await readPublic(payload, `/public/v1/routes${query}`))
-        .body
-      expect(rest).toEqual({})
-      expect((await read(query)).body, query).toEqual({ release, adars: routes })
-    }
   })
 
   it('keeps the departure and arrival filters', async () => {

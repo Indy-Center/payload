@@ -35,18 +35,15 @@ Every route, in brief. Each family's wiki page has the request, the statuses and
 
 - `GET /api/public/v1/credentials` — the credentials Indy issues.
 - `GET /api/public/v1/positions` — ZID's positions.
-- `GET /api/public/v1/routes` — the routes (`?departure=`, `?arrival=`).
-- `GET /api/public/v1/aircraft-classes` — the aircraft classes.
-- `GET /api/public/v1/nav-criteria` — what each navigation criteria requires.
-- `GET /api/public/v1/adrs` — ERAM's adapted departure routes (`?departure=`).
-- `GET /api/public/v1/cdrs` — the FAA's coded departure routes departing ZID (`?departure=`, `?arrival=`).
-- `GET /api/public/v1/fixes` — fixes and navaids (`?inArea=true`, `?ids=`).
-- `GET /api/public/v1/airways` — the airways of the contiguous US.
-- `GET /api/public/v1/departure-procedures` — the departure procedures ZID controls.
 
 **ICT's reads: `Authorization: Bearer <ICT_API_TOKEN>`, never cached** ([Routing](https://github.com/Indy-Center/payload/wiki/API-Routing))
 
-- `GET /api/routing/v1/adars`, `/aircraft-classes`, `/nav-criteria`, `/adrs`, `/cdrs`, `/fixes`, `/airways`, `/departure-procedures` — what the public read of the same name answers (`adars` is the public `routes` under another key).
+- `GET /api/routing/v1/adars` — the routes (`?departure=`, `?arrival=`).
+- `GET /api/routing/v1/aircraft-classes`, `/nav-criteria` — the aircraft classes, and what each navigation criteria requires.
+- `GET /api/routing/v1/adrs` — ERAM's adapted departure routes (`?departure=`).
+- `GET /api/routing/v1/cdrs` — the FAA's coded departure routes departing ZID (`?departure=`, `?arrival=`).
+- `GET /api/routing/v1/fixes` — fixes and navaids (`?inArea=true`, `?ids=`).
+- `GET /api/routing/v1/airways`, `/departure-procedures` — the airways of the contiguous US, and the departure procedures ZID controls.
 - `GET /api/routing/v1/arrival-procedures`, `/airports` — every arrival procedure, and every airport that has a position.
 - `GET /api/routing/v1/scenarios`, `/scenarios/<id>` — the ATCTrainer scenarios, and one with its aircraft.
 

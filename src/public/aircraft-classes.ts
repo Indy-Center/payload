@@ -1,8 +1,8 @@
 import type { PayloadRequest } from 'payload'
 
 /**
- * An aircraft class as `GET /api/public/v1/aircraft-classes` serves it (routing decision 0008). A
- * contract with apps we don't deploy: it is written here, not taken from `payload-types`.
+ * An aircraft class as `GET /api/routing/v1/aircraft-classes` serves it (routing decision 0008). A
+ * contract with ICT: it is written here, not taken from `payload-types`.
  */
 export type PublicAircraftClass = {
   /** What a route's `aircraftClasses` names. */
@@ -22,7 +22,7 @@ export type PublicAircraftClass = {
 export async function aircraftClassesDocument(req: PayloadRequest): Promise<PublicAircraftClass[]> {
   const { docs } = await req.payload.find({
     collection: 'aircraft-classes',
-    // Past access, for the public read (payload 0005) and the guarded one (payload 0006).
+    // Past access, for the guarded read (payload 0006).
     overrideAccess: true,
     pagination: false,
     sort: 'code',
