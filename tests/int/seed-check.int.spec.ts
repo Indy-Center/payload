@@ -121,15 +121,46 @@ describe('the browser-check seed', () => {
       overrideAccess: false,
     })
     expect(airports.docs.map((airport) => airport.code).sort()).toEqual(['KXAA', 'XB1'])
-    // ...and the two aircraft classes, one with a long list of types.
+    // ...and the four aircraft classes, one with a long list of types.
     const classes = await payload.find({
       collection: 'aircraft-classes',
       user: routing,
       overrideAccess: false,
       pagination: false,
     })
-    expect(classes.docs.map((one) => one.code).sort()).toEqual(['XJET', 'XPIS'])
+    expect(classes.docs.map((one) => one.code).sort()).toEqual(['XENG', 'XJET', 'XNONE', 'XPIS'])
     expect(Math.max(...classes.docs.map((one) => one.types?.length ?? 0))).toBeGreaterThan(100)
+    const classNamed = (code: string) => classes.docs.find((one) => one.code === code)
+    expect(classNamed('XENG')).toMatchObject({ engineTypes: ['T'], defined: true })
+    expect(classNamed('XNONE')).toMatchObject({ facility: 'ZYY', defined: false })
+    // Two criteria of one id to tell apart in the picker, and one no file defines.
+    const criteria = await payload.find({
+      collection: 'nav-criteria',
+      sort: 'title',
+      user: routing,
+      overrideAccess: false,
+    })
+    expect(criteria.docs.map((one) => [one.title, one.defined])).toEqual([
+      ['ZID TST-DEPART', true],
+      ['ZID TST-RETIRED', true],
+      ['ZYY TST-DEPART', true],
+      ['ZYY TST-NOWHERE', false],
+    ])
+    // A route and an ADR that exclude a class, and a silent route.
+    const as = { depth: 0, user: routing, overrideAccess: false } as const
+    const route = (key: string) =>
+      payload.findByID({ collection: 'adars', id: records.adars[key].id, ...as })
+    const excluding = { excludedAircraftClasses: [records['aircraft-classes'].XENG.id] }
+    expect(await route('excludes')).toMatchObject({ source: 'manual', ...excluding })
+    expect(await route('silent')).toMatchObject({
+      routeString: null,
+      silentRouteString: '..SSSSS..TTTTT.',
+    })
+    const adr = { collection: 'adrs', id: records.adrs.excludes.id } as const
+    expect(await payload.findByID({ ...adr, ...as })).toMatchObject({
+      ...excluding,
+      crossingLines: [{ classCriteria: [{ excluded: false }, { code: 'XENG', excluded: true }] }],
+    })
 
     // Optional courses: the Training Admin's, one for anyone and two for a certification.
     const { user: trainingAdmin } = await payload.login({

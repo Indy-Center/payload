@@ -797,7 +797,10 @@ async function seedAirports(payload: Payload): Promise<MadeIn> {
   return into
 }
 
-/** Two made-up classes: a short one, and one with a long list of types to fill the form. */
+/**
+ * Four made-up classes: a short one, one with a long list of types to fill the form, one with the
+ * engine and performance filters, and one no file defines.
+ */
 async function seedAircraftClasses(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
   await make(payload, into, 'aircraft-classes', 'XJET', {
@@ -815,12 +818,33 @@ async function seedAircraftClasses(payload: Payload): Promise<MadeIn> {
     label: 'Example pistons',
     types: many,
   })
+  await make(payload, into, 'aircraft-classes', 'XENG', {
+    facility: 'ZYY',
+    code: 'XENG',
+    label: 'Example fast turboprops',
+    types: ['DH8D', 'AT76'],
+    engineTypes: ['T'],
+    performance: {
+      climbDescentIndicator: 'CLIMB',
+      referenceAltitude: 150,
+      minAltitudeRate: 1200,
+      minSpeedTas: 260,
+    },
+  })
+  // As an upload makes a class that a record names and no file defines.
+  await make(payload, into, 'aircraft-classes', 'XNONE', {
+    facility: 'ZYY',
+    code: 'XNONE',
+    label: '',
+    defined: false,
+  })
   return into
 }
 
 /**
- * Two made-up navigation criteria: one with every list filled, under an id the upload fixture also
- * has, and one the fixture leaves out.
+ * Four made-up navigation criteria: one with every list filled, under an id the upload fixture also
+ * has; one the fixture leaves out; another center's of the first one's id; and one no file defines,
+ * as an upload makes it for a record that names it.
  */
 async function seedNavCriteria(payload: Payload): Promise<MadeIn> {
   const into: MadeIn = {}
@@ -844,14 +868,28 @@ async function seedNavCriteria(payload: Payload): Promise<MadeIn> {
     equipmentAllOf: ['W'],
     qualificationJoin: 'all',
   })
+  await make(payload, into, 'nav-criteria', 'otherCenter', {
+    facility: 'ZYY',
+    eramId: 'TST-DEPART',
+    group: 'Q7',
+    equipmentAnyOf: ['R'],
+    qualificationJoin: 'all',
+  })
+  await make(payload, into, 'nav-criteria', 'undefined', {
+    facility: 'ZYY',
+    eramId: 'TST-NOWHERE',
+    defined: false,
+  })
   return into
 }
 
 type RouteParts = { airports: MadeIn; classes: MadeIn; criteria: MadeIn }
 
 /**
- * Three made-up routes between the seeded airports: a permanent manual one, an event one, and one
- * that reads as if it came from the ADAR file, to show its note. All values are invented.
+ * Six made-up routes between the seeded airports: a permanent manual one, one that excludes a class,
+ * an event one, and three that read as if they came from the ADAR file: one to show its note, one
+ * naming a class and a criteria no file defines, and a silent one with every field only the file
+ * fills. All values are invented.
  */
 async function seedRoutes(
   payload: Payload,
@@ -891,13 +929,53 @@ async function seedRoutes(
     autoRouteLimit: 3,
     faaComment: 'Made-up FAA comment for checking the form.',
   })
+  await make(payload, into, 'adars', 'excludes', {
+    routeString: '..OOOOO..PPPPP.',
+    departures,
+    arrivals,
+    aircraftClasses: [classes.XJET.id],
+    excludedAircraftClasses: [classes.XENG.id],
+    navRequirements: [{ criteria: criteria.otherCenter.id, priority: 1 }],
+    order: 30,
+  })
+  await make(payload, into, 'adars', 'undefined', {
+    source: 'adar',
+    adarId: 'EXAMPLE-0002',
+    routeString: '..QQQQQ..RRRRR.',
+    departures,
+    arrivals,
+    aircraftClasses: [classes.XNONE.id],
+    navRequirements: [{ criteria: criteria.undefined.id, priority: 1 }],
+    order: 40,
+  })
+  await make(payload, into, 'adars', 'silent', {
+    source: 'adar',
+    adarId: 'EXAMPLE-0003',
+    silentRouteString: '..SSSSS..TTTTT.',
+    clearanceText: 'MADE-UP CLEARANCE TEXT',
+    departures,
+    arrivals,
+    order: 50,
+    departureContentCriteria: ['..SSSSS..'],
+    destinationContentCriteria: ['..TTTTT.', '..UUUUU.'],
+    transmittedAltitudes: [
+      {
+        lowerAltitude: 0,
+        upperAltitude: 170,
+        transmittedAltitude: 130,
+        transmittedAltitudeFix: 'TTTTT',
+      },
+      { lowerAltitude: 171, upperAltitude: 999, transmittedAltitude: 270 },
+    ],
+  })
   return into
 }
 
 /**
- * Three made-up adapted departure routes from the seeded airports: one with every field filled (each
- * kind of transition fix, a crossing line with a route list and one without), one with only what a
- * record must have, and a silent one.
+ * Four made-up adapted departure routes from the seeded airports: one with every field filled but
+ * the excluded classes (each kind of transition fix, a crossing line with a route list and one
+ * without), one with only what a record must have, a silent one, and one that excludes a class, as
+ * its crossing line does.
  */
 async function seedAdrs(
   payload: Payload,
@@ -915,6 +993,7 @@ async function seedAdrs(
     navRequirements: [{ criteria: criteria.full.id, priority: 1 }],
     routeString: '.HHHH3.IIIII..',
     procedure: 'HHHH3',
+    airways: ['X998', 'X999'],
     protectedAreaOverwrite: 'Prohibit',
     contentCriteria: ['..IIIII..JJJJJ..'],
     faaComment: 'Made-up FAA comment for checking the form.',
@@ -980,6 +1059,37 @@ async function seedAdrs(
     order: 30,
     silentRouteString: '..MMMMM010020..NNNNN..',
     transitionFixes: [{ fix: 'NNNNN', region: 'X1', kind: 'explicit', index: 4 }],
+  })
+  await make(payload, into, 'adrs', 'excludes', {
+    adrId: 'EXAMPLE-ADR-4',
+    airports: [airports.KXAA.id],
+    lowerAltitude: 0,
+    upperAltitude: 99900,
+    order: 40,
+    excludedAircraftClasses: [classes.XENG.id],
+    routeString: '..VVVVV..',
+    transitionFixes: [{ fix: 'VVVVV', region: 'X1', kind: 'explicit', index: 2 }],
+    crossingLines: [
+      {
+        lineId: 'EXAMPLE-LINE-3',
+        transitionFix: 'VVVVV',
+        region: 'X1',
+        distance: 70,
+        lowerAltitude: 0,
+        upperAltitude: 99900,
+        airports: ['KXAA'],
+        classCriteria: [
+          { facility: 'ZID', code: 'XJET', excluded: false },
+          { facility: 'ZYY', code: 'XENG', excluded: true },
+        ],
+        applicability: 'adapted',
+        prefersLine: false,
+        points: [
+          { latitude: 38, longitude: -87 },
+          { latitude: 39, longitude: -87 },
+        ],
+      },
+    ],
   })
   return into
 }
