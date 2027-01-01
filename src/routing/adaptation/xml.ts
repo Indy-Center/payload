@@ -26,6 +26,8 @@ export const childrenOf = (element: XmlElement, name: string): XmlElement[] =>
 export const textOf = (element: XmlElement, name: string): string | null =>
   childOf(element, name)?.text.trim() || null
 
+/** The center a file was made for, by its three-character id. */
+const SITE_ID = /Local SITE ID\s*:\s*([A-Z0-9]{3})(?![A-Z0-9])/i
 const RELEASE_VERSION = /Local Release Version\s*:\s*(\S+)/
 /** The header's date is month, day, year: `03-09-2026 14:42:55`. */
 const RELEASE_DATE = /\bDate\s*:\s*(\d{2})-(\d{2})-(\d{4})\b/
@@ -39,18 +41,41 @@ export async function* textChunks(blob: Blob): AsyncIterable<string> {
   yield decoder.decode()
 }
 
+/** An adaptation file's root element, and how a refusal names it, such as "an ACCriteria file". */
+type FileKind = { root: string; kind: string }
+
 /**
  * Reads `source` as the adaptation file whose root element is `root`, calling `onRecord` with each
  * child of the root. Answers the release its header comment names (the release is unknown where
- * the header doesn't say). Refuses, as `NotThatFile`, a file with another root or that isn't XML;
- * `kind` names the file in the refusal, such as "an ACCriteria file".
+ * the header doesn't say). Refuses, as `NotThatFile`, a file with another root or that isn't XML.
  */
-export async function readRecords(
+export const readRecords = async (
   source: XmlSource,
-  { root, kind }: { root: string; kind: string },
+  file: FileKind,
   onRecord: (record: XmlElement) => void,
-): Promise<Release> {
+): Promise<Release> => (await readFile(source, file, onRecord)).release
+
+/**
+ * As `readRecords`, for a file that holds one center's own records: answers the center too, and
+ * refuses a file whose header doesn't name one.
+ */
+export async function readCenterRecords(
+  source: XmlSource,
+  file: FileKind,
+  onRecord: (record: XmlElement) => void,
+): Promise<{ release: Release; artcc: string }> {
+  const { release, artcc } = await readFile(source, file, onRecord)
+  if (!artcc) throw new NotThatFile("That file doesn't say which center it is for.")
+  return { release, artcc }
+}
+
+async function readFile(
+  source: XmlSource,
+  { root, kind }: FileKind,
+  onRecord: (record: XmlElement) => void,
+): Promise<{ release: Release; artcc: string | null }> {
   const release: Release = { version: null, date: null }
+  let artcc: string | null = null
   const parser = new SaxesParser()
   const open: XmlElement[] = []
   let depth = 0
@@ -61,6 +86,7 @@ export async function readRecords(
   })
   parser.on('comment', (comment) => {
     if (!inHeader) return
+    artcc ??= comment.match(SITE_ID)?.[1].toUpperCase() ?? null
     release.version ??= comment.match(RELEASE_VERSION)?.[1] ?? null
     const date = comment.match(RELEASE_DATE)
     if (date) release.date ??= `${date[3]}-${date[1]}-${date[2]}`
@@ -91,5 +117,5 @@ export async function readRecords(
   if (typeof source === 'string') parser.write(source)
   else for await (const chunk of source) parser.write(chunk)
   parser.close()
-  return release
+  return { release, artcc }
 }

@@ -65,7 +65,8 @@ const lineClassOf = (facility: string, code: string, excluded = false) =>
   classOf(facility, code, excluded, 'ADRLineACCCriteriaList')
 const criteriaOf = (facility: string, id: string, priority = '1') =>
   `<ADRIERRCriteria><IERRCriteriaID>${id}</IERRCriteriaID><IERRFacility>${facility}</IERRFacility><RoutePriority>${priority}</RoutePriority></ADRIERRCriteria>`
-const fileOf = (...records: string[]) => `<ADR_Records>${records.join('')}</ADR_Records>`
+const fileOf = (...records: string[]) =>
+  `<ADR_Records><!-- Local SITE ID : ZID -->${records.join('')}</ADR_Records>`
 const faultsOf = async (...records: string[]) =>
   (await readAdr(fileOf(...records))).faults.map(({ message }) => message)
 

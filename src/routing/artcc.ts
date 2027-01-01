@@ -12,6 +12,8 @@ export const ARTCCS_MESSAGE = 'Give each center by its three-character id, such 
 export const CHOOSE_CENTER_MESSAGE = 'Choose which center the route is for.'
 export const NO_CENTER_MESSAGE = "You aren't an editor for any center."
 export const notYourCenterMessage = (artcc: string) => `You aren't an editor for ${artcc}.`
+export const notYourFileMessage = (artcc: string) =>
+  `That file is ${artcc}'s. ${notYourCenterMessage(artcc)}`
 
 /** An id upper-cased and trimmed; anything that is not text is left for the checks. */
 export const artccValue = (value: unknown): unknown =>

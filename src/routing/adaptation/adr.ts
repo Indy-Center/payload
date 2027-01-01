@@ -13,7 +13,14 @@ import {
 import { parseCoordinate } from './airport'
 import type { Release } from './form'
 import type { NamingRecord } from './named-records'
-import { childOf, childrenOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
+import {
+  childOf,
+  childrenOf,
+  readCenterRecords,
+  textOf,
+  type XmlElement,
+  type XmlSource,
+} from './xml'
 
 /**
  * `ADR.xml`, read for adapted departure routes (ict 0018, 0019). Each `ADRRecord` becomes the
@@ -74,6 +81,8 @@ export type AdrRecord = NamingRecord & {
 
 export type AdrFile = {
   release: Release
+  /** The center its header names, whose ADRs these are. */
+  artcc: string
   /** The records, to be written only where there are no faults. */
   records: AdrRecord[]
   /** Every fault the file shows on its own; the upload is refused if there is one. */
@@ -260,7 +269,7 @@ export async function readAdr(source: XmlSource): Promise<AdrFile> {
   const repeated = new Set<string>()
   let index = -1
 
-  const release = await readRecords(
+  const { release, artcc } = await readCenterRecords(
     source,
     { root: 'ADR_Records', kind: 'an ADR file' },
     (element) => {
@@ -305,10 +314,11 @@ export async function readAdr(source: XmlSource): Promise<AdrFile> {
     },
   )
 
-  // Written, a file with no records would remove every ADR, which no one sends it to do.
+  // Written, a file with no records would remove every ADR of its center, which no one sends it to
+  // do.
   if (records.length === 0 && faults.length === 0) {
     faults.push({ index: 0, message: NO_ADRS_MESSAGE })
   }
 
-  return { release, records, faults, notes, airportIds }
+  return { release, artcc, records, faults, notes, airportIds }
 }

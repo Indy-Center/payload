@@ -4,7 +4,8 @@
  *
  * - ADAR routes: a routing editor makes, reads, changes and deletes those of the centers in their
  *   `artccs`, and the CMS admin every center's.
- * - ADRs: read by the same rule. Only an upload writes them, past access.
+ * - ADRs: read by the same rule. Only an upload writes them, past access. An upload of `ADAR.xml` or
+ *   `ADR.xml` is itself taken only from someone who keeps the file's center.
  * - Aircraft classes: every routing editor reads them. Every center shares them, so only those who
  *   hold ZID, and the CMS admin, make, change and delete them.
  * - The rest: every routing editor reads them, and only an upload writes them, past access.
@@ -35,14 +36,16 @@ export function centersKept(someone: Person): 'all' | string[] {
   return mayActAs(someone, ROUTING_EDITOR) ? (someone?.artccs ?? []) : []
 }
 
+export function keepsCenter(someone: Person, artcc: string): boolean {
+  const centers = centersKept(someone)
+  return centers === 'all' || centers.includes(artcc)
+}
+
 /**
  * Whether they keep the data every center shares, such as the airports and the national files: a
  * routing editor of Indy Center's, or the CMS admin.
  */
-export function keepsSharedData(someone: Person): boolean {
-  const centers = centersKept(someone)
-  return centers === 'all' || centers.includes(CENTER)
-}
+export const keepsSharedData = (someone: Person): boolean => keepsCenter(someone, CENTER)
 
 export const sharedDataKeepersOnly: Access = ({ req }) => keepsSharedData(req.user as Person)
 

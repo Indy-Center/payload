@@ -464,7 +464,7 @@ describe('the classes and criteria ADR.xml names', () => {
       )
       .join('')
   /** An ADR file of one record, QDDEP1, naming these. */
-  const adrFile = (named: Named) => `<ADR_Records><ADRRecord>
+  const adrFile = (named: Named) => `<ADR_Records><!-- Local SITE ID : ZID --><ADRRecord>
     <ADR_ID>QDDEP1</ADR_ID>
     <UpperAltitude>99900</UpperAltitude><LowerAltitude>0</LowerAltitude><Order>1</Order>
     <ADRAutoRouteAlphas><RouteString>..ZZQQQ..</RouteString></ADRAutoRouteAlphas>
@@ -488,7 +488,7 @@ describe('the classes and criteria ADR.xml names', () => {
     </ADRCrossingLine>
   </ADRRecord></ADR_Records>`
   /** An ADAR file of one record, QDROUTE1, naming these. */
-  const adarFile = (named: Named) => `<ADAR_Records><ADARRecord>
+  const adarFile = (named: Named) => `<ADAR_Records><!-- Local SITE ID : ZID --><ADARRecord>
     <ADAR_ID>QDROUTE1</ADAR_ID>
     <UpperAltitude>99900</UpperAltitude><LowerAltitude>0</LowerAltitude><Order>1</Order>
     <ADARAutoRouteAlphas><RouteString>..ZZQQQ.</RouteString></ADARAutoRouteAlphas>
@@ -738,7 +738,7 @@ describe('refusals of ADR.xml', () => {
   })
 
   it('refuses a file with no records, so it can’t remove every ADR', async () => {
-    await refused({ adr: '<ADR_Records/>' }, [
+    await refused({ adr: '<!-- Local SITE ID : ZID --><ADR_Records/>' }, [
       'That ADR.xml has no routes in it. Nothing was changed.',
     ])
   })

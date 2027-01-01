@@ -11,7 +11,14 @@ import {
 } from '@/routing/route'
 import type { Release } from './form'
 import { owned, type Named, type NamingRecord } from './named-records'
-import { childOf, childrenOf, readRecords, textOf, type XmlElement, type XmlSource } from './xml'
+import {
+  childOf,
+  childrenOf,
+  readCenterRecords,
+  textOf,
+  type XmlElement,
+  type XmlSource,
+} from './xml'
 
 /**
  * `ADAR.xml`, read for routes (routing decisions 0001, 0002, 0004, 0005). Each `ADARRecord` becomes
@@ -54,6 +61,8 @@ export type AdarFault = {
 
 export type AdarFile = {
   release: Release
+  /** The center its header names, whose routes these are. */
+  artcc: string
   records: AdarRecord[]
   /** Every fault the file shows on its own; the upload is refused if there is one. */
   faults: AdarFault[]
@@ -215,7 +224,7 @@ export async function readAdar(source: XmlSource): Promise<AdarFile> {
   const repeated = new Set<string>()
   let index = -1
 
-  const release = await readRecords(
+  const { release, artcc } = await readCenterRecords(
     source,
     { root: 'ADAR_Records', kind: 'an ADAR file' },
     (element) => {
@@ -292,5 +301,5 @@ export async function readAdar(source: XmlSource): Promise<AdarFile> {
     },
   )
 
-  return { release, records, faults, airportIds }
+  return { release, artcc, records, faults, airportIds }
 }

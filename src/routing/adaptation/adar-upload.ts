@@ -4,7 +4,6 @@ import { airportsByIdentifier } from '@/routing/airport'
 import { ADAPTATION_UPLOAD, sameValue } from '@/routing/edited-since-upload'
 import { leftOutOf } from '@/routing/v1'
 import { NO_ROUTES_MESSAGE, type AdarFile, type AdarRecord } from './adar'
-import { CENTER } from './center'
 import type { LeftOut, RecordReport } from './form'
 import {
   gapOfRecord,
@@ -15,12 +14,12 @@ import {
 } from './named-records'
 
 /**
- * ZID's routes, as `ADAR.xml` supplies them (routing decisions 0001, 0002, 0004, 0005). Matched on
- * `adarId` among ZID's: a route in the file is created or has every field the file gives replaced,
- * its admin comment and public id kept; an `adar` route missing from the file is deleted. Manual
- * routes are never touched, and no airport or class is deleted. An airport, class or criteria the
- * CMS lacks is made. Every write carries the upload's context flag and sets `editedSinceUpload`
- * false.
+ * A center's routes, as its `ADAR.xml` supplies them (routing decisions 0001, 0002, 0004, 0005).
+ * Matched on `adarId` among that center's: a route in the file is created or has every field the
+ * file gives replaced, its admin comment and public id kept; an `adar` route missing from the file
+ * is deleted. Manual routes and other centers' are never touched, and no airport or class is
+ * deleted. An airport, class or criteria the CMS lacks is made. Every write carries the upload's
+ * context flag and sets `editedSinceUpload` false.
  */
 
 /** The context every write of an upload carries, so the "edited since upload" hook lets it be. */
@@ -94,8 +93,8 @@ export async function airportsNamed(
 
 /** Throws a refusal listing every fault the file shows, in its order. */
 export function refuseAdarFaults({ records, faults }: AdarFile) {
-  // A file with no records would remove every `adar` route, which no one sends it to do. Where it
-  // has records that were only faulty, their faults say more than this does.
+  // A file with no records would remove every `adar` route of its center, which no one sends it to
+  // do. Where it has records that were only faulty, their faults say more than this does.
   if (records.length === 0 && faults.length === 0) {
     throw new ValidationError({ errors: [{ path: 'ADAR.xml', message: NO_ROUTES_MESSAGE }] })
   }
@@ -169,7 +168,7 @@ export async function writeRoutes(
 
   const routes = await req.payload.find({
     collection: 'adars',
-    where: { source: { equals: 'adar' }, artcc: { equals: CENTER } },
+    where: { source: { equals: 'adar' }, artcc: { equals: file.artcc } },
     pagination: false,
     ...as,
   })
@@ -204,7 +203,7 @@ export async function writeRoutes(
           data: {
             ...wanted,
             source: 'adar',
-            artcc: CENTER,
+            artcc: file.artcc,
             adarId: record.adarId,
             editedSinceUpload: false,
           },

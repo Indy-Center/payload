@@ -69,7 +69,7 @@ Every route, in brief. Each family's wiki page has the request, the statuses and
 - `POST /api/courseware/task-grid`, `POST /api/courseware/tasks/<id>/move`, `GET /api/courseware/tasks/<id>/number`, `GET /api/courseware/task-options`, `GET /api/courseware/position-options` — the Tasks grid's save, a task's move, its number, and the task and position pickers.
 - `GET /api/courseware/competency-tree`, `GET /api/courseware/row-labels` — the Competencies list, and the names of collapsed rows.
 - `POST /api/courseware/framework-import/check`, `POST /api/courseware/framework-import` — check and import a framework edition, for the Training Admin.
-- `POST /api/routing/adaptation-upload/check`, `POST /api/routing/adaptation-upload`, `POST /api/routing/airports/fill-details` — check and upload adaptation files, and fill airports' missing details, for routing editors. Only those who hold ZID, and the CMS admin, send any file but `ADAR.xml` and `ADR.xml`, or fill details.
+- `POST /api/routing/adaptation-upload/check`, `POST /api/routing/adaptation-upload`, `POST /api/routing/airports/fill-details` — check and upload adaptation files, and fill airports' missing details, for routing editors. Only those who hold ZID, and the CMS admin, send any file but `ADAR.xml` and `ADR.xml`, or fill details; those two are taken from an editor of the center the file's header names.
 - `POST /api/library/books/<id>/publish`, `GET /api/library/books/<id>/status` — publish a book, and whether it has been.
 
 No collection may take the slug `public`, `routing`, `pilots` or `library`, or it would take those routes; tests guard each.

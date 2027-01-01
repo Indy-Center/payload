@@ -103,9 +103,11 @@ async function airportCodes() {
 const codesOf = (list: unknown) =>
   ((list ?? []) as { code?: string }[]).map((each) => each.code).sort()
 
+const SITE = '<!-- Local SITE ID : ZID -->'
+
 /** An ADAR file of one record sent to every class, such as an upload with no classes needs. */
 const anyAircraft = {
-  text: `<ADAR_Records>
+  text: `<ADAR_Records>${SITE}
     <ADARRecord>
       <ADAR_ID>TSTX</ADAR_ID>
       <UpperAltitude>99900</UpperAltitude>
@@ -389,7 +391,7 @@ describe('uploading ADAR.xml', () => {
       expect(before).toHaveLength(3)
       const releases = await payload.findGlobal({ slug: 'adaptation-data', depth: 0 })
 
-      for (const empty of ['<ADAR_Records></ADAR_Records>', '<ADAR_Records/>']) {
+      for (const empty of [`<ADAR_Records>${SITE}</ADAR_Records>`, `${SITE}<ADAR_Records/>`]) {
         const answer = await act({ airport: 'airport-second.xml', adar: { text: empty } })
 
         expect(answer.status).toBe(400)

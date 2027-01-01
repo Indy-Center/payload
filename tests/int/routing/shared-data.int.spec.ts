@@ -155,9 +155,10 @@ describe('uploading a file every center shares', () => {
 })
 
 it('lets an editor of another center upload routes and ADRs, making what they name', async () => {
+  const theirs = (name: string) => texts[name].replace(/(SITE ID\s*: )ZID/, '$1ZYY')
   const answer = await send(UPLOAD, zyy, {
-    'ADAR.xml': texts['adar-first.xml'],
-    'ADR.xml': texts['adr-first.xml'],
+    'ADAR.xml': theirs('adar-first.xml'),
+    'ADR.xml': theirs('adr-first.xml'),
   })
 
   expect(answer.status).toBe(200)

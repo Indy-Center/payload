@@ -4,7 +4,6 @@ import { sameValue } from '@/routing/edited-since-upload'
 import { leftOutOf, lineExcludes, type V1Gap } from '@/routing/v1'
 import { airportsNamed, context, ids, type Identifiers, type RecordsWritten } from './adar-upload'
 import type { AdrFile, AdrRecord } from './adr'
-import { CENTER } from './center'
 import {
   gapOfRecord,
   holdAllNamed,
@@ -15,11 +14,11 @@ import {
 } from './named-records'
 
 /**
- * ZID's adapted departure routes, as `ADR.xml` supplies them (ict 0018, 0019). Matched on `adrId`
- * among ZID's: one in the file is created or has every field replaced, and a stored one missing from
- * the file is deleted. An airport, class or criteria a record names that the CMS lacks is made; a
- * crossing line's are kept as the file writes them, and make nothing, though a class no file defines
- * is warned of.
+ * A center's adapted departure routes, as its `ADR.xml` supplies them (ict 0018, 0019). Matched on
+ * `adrId` among that center's: one in the file is created or has every field replaced, and a stored
+ * one missing from the file is deleted. Other centers' are never touched. An airport, class or
+ * criteria a record names that the CMS lacks is made; a crossing line's are kept as the file writes
+ * them, and make nothing, though a class no file defines is warned of.
  * Nothing points at an ADR. The collection refuses every write through access, so these are made
  * below it.
  */
@@ -82,7 +81,7 @@ export async function writeAdrs(
 
   const { docs: stored } = await req.payload.find({
     collection: 'adrs',
-    where: { artcc: { equals: CENTER } },
+    where: { artcc: { equals: file.artcc } },
     pagination: false,
     sort: 'adrId',
     ...as,
@@ -100,8 +99,13 @@ export async function writeAdrs(
     const data = valuesOf(record, airports, held)
     if (!existing) {
       added.push(adrId)
-      if (!dryRun)
-        await req.payload.create({ collection: 'adrs', data: { ...data, artcc: CENTER }, ...as })
+      if (!dryRun) {
+        await req.payload.create({
+          collection: 'adrs',
+          data: { ...data, artcc: file.artcc },
+          ...as,
+        })
+      }
     } else if (sameAdr(existing, data)) {
       unchanged.push(adrId)
     } else {

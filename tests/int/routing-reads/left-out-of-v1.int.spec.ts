@@ -161,7 +161,7 @@ const record = (
   </${kind}Record>`
 }
 const recordsFile = (kind: 'ADAR' | 'ADR', records: Record<string, Names>) =>
-  `<${kind}_Records>${Object.entries(records)
+  `<${kind}_Records><!-- Local SITE ID : ZID -->${Object.entries(records)
     .map(([id, names]) => record(kind, id, names))
     .join('')}</${kind}_Records>`
 

@@ -2,8 +2,9 @@ import { APIError, ValidationError, type Endpoint, type PayloadRequest } from 'p
 import { mayActAs, type RoleHolder } from '@/cms-admin'
 import { inTransaction } from '@/courseware/edition-actions'
 import type { Adr, NavCriterion, User } from '@/payload-types'
-import { keepsSharedData, ROUTING_EDITOR } from '@/routing/access'
+import { keepsCenter, keepsSharedData, ROUTING_EDITOR } from '@/routing/access'
 import { airportCode, airportsByIdentifier } from '@/routing/airport'
+import { notYourFileMessage } from '@/routing/artcc'
 import { sameValue } from '@/routing/edited-since-upload'
 import { classGap, leftOutOf } from '@/routing/v1'
 import { readAcCriteria, type AcCriteriaFile } from './accriteria'
@@ -79,7 +80,9 @@ type Parsed = {
 
 /**
  * Each chosen file, read; or a refusal naming every file that is not what it was sent as. Shared
- * files from someone who doesn't keep them are refused before any file is read.
+ * files from someone who doesn't keep them are refused before any file is read, and another center's
+ * ADAR.xml or ADR.xml once its header says whose it is. That refusal is the only guard on their
+ * records, which are written past access.
  */
 async function readFiles(req: PayloadRequest, form: FormData, progress: Progress): Promise<Parsed> {
   const chosen = ADAPTATION_FILES.flatMap(({ key, name, shared }) => {
@@ -116,6 +119,11 @@ async function readFiles(req: PayloadRequest, form: FormData, progress: Progress
     }
   }
   if (faults.length) throw new ValidationError({ errors: faults })
+  for (const file of [parsed.adar, parsed.adr]) {
+    if (file && !keepsCenter(req.user as User, file.artcc)) {
+      throw new APIError(notYourFileMessage(file.artcc), 403)
+    }
+  }
   return parsed
 }
 
@@ -326,13 +334,16 @@ const sameQualifications = (
 type NamingCriteria = {
   record: string
   criteria: string[]
-  /** Whether this upload replaces the record with its file's, whose own report warns. */
-  replaced: boolean
+  /**
+   * Whether this file's report warns of the record: it is of a center the uploader keeps, and this
+   * upload doesn't replace it with its own file's, whose report warns.
+   */
+  warned: boolean
 }
 
 /**
- * Every record that names a criteria: the stored routes and ADRs, and those of the ADAR.xml and
- * ADR.xml sent with the file.
+ * Every record that names a criteria: every center's stored routes and ADRs, and those of the
+ * ADAR.xml and ADR.xml sent with the file.
  */
 async function namingCriteria(
   req: PayloadRequest,
@@ -342,19 +353,20 @@ async function namingCriteria(
   const as = { pagination: false, depth: 0, req, overrideAccess: true } as const
   const { docs: routes } = await req.payload.find({
     collection: 'adars',
-    select: { adarId: true, routeString: true, source: true, navRequirements: true },
+    select: { artcc: true, adarId: true, routeString: true, source: true, navRequirements: true },
     sort: 'routeString',
     ...as,
   })
   const { docs: adrs } = await req.payload.find({
     collection: 'adrs',
-    select: { adrId: true, navRequirements: true },
+    select: { artcc: true, adrId: true, navRequirements: true },
     sort: 'adrId',
     ...as,
   })
   const names = new Map(stored.map(({ id, facility, eramId }) => [id, owned(facility, eramId)]))
   const namesStored = ({ navRequirements }: Pick<Adr, 'navRequirements'>) =>
     (navRequirements ?? []).map(({ criteria }) => names.get(criteria as string) ?? '')
+  const theirs = ({ artcc }: Pick<Adr, 'artcc'>) => keepsCenter(req.user as User, artcc)
   const namesSent = ({ navRequirements }: NamingRecord) =>
     navRequirements.map(({ criteria }) => owned(criteria.facility, criteria.id))
   return [
@@ -362,31 +374,32 @@ async function namingCriteria(
       // A route with no ADAR id is not silent: it has a route string.
       record: route.adarId || route.routeString || '',
       criteria: namesStored(route),
-      replaced: adar !== undefined && route.source === 'adar',
+      warned: theirs(route) && !(route.source === 'adar' && route.artcc === adar?.artcc),
     })),
     ...adrs.map((each) => ({
       record: each.adrId,
       criteria: namesStored(each),
-      replaced: adr !== undefined,
+      warned: theirs(each) && each.artcc !== adr?.artcc,
     })),
     ...(adar?.records ?? []).map((record) => ({
       record: record.adarId,
       criteria: namesSent(record),
-      replaced: true,
+      warned: false,
     })),
     ...(adr?.records ?? []).map((record) => ({
       record: record.adrId,
       criteria: namesSent(record),
-      replaced: true,
+      warned: false,
     })),
   ]
 }
 
 /**
  * The navigation criteria (ict 0017), every facility's: matched on facility and `eramId`, a new one
- * created and a stored one's every field replaced. One the file no longer has is deleted, unless a
- * route or an ADR names it: that one stays as it was, marked as not defined, with a note for each
- * record naming it. The collection refuses every write through access, so these are made below it.
+ * created and a stored one's every field replaced. One the file no longer has is deleted, unless any
+ * center's route or ADR names it: that one stays as it was, marked as not defined, with a note for
+ * each record naming it that is of a center the uploader keeps. The collection refuses every write
+ * through access, so these are made below it.
  */
 async function writeNavCriteria(
   req: PayloadRequest,
@@ -472,7 +485,7 @@ async function writeNavCriteria(
     } else unchanged.push(name)
   }
   const notes = naming
-    .filter(({ replaced }) => !replaced)
+    .filter(({ warned }) => warned)
     .flatMap(({ record, criteria }) =>
       criteria
         .filter((name) => held.byName.get(name)?.defined === false)
@@ -511,8 +524,8 @@ function requireEditor(req: PayloadRequest) {
 /**
  * Checks or runs an upload of the form, as the signed-in person. Only a routing editor (or the CMS
  * admin) may; anyone else is refused before the form is read. The files every center shares are
- * taken only from Indy Center's. Files are processed in the order of `ADAPTATION_FILES` (routing
- * 0004).
+ * taken only from Indy Center's, and a center's own only from its editors. Files are processed in
+ * the order of `ADAPTATION_FILES` (routing 0004).
  */
 export async function adaptationUpload(
   req: PayloadRequest,
@@ -625,7 +638,7 @@ async function checkOrUpload(
     const notes = [
       ...parsed.adr.notes,
       ...undefinedNames,
-      ...disagreements,
+      ...disagreements.adr,
       ...notStoredNotes(fixesOfAdrs(parsed.adr.records), fixes),
     ]
     for (const code of written.airportsCreated) airportsAdded.add(code)
@@ -648,7 +661,7 @@ async function checkOrUpload(
       airways: { records: records.airways },
       departureProcedures: {
         records: records.departureProcedures,
-        ...(disagreements.length > 0 && { notes: disagreements }),
+        ...(disagreements.procedures.length > 0 && { notes: disagreements.procedures }),
       },
       arrivalProcedures: { records: records.arrivalProcedures },
       // The CDR file sent with the bundle is the one written, below.
