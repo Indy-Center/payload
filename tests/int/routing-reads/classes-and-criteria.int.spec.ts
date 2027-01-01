@@ -5,7 +5,8 @@ import { readRouting } from './helpers'
 
 /**
  * Which of the stored classes and criteria the v1 reads serve. `v1-bodies` has whole bodies, for
- * what a set of files uploads; here are the rows no file of ZID's makes. All of it is invented.
+ * what a set of files uploads, and `left-out-of-v1` what an upload brings that v1 can't carry; here
+ * are the rows no file of ZID's makes. All of it is invented.
  */
 
 let payload: Payload
@@ -21,7 +22,12 @@ beforeEach(async () => {
 })
 
 const makeClass = async (data: Record<string, unknown>) =>
-  (await payload.create({ collection: 'aircraft-classes', data: data as never })).id
+  (
+    await payload.create({
+      collection: 'aircraft-classes',
+      data: { types: ['B738'], ...data } as never,
+    })
+  ).id
 
 const makeRoute = (classes: string[], extra: Record<string, unknown> = {}) =>
   payload.create({
@@ -59,43 +65,28 @@ describe('GET /api/routing/v1/aircraft-classes', () => {
     expect(await classCodes()).toEqual(['NATQQ', 'QDEVENT', 'QYMANUAL'])
   })
 
-  it('leaves out a class nobody has defined, or with a filter its shape can’t carry', async () => {
-    const made = [
-      await makeClass({ facility: 'NAT', code: 'NATNOWHERE', defined: false }),
-      await makeClass({ facility: 'ZYY', code: 'QYENGINE', types: ['B738'], engineTypes: ['J'] }),
-      await makeClass({ facility: 'ZYY', code: 'QYCLIMB', performance: { maxSpeedTas: 0 } }),
-      await makeClass({ facility: 'ZYY', code: 'QYPLAIN', types: ['B738'] }),
-    ]
-    await makeRoute(made)
+  it('leaves out a national class nobody has defined, or that its shape can’t carry', async () => {
+    await makeClass({ facility: 'NAT', code: 'NATNOWHERE', defined: false })
+    await makeClass({ facility: 'NAT', code: 'NATENGINE', engineTypes: ['J'] })
+    await makeClass({ facility: 'NAT', code: 'NATSLOW', performance: { maxSpeedTas: 0 } })
+    await makeClass({ facility: 'NAT', code: 'NATEMPTY', types: [] })
+    await makeClass({ facility: 'NAT', code: 'NATPLAIN' })
 
-    expect(await classCodes()).toEqual(['QYPLAIN'])
+    expect(await classCodes()).toEqual(['NATPLAIN'])
   })
 })
 
-describe('GET /api/routing/v1/adrs', () => {
-  it('lists the classes a crossing line includes, not one it excludes', async () => {
-    await payload.create({
-      collection: 'adrs',
-      data: {
-        adrId: 'QDDEP1',
-        airports: [airport],
-        lowerAltitude: 0,
-        upperAltitude: 99900,
-        order: 1,
-        crossingLines: [
-          {
-            classCriteria: [
-              { facility: 'ZYY', code: 'QYOUT', excluded: true },
-              { facility: 'ZYY', code: 'QYIN', excluded: false },
-            ],
-          },
-        ],
-      },
-    })
+describe('GET /api/routing/v1/adars', () => {
+  it('leaves out a manual route that excludes a class', async () => {
+    const plain = await makeClass({ facility: 'ZYY', code: 'QYPLAIN' })
+    await makeRoute([], { routeString: '..QQIN.' })
+    await makeRoute([], { routeString: '..QQOUT.', excludedAircraftClasses: [plain] })
 
-    const { body } = await readRouting(payload, '/routing/v1/adrs')
+    const { body } = await readRouting(payload, '/routing/v1/adars')
 
-    expect(body.adrs[0].crossingLines[0].aircraftClasses).toEqual(['QYIN'])
+    expect(body.adars.map(({ routeString }: { routeString: string }) => routeString)).toEqual([
+      '..QQIN.',
+    ])
   })
 })
 

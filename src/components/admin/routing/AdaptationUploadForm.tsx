@@ -271,6 +271,21 @@ function FileReportView({
       )}
       {/* Every record of these two is kept, so they have no count of skipped ones. */}
       {name !== 'ADAR.xml' && name !== 'ADR.xml' && <p>Skipped: {records.skipped}</p>}
+      {report.leftOut && (
+        <>
+          <p>
+            Stored, and left out of ICT’s v1 reads:{' '}
+            {report.leftOut.reduce((sum, { count }) => sum + count, 0)}
+          </p>
+          <ul>
+            {report.leftOut.map(({ reason, count }) => (
+              <li key={reason}>
+                {reason}: {count}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {report.notes && report.notes.length > 0 && (
         <ul>
           {report.notes.map((note) => (

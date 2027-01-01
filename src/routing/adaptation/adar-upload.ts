@@ -2,9 +2,16 @@ import { ValidationError, type PayloadRequest } from 'payload'
 import type { Adar } from '@/payload-types'
 import { airportsByIdentifier } from '@/routing/airport'
 import { ADAPTATION_UPLOAD, sameValue } from '@/routing/edited-since-upload'
+import { leftOutOf } from '@/routing/v1'
 import { NO_ROUTES_MESSAGE, type AdarFile, type AdarRecord } from './adar'
-import type { RecordReport } from './form'
-import { holdAllNamed, namedValues, undefinedNotes, type HeldByCms } from './named-records'
+import type { LeftOut, RecordReport } from './form'
+import {
+  gapOfRecord,
+  holdAllNamed,
+  namedValues,
+  undefinedNotes,
+  type HeldByCms,
+} from './named-records'
 
 /**
  * The routes `ADAR.xml` supplies (routing decisions 0001, 0002, 0004, 0005). Matched on `adarId`: a
@@ -18,6 +25,14 @@ import { holdAllNamed, namedValues, undefinedNotes, type HeldByCms } from './nam
 export const context = { [ADAPTATION_UPLOAD]: true }
 
 export type Identifiers = Map<string, string>
+
+/** What writing a file of records did, or a check would do: its report but for the release. */
+export type RecordsWritten = {
+  records: RecordReport
+  airportsCreated: string[]
+  notes: string[]
+  leftOut?: LeftOut[]
+}
 
 /** An airport identifier as a new airport's one identifier: ICAO when it looks like one. */
 const ICAO_SHAPE = /^[KCP][A-Z]{3}$/
@@ -142,7 +157,7 @@ export async function writeRoutes(
   /** Airport identifiers the Airport.xml sent with this file adds, which a check hasn't written. */
   airportsFromFile: ReadonlySet<string>,
   held: HeldByCms,
-): Promise<{ records: RecordReport; airportsCreated: string[]; notes: string[] }> {
+): Promise<RecordsWritten> {
   const as = { req, user: req.user, overrideAccess: false, depth: 0, context } as const
 
   const { airports, created } = await airportsNamed(req, file.airportIds, dryRun, airportsFromFile)
@@ -212,5 +227,6 @@ export async function writeRoutes(
   }
 
   const notes = file.records.flatMap((record) => undefinedNotes(record.adarId, record, held))
-  return { records, airportsCreated: created, notes }
+  const gaps = file.records.map((record) => gapOfRecord(record, held, !record.routeString))
+  return { records, airportsCreated: created, notes, ...leftOutOf(gaps) }
 }

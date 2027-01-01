@@ -1,22 +1,36 @@
 import { ValidationError, type PayloadRequest } from 'payload'
 import type { Adr } from '@/payload-types'
 import { sameValue } from '@/routing/edited-since-upload'
-import { airportsNamed, context, ids, type Identifiers } from './adar-upload'
+import { leftOutOf, lineExcludes, type V1Gap } from '@/routing/v1'
+import { airportsNamed, context, ids, type Identifiers, type RecordsWritten } from './adar-upload'
 import type { AdrFile, AdrRecord } from './adr'
-import type { RecordReport } from './form'
-import { holdAllNamed, namedValues, undefinedNotes, type HeldByCms } from './named-records'
+import {
+  gapOfRecord,
+  holdAllNamed,
+  namedValues,
+  undefinedNotes,
+  type HeldByCms,
+  type Named,
+} from './named-records'
 
 /**
  * The adapted departure routes `ADR.xml` supplies (ict 0018, 0019). Matched on `adrId`: one in the
  * file is created or has every field replaced, and a stored one missing from the file is deleted.
  * An airport, class or criteria a record names that the CMS lacks is made; a crossing line's are
- * kept as the file writes them, and make nothing. Nothing points at an ADR. The collection refuses
- * every write through access, so these are made below it.
+ * kept as the file writes them, and make nothing, though a class no file defines is warned of.
+ * Nothing points at an ADR. The collection refuses every write through access, so these are made
+ * below it.
  */
 
 /** The airports the records name. A crossing line's are kept as text and are not among them. */
 export const airportsOfRecords = (file: AdrFile) =>
   new Set(file.records.flatMap((record) => record.airports))
+
+/** The classes the record's crossing lines name, included or excluded. */
+const lineClassesOf = (record: AdrRecord): Named[] =>
+  record.crossingLines.flatMap(({ classCriteria }) =>
+    classCriteria.map(({ facility, code }) => ({ facility, id: code })),
+  )
 
 /** Throws a refusal listing every fault the file shows, in its order. */
 export function refuseAdrFaults({ faults }: AdrFile) {
@@ -54,7 +68,7 @@ export async function writeAdrs(
   /** Airport codes the earlier steps of this upload add, which a check hasn't written. */
   airportsAdded: ReadonlySet<string>,
   held: HeldByCms,
-): Promise<{ records: RecordReport; airportsCreated: string[]; notes: string[] }> {
+): Promise<RecordsWritten> {
   const as = { req, user: req.user, overrideAccess: true, depth: 0, context } as const
   const { airports, created } = await airportsNamed(
     req,
@@ -98,9 +112,18 @@ export async function writeAdrs(
     if (!dryRun) await req.payload.delete({ collection: 'adrs', id: doc.id, ...as })
   }
 
+  const gaps = file.records.flatMap((record): (V1Gap | null)[] => {
+    const gap = gapOfRecord(record, held)
+    // A record left out whole takes its lines with it.
+    if (gap) return [gap]
+    return record.crossingLines.filter(lineExcludes).map(() => 'excludedOnLine')
+  })
   return {
     records: { added, changed, unchanged, editedByHand: [], removed, skipped: 0 },
     airportsCreated: created,
-    notes: file.records.flatMap((record) => undefinedNotes(record.adrId, record, held)),
+    notes: file.records.flatMap((record) =>
+      undefinedNotes(record.adrId, record, held, lineClassesOf(record)),
+    ),
+    ...leftOutOf(gaps),
   }
 }

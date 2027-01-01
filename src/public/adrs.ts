@@ -1,4 +1,5 @@
 import type { PayloadRequest } from 'payload'
+import { lineExcludes } from '@/routing/v1'
 import {
   airportCodes,
   airportIds,
@@ -7,6 +8,7 @@ import {
   upper,
   type PublicNavRequirement,
 } from './routes'
+import { v1Carries } from './v1-gaps'
 
 /**
  * What `GET /api/routing/v1/adrs` serves: ERAM's adapted departure routes, with the ADR release
@@ -67,8 +69,9 @@ export type PublicAdr = {
 }
 
 /**
- * Every ADR, narrowed by `departure` when given. A record whose altitudes no flight can be in is
- * served like any other (ict 0018).
+ * Every ADR, narrowed by `departure` when given, but one this shape can't carry
+ * (`src/routing/v1.ts`), and without a crossing line it can't. A record whose altitudes no flight
+ * can be in is served like any other (ict 0018).
  *
  * The collection leaves optional some fields the contract doesn't. The upload, the only writer,
  * refuses a file that lacks a transition fix's kind or a line's distance, altitudes, applicability
@@ -109,7 +112,9 @@ export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
     req,
   })
 
-  const adrs = docs.map((record): PublicAdr => ({
+  const carried = await v1Carries(req)
+  const served = docs.filter((record) => carried(record))
+  const adrs = served.map((record): PublicAdr => ({
     id: record.adrId,
     airports: airportCodes(record.airports),
     lowerAltitude: record.lowerAltitude,
@@ -129,32 +134,32 @@ export async function adrsDocument(req: PayloadRequest): Promise<PublicAdrs> {
       index: transition.index ?? null,
       procedure: transition.procedure || null,
     })),
-    crossingLines: (record.crossingLines ?? []).map((line) => ({
-      id: line.lineId ?? '',
-      transitionFix: line.transitionFix ?? '',
-      distance: line.distance!,
-      lowerAltitude: line.lowerAltitude!,
-      upperAltitude: line.upperAltitude!,
-      airports: line.airports ?? [],
-      aircraftClasses: (line.classCriteria ?? [])
-        .filter(({ excluded }) => !excluded)
-        .map(({ code }) => code),
-      applicability: line.applicability!,
-      prefersLine: line.prefersLine ?? false,
-      routeList: line.routeListKind
-        ? {
-            kind: line.routeListKind,
-            routes: (line.routeList ?? []).map((listed) => ({
-              type: listed.type ?? '',
-              id: listed.routeId ?? '',
-            })),
-          }
-        : null,
-      points: (line.points ?? []).map((point) => ({
-        latitude: point.latitude!,
-        longitude: point.longitude!,
+    crossingLines: (record.crossingLines ?? [])
+      .filter((line) => !lineExcludes(line))
+      .map((line) => ({
+        id: line.lineId ?? '',
+        transitionFix: line.transitionFix ?? '',
+        distance: line.distance!,
+        lowerAltitude: line.lowerAltitude!,
+        upperAltitude: line.upperAltitude!,
+        airports: line.airports ?? [],
+        aircraftClasses: (line.classCriteria ?? []).map(({ code }) => code),
+        applicability: line.applicability!,
+        prefersLine: line.prefersLine ?? false,
+        routeList: line.routeListKind
+          ? {
+              kind: line.routeListKind,
+              routes: (line.routeList ?? []).map((listed) => ({
+                type: listed.type ?? '',
+                id: listed.routeId ?? '',
+              })),
+            }
+          : null,
+        points: (line.points ?? []).map((point) => ({
+          latitude: point.latitude!,
+          longitude: point.longitude!,
+        })),
       })),
-    })),
   }))
   return { release, adrs }
 }

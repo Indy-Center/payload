@@ -138,6 +138,7 @@ describe('uploading ADAR.xml', () => {
         'Record TSTA names criteria ZXX RNAV-DEPARTURE, which no uploaded IERRCriteria.xml defines.',
         'Record TSTB names criteria ZXX POINT-TO-POINT, which no uploaded IERRCriteria.xml defines.',
       ],
+      leftOut: [{ reason: 'A navigation criteria no uploaded file defines', count: 2 }],
     })
     expect(await routes()).toEqual([])
     expect(await airportCodes()).toEqual([])
@@ -247,6 +248,7 @@ describe('uploading ADAR.xml', () => {
       notes: [
         'Record TSTA names criteria ZXX RNAV-ARRIVAL, which no uploaded IERRCriteria.xml defines.',
       ],
+      leftOut: [{ reason: 'A navigation criteria no uploaded file defines', count: 1 }],
     })
     expect(await routes()).toHaveLength(4)
 

@@ -1,5 +1,6 @@
 import type { PayloadRequest } from 'payload'
 import { ADAPTATION_UPLOAD } from '@/routing/edited-since-upload'
+import { classGap, criteriaGap, recordGap, type ClassFilters, type V1Gap } from '@/routing/v1'
 
 /**
  * The aircraft classes and navigation criteria ERAM's records name, each by the facility that owns
@@ -19,7 +20,22 @@ export type NamingRecord = {
 }
 
 /** One the CMS holds; in a check, one the upload would make has an id of no row. */
-export type Held = { id: string; defined: boolean }
+export type Held = {
+  id: string
+  defined: boolean
+  /** Why the v1 reads leave out a record that names it, or null where they don't. */
+  gap: V1Gap | null
+}
+
+export const heldClass = (id: string, filters: ClassFilters): Held => ({
+  id,
+  defined: filters.defined === true,
+  gap: classGap(filters),
+})
+export const heldCriterion = (
+  id: string,
+  criteria: { facility: string; eramId: string; defined?: boolean | null },
+): Held => ({ id, defined: criteria.defined === true, gap: criteriaGap(criteria) })
 
 export type HeldRecords = {
   /** By `owned`. */
@@ -47,15 +63,23 @@ export async function heldClasses(req: PayloadRequest): Promise<HeldRecords> {
     collection: 'aircraft-classes',
     pagination: false,
     depth: 0,
-    select: { facility: true, code: true, defined: true },
+    select: {
+      facility: true,
+      code: true,
+      types: true,
+      carriers: true,
+      engineTypes: true,
+      performance: true,
+      defined: true,
+    },
     req,
     overrideAccess: true,
   })
   const held: HeldRecords = { byName: new Map(), unowned: new Map() }
-  for (const { id, facility, code, defined } of docs) {
-    const each = { id, defined: defined === true }
-    if (facility) held.byName.set(owned(facility, code), each)
-    else held.unowned.set(code, each)
+  for (const doc of docs) {
+    const each = heldClass(doc.id, doc)
+    if (doc.facility) held.byName.set(owned(doc.facility, doc.code), each)
+    else held.unowned.set(doc.code, each)
   }
   return held
 }
@@ -71,10 +95,7 @@ export async function heldCriteria(req: PayloadRequest): Promise<HeldRecords> {
   })
   return {
     byName: new Map(
-      docs.map(({ id, facility, eramId, defined }) => [
-        owned(facility, eramId),
-        { id, defined: defined === true },
-      ]),
+      docs.map((doc) => [owned(doc.facility, doc.eramId), heldCriterion(doc.id, doc)]),
     ),
     unowned: new Map(),
   }
@@ -122,7 +143,12 @@ async function addPlaceholders(
             })
       made = row
     }
-    held.byName.set(name, { id: made, defined: false })
+    held.byName.set(
+      name,
+      collection === 'aircraft-classes'
+        ? heldClass(made, { defined: false })
+        : heldCriterion(made, { facility, eramId: id, defined: false }),
+    )
   }
 }
 
@@ -156,21 +182,34 @@ export function namedValues(record: NamingRecord, held: HeldByCms) {
   }
 }
 
+/** Why the v1 reads leave out a record, or null where they serve it. `holdAllNamed` comes first. */
+export const gapOfRecord = (record: NamingRecord, held: HeldByCms, silent = false): V1Gap | null =>
+  recordGap({
+    silent,
+    excludesClass: record.excludedAircraftClasses.length > 0,
+    classes: record.aircraftClasses.map((each) => heldAs(held.classes, each)!.gap),
+    criteria: criteriaOf(record).map((each) => heldAs(held.criteria, each)!.gap),
+  })
+
 /** A line for each class and criteria a record names that no file defines. */
 export function undefinedNotes(
   recordId: string,
   record: NamingRecord,
   { classes, criteria }: HeldByCms,
+  /** The classes its crossing lines name, which have no placeholder. */
+  lineClasses: readonly Named[] = [],
 ): string[] {
   const names = (named: readonly Named[], held: HeldRecords) => [
     ...new Set(
       named
-        .filter((each) => !heldAs(held, each)!.defined)
+        .filter((each) => !heldAs(held, each)?.defined)
         .map(({ facility, id }) => owned(facility, id)),
     ),
   ]
   return [
-    ...names(classesOf(record), classes).map((name) => undefinedClassNote(recordId, name)),
+    ...names([...classesOf(record), ...lineClasses], classes).map((name) =>
+      undefinedClassNote(recordId, name),
+    ),
     ...names(criteriaOf(record), criteria).map((name) => undefinedCriteriaNote(recordId, name)),
   ]
 }

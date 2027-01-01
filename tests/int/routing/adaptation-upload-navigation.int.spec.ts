@@ -577,8 +577,9 @@ describe('the note of fixes an ADR names that are not stored', () => {
 
     tables['FIX_BASE.csv'].push({ ...tables['FIX_BASE.csv'][5], FIX_ID: 'ZZXYZ' })
     const none = filesOf(await upload({ ...adrFiles(), nasr: tables }))
-    // What is left is about the criteria the file names, which no IERRCriteria.xml here defines.
+    // What is left is about the class and criteria the file names, which nothing here defines.
     expect(none.adr!.notes).toEqual([
+      'Record MADEUP1 names class ZXX XXONLYLINE, which no uploaded ACCriteria.xml defines.',
       'Record MADEUP1 names criteria ZXX RNAV-DEPARTURE, which no uploaded IERRCriteria.xml defines.',
     ])
   })

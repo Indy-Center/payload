@@ -1,5 +1,6 @@
 import type { PayloadRequest, Where } from 'payload'
 import { airportCode, type AirportIdentifiers } from '@/routing/airport'
+import { v1Carries } from './v1-gaps'
 
 /** `criteria` is the id, in lower case, of the criteria it names, such as rnav-departure. */
 export type PublicNavRequirement = { criteria: string; priority: number | null }
@@ -93,10 +94,9 @@ export const notEnded = (now: Date): Where => ({
 })
 
 /**
- * Every route but a silent one, which has no route string for this shape to carry, and an event
- * route whose end has passed (routing 0007); narrowed by `departure` and `arrival` when given
- * (routing 0008). Airports, classes and criteria are populated in the one read, never one query per
- * route.
+ * Every route but one this shape can't carry (`src/routing/v1.ts`), and an event route whose end has
+ * passed (routing 0007); narrowed by `departure` and `arrival` when given (routing 0008). Airports,
+ * classes and criteria are populated in the one read, never one query per route.
  */
 export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes> {
   const departure = upper(req.query?.departure)
@@ -144,6 +144,7 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
       lowerAltitude: true,
       upperAltitude: true,
       aircraftClasses: true,
+      excludedAircraftClasses: true,
       navRequirements: true,
       order: true,
       event: true,
@@ -156,8 +157,11 @@ export async function routesDocument(req: PayloadRequest): Promise<PublicRoutes>
     req,
   })
 
+  const carried = await v1Carries(req)
   const routes = docs
     .filter((route) => !route.event?.end || !ended(route.event.end, now))
+    .filter((route) => carried(route))
+    // A silent route has no route string.
     .flatMap((route) => (route.routeString ? [{ ...route, routeString: route.routeString }] : []))
     .map((route): PublicRoute => ({
       id: route.adarId || route.publicId || '',

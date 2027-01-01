@@ -1,5 +1,7 @@
 import type { PayloadRequest } from 'payload'
+import { classGap, v1Filters } from '@/routing/v1'
 import { notEnded } from './routes'
+import { v1Carries } from './v1-gaps'
 
 /**
  * An aircraft class as `GET /api/routing/v1/aircraft-classes` serves it (routing decision 0008). A
@@ -20,46 +22,42 @@ export type PublicAircraftClass = {
 }
 
 /**
- * The national classes, and any a served route or an ADR names; one that only a crossing line names
- * is not served. The CMS holds every facility's, which this read never carried. Nor is one this
- * shape can't carry: a class nobody has defined, or one with an engine or performance filter.
+ * The national classes, and any a served route or ADR names; one that only a crossing line names is
+ * not served. The CMS holds every facility's, which this read never carried. Nor is one this shape
+ * can't carry (`src/routing/v1.ts`).
  */
 export async function aircraftClassesDocument(req: PayloadRequest): Promise<PublicAircraftClass[]> {
   // Past access, for the guarded read (payload 0006).
   const as = { overrideAccess: true, pagination: false, depth: 0, req } as const
+  const names = {
+    aircraftClasses: true,
+    excludedAircraftClasses: true,
+    navRequirements: true,
+  } as const
   const { docs: routes } = await req.payload.find({
     collection: 'adars',
     where: notEnded(new Date()),
-    select: { aircraftClasses: true },
+    select: { ...names, routeString: true },
     ...as,
   })
-  const { docs: adrs } = await req.payload.find({
-    collection: 'adrs',
-    select: { aircraftClasses: true },
-    ...as,
-  })
-  const named = [...routes, ...adrs].flatMap((record) => (record.aircraftClasses ?? []) as string[])
+  const { docs: adrs } = await req.payload.find({ collection: 'adrs', select: names, ...as })
+  const carried = await v1Carries(req)
+  const named = [
+    ...routes.filter((route) => route.routeString && carried(route)),
+    ...adrs.filter((adr) => carried(adr)),
+  ].flatMap((record) => (record.aircraftClasses ?? []) as string[])
 
   const { docs } = await req.payload.find({
     collection: 'aircraft-classes',
-    where: {
-      and: [
-        { defined: { equals: true } },
-        { or: [{ facility: { equals: 'NAT' } }, { id: { in: [...new Set(named)] } }] },
-      ],
-    },
+    where: { or: [{ facility: { equals: 'NAT' } }, { id: { in: [...new Set(named)] } }] },
     sort: 'code',
     ...as,
   })
   return docs
-    .filter(
-      ({ engineTypes, performance }) =>
-        !engineTypes?.length && Object.values(performance ?? {}).every((value) => value == null),
-    )
+    .filter((aircraftClass) => classGap(aircraftClass) === null)
     .map((aircraftClass) => ({
       code: aircraftClass.code,
       label: aircraftClass.label ?? '',
-      types: aircraftClass.types ?? [],
-      carriers: aircraftClass.carriers ?? [],
+      ...v1Filters(aircraftClass),
     }))
 }

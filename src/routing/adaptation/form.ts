@@ -126,7 +126,12 @@ export type FileReport = {
   airportsCreated?: string[]
   /** What the file holds that the reader should know of, a line each; absent where nothing. */
   notes?: string[]
+  /** The file's records that are stored and the v1 reads don't serve; absent where none. */
+  leftOut?: LeftOut[]
 }
+
+/** How many of a file's records the v1 reads leave out for one reason. */
+export type LeftOut = { reason: string; count: number }
 
 /** What the OurAirports lookup did, for an upload of Airport.xml and for Fill missing details. */
 export type DetailsReport = {

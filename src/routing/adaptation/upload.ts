@@ -5,6 +5,7 @@ import type { Adr, NavCriterion } from '@/payload-types'
 import { ROUTING_EDITOR } from '@/routing/access'
 import { airportCode, airportsByIdentifier } from '@/routing/airport'
 import { sameValue } from '@/routing/edited-since-upload'
+import { classGap, leftOutOf } from '@/routing/v1'
 import { readAcCriteria, type AcCriteriaFile } from './accriteria'
 import { readAdar, type AdarFile } from './adar'
 import { context, refuseAdarFaults, writeRoutes } from './adar-upload'
@@ -34,8 +35,10 @@ import {
 } from './form'
 import { readNasrInSteps, type NasrFile } from './nasr'
 import {
+  heldClass,
   heldClasses,
   heldCriteria,
+  heldCriterion,
   notYetStored,
   owned,
   undefinedCriteriaNote,
@@ -169,10 +172,10 @@ async function writeAircraftClasses(
         })
         id = made.id
       }
-      held.byName.set(name, { id, defined: true })
+      held.byName.set(name, heldClass(id, data))
       continue
     }
-    held.byName.set(name, { id: existing.id, defined: true })
+    held.byName.set(name, heldClass(existing.id, data))
     const sameFilters =
       sameList(existing.types, record.types) &&
       sameList(existing.carriers, record.carriers) &&
@@ -195,7 +198,7 @@ async function writeAircraftClasses(
     const name = owned(CENTER, code)
     // The center has one of that code already: the class stays as it is, for an editor to settle.
     if (taken.has(name)) continue
-    held.byName.set(name, { id: doc.id, defined: doc.defined === true })
+    held.byName.set(name, heldClass(doc.id, { ...doc, facility: CENTER }))
     held.unowned.delete(code)
     changed.push(name)
     if (!dryRun) {
@@ -415,10 +418,10 @@ async function writeNavCriteria(
       const id = dryRun
         ? notYetStored(name)
         : (await req.payload.create({ collection: 'nav-criteria', data, ...as })).id
-      held.byName.set(name, { id, defined: true })
+      held.byName.set(name, heldCriterion(id, data))
       continue
     }
-    held.byName.set(name, { id: existing.id, defined: true })
+    held.byName.set(name, heldCriterion(existing.id, data))
     const same =
       existing.defined === true &&
       existing.group === record.group &&
@@ -440,13 +443,13 @@ async function writeNavCriteria(
   // What is left was not in the file.
   const naming = await namingCriteria(req, stored, parsed)
   const named = new Set(naming.flatMap(({ criteria }) => criteria))
-  for (const [name, { id, defined }] of byKey) {
+  for (const [name, { id, facility, eramId, defined }] of byKey) {
     if (!named.has(name)) {
       removed.push(name)
       if (!dryRun) await req.payload.delete({ collection: 'nav-criteria', id, ...as })
       continue
     }
-    held.byName.set(name, { id, defined: false })
+    held.byName.set(name, heldCriterion(id, { facility, eramId, defined: false }))
     if (defined) {
       changed.push(name)
       if (!dryRun) {
@@ -560,9 +563,11 @@ async function checkOrUpload(
   // What the CMS holds after the two national files, which a check hasn't written.
   const held: Partial<HeldByCms> = {}
   if (parsed.accriteria) {
-    const { records, held: classes } = await writeAircraftClasses(req, parsed.accriteria, dryRun)
-    held.classes = classes
-    result.files.accriteria = { release: parsed.accriteria.release, records }
+    const { release, classes } = parsed.accriteria
+    const written = await writeAircraftClasses(req, parsed.accriteria, dryRun)
+    held.classes = written.held
+    const gaps = classes.map((each) => classGap({ ...each, defined: true }))
+    result.files.accriteria = { release, records: written.records, ...leftOutOf(gaps) }
     if (!dryRun) await recordRelease(req, 'accriteria', parsed.accriteria.release)
   }
   if (parsed.ierrcriteria) {
@@ -585,34 +590,36 @@ async function checkOrUpload(
   })
   if (parsed.adar) {
     const { release } = parsed.adar
-    const { records, airportsCreated, notes } = await writeRoutes(
+    const { notes, ...written } = await writeRoutes(
       req,
       parsed.adar,
       dryRun,
       airportsAdded,
       await heldNow(),
     )
-    for (const code of airportsCreated) airportsAdded.add(code)
-    result.files.adar = { release, records, airportsCreated, ...(notes.length > 0 && { notes }) }
+    for (const code of written.airportsCreated) airportsAdded.add(code)
+    result.files.adar = { release, ...written, ...(notes.length > 0 && { notes }) }
     if (!dryRun) await recordRelease(req, 'adar', release)
   }
   if (parsed.adr) {
     const { release } = parsed.adr
     // Against the fixes there will be after the upload: the bundle's where it is sent.
     const fixes = parsed.nasr?.fixes.kept ?? (await storedFixes(req))
-    const {
-      records,
-      airportsCreated,
-      notes: undefinedNames,
-    } = await writeAdrs(req, parsed.adr, dryRun, airportsAdded, await heldNow())
+    const { notes: undefinedNames, ...written } = await writeAdrs(
+      req,
+      parsed.adr,
+      dryRun,
+      airportsAdded,
+      await heldNow(),
+    )
     const notes = [
       ...parsed.adr.notes,
       ...undefinedNames,
       ...disagreements,
       ...notStoredNotes(fixesOfAdrs(parsed.adr.records), fixes),
     ]
-    for (const code of airportsCreated) airportsAdded.add(code)
-    result.files.adr = { release, records, airportsCreated, ...(notes.length > 0 && { notes }) }
+    for (const code of written.airportsCreated) airportsAdded.add(code)
+    result.files.adr = { release, ...written, ...(notes.length > 0 && { notes }) }
     if (!dryRun) await recordRelease(req, 'adr', release)
   }
   if (parsed.nasr) {

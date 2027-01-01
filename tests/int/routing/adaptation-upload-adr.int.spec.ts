@@ -122,17 +122,21 @@ const release = async () =>
 
 /** The first file with the classes it needs. */
 const first = () => ({ accriteria: texts['accriteria-first.xml'], adr: texts['adr-first.xml'] })
+/** Of the class that only a crossing line of both files names. */
+const UNDEFINED_LINE_CLASS =
+  'Record MADEUP1 names class ZXX XXONLYLINE, which no uploaded ACCriteria.xml defines.'
 
 describe('uploading ADR.xml', () => {
   it('checks without writing, then writes every field and the release', async () => {
     const checked = await check(first())
 
     expect(checked.status).toBe(200)
-    // No `notes`: nothing in the file asks for one. KDAY, which only a line names, isn't created.
+    // KDAY, which only a line names, isn't created.
     expect(adrOf(checked)).toEqual({
       release: { version: 't501a501', date: '2027-01-15' },
       records: records({ added: ['MADEUP1', 'MADEUP2'] }),
       airportsCreated: ['KCMH', 'I69', 'KIND'],
+      notes: [UNDEFINED_LINE_CLASS],
     })
     expect(await adrs()).toEqual([])
     expect(await codesIn('airports')).toEqual([])
@@ -241,7 +245,10 @@ describe('uploading ADR.xml', () => {
       release: { version: 't502a502', date: '2027-02-12' },
       records: records({ added: ['MADEUP3'], changed: ['MADEUP2'], unchanged: ['MADEUP1'] }),
       airportsCreated: ['XY9', 'KORD'],
-      notes: ["Record MADEUP3 is silent and carries clearance text, which ICT doesn't use yet."],
+      notes: [
+        "Record MADEUP3 is silent and carries clearance text, which ICT doesn't use yet.",
+        UNDEFINED_LINE_CLASS,
+      ],
     }
     expect(adrOf(await check(second))).toEqual(expected)
     expect(await adrs()).toHaveLength(2)
@@ -560,12 +567,18 @@ describe('the classes and criteria ADR.xml names', () => {
         ['ZID', 'QNEITHER', true],
       ],
       criteria: [['ZYY', 'Q-NOWHERE']],
-      // A line's class is kept as the file writes it: it makes none.
-      lineClasses: [['ZYY', 'QLINEONLY']],
+      // A line's class is kept as the file writes it: it makes none, and is warned of all the same.
+      lineClasses: [
+        ['ZYY', 'QNOWHERE'],
+        ['ZYY', 'QLINEONLY'],
+      ],
     })
+    const ofTheLine =
+      'Record QDDEP1 names class ZYY QLINEONLY, which no uploaded ACCriteria.xml defines.'
     const notes = [
       'Record QDDEP1 names class ZYY QNOWHERE, which no uploaded ACCriteria.xml defines.',
       'Record QDDEP1 names class ZID QNEITHER, which no uploaded ACCriteria.xml defines.',
+      ofTheLine,
       'Record QDDEP1 names criteria ZYY Q-NOWHERE, which no uploaded IERRCriteria.xml defines.',
     ]
 
@@ -606,7 +619,9 @@ describe('the classes and criteria ADR.xml names', () => {
       excluded: ['ZID QNEITHER'],
       criteria: ['ZYY Q-NOWHERE'],
     })
-    expect(adrOf(await upload({ adr })).notes).toBeUndefined()
+    expect(adrOf(await upload({ adr })).notes).toEqual([ofTheLine])
+    const accriteria = classFile(['ZYY', 'QLINEONLY'])
+    expect(adrOf(await upload({ accriteria, adr })).notes).toBeUndefined()
   })
 
   it('makes once what ADAR.xml names too, and warns for each record', async () => {

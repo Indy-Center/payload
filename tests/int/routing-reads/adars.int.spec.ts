@@ -32,7 +32,12 @@ beforeEach(async () => {
   kxaa = (await payload.create({ collection: 'airports', data: { icao: 'KXAA', faa: 'XAA' } })).id
   kxbb = (await payload.create({ collection: 'airports', data: { icao: 'KXBB' } })).id
   faaOnly = (await payload.create({ collection: 'airports', data: { faa: '1X1' } })).id
-  jets = (await payload.create({ collection: 'aircraft-classes', data: { code: 'XJET' } })).id
+  jets = (
+    await payload.create({
+      collection: 'aircraft-classes',
+      data: { code: 'XJET', types: ['B738'] },
+    })
+  ).id
   await payload.updateGlobal({
     slug: 'adaptation-data',
     data: { adar: { releaseVersion: 'EX-1', releaseDate: '2026-03-12' } },
